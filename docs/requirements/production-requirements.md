@@ -1,6 +1,8 @@
 # AI-Assisted Clinical Event Adjudication Workflow: Production Requirements
 
 > Snapshot of the Claude doc [Production Requirements](https://claude.ai/artifact/W5o5M9mi1XxzgwGbAnZyuJ), version 0.1 draft, revision 75, exported 3 Dec 2026. The Claude doc is the live version.
+>
+> **2026-12-10:** the working model is hosted in us-east-1, not the EU (CON-01, NFR-06), because the operation runs in the US ([ADR 0008](../adr/0008-host-in-us-east-1.md)). The architecture is in [architecture.md](../architecture.md).
 
 Nov 20, 2026 · Nirav Darji
 
