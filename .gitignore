@@ -23,3 +23,6 @@ data/*
 .DS_Store
 .idea/
 .vscode/
+
+# Vendor cost estimates: kept locally next to the specs, never committed
+docs/requirements/*.xlsx
