@@ -1,6 +1,8 @@
 # Adjudication Workflow: IT Requirements (Working Model)
 
 > Snapshot of the Claude doc [IT Requirements (Working Model)](https://claude.ai/artifact/PXjmCo5bo3dQiwwmzbXw4z), revision 32, exported 3 Dec 2026. The Claude doc is the live version.
+>
+> **2026-12-10:** the architecture built from this document is in [architecture.md](../architecture.md). Its departures from this document (Postgres jobs instead of SQS, CloudWatch instead of OpenTelemetry, us-east-1, the worker's internet access until real data) are recorded in ADRs 0006 to 0010.
 
 Dec 3, 2026 · Nirav Darji
 
