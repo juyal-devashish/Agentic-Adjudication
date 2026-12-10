@@ -477,6 +477,8 @@ Numeric targets marked *Proposed* are starting points for discussion, not agreed
 
 ## 8. Architecture
 
+> **Superseded for hosting and stack (2026-12-10).** The architecture agreed for the working model is in [architecture.md](architecture.md): AWS in us-east-1, React, Postgres as event store and job queue, and CloudWatch. Where this section differs (Azure, an EU region, HTMX, RabbitMQ, OpenTelemetry, D-02 to D-04, NFR-BCK-03), that document wins.
+
 ### 8.1 Recommended approach
 
 The meeting discussed Python microservices coordinated by an orchestrator, and a preference for **controlled Python services outside the model, using Claude only for specific tasks**. This draft keeps that preference and proposes a lighter variant to reduce operational and validation effort:
