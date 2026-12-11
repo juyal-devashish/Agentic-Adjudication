@@ -1,0 +1,78 @@
+"""The built web app in a real browser (P-61): every demo role signs in, sees its tasks,
+its cases and a case screen, and signs out, with no script error. Local only: the API runs
+in this process on 127.0.0.1; nothing calls the network. Skipped when web/dist is not
+built (cd web && npm run build) or Playwright's Chromium is not installed."""
+
+from __future__ import annotations
+
+import socket
+import threading
+import time
+
+import pytest
+import uvicorn
+
+from adjud.api.app import WEB_DIST, create_app
+from tests.test_api import CID, demo  # noqa: F401 - fixture
+
+pytestmark = pytest.mark.skipif(not (WEB_DIST / "index.html").exists(), reason="web/dist not built")
+
+ROLES = [  # (person to choose, words on their case screen)
+    ("Rahul Mehta", "Waiting for Larkfield General Hospital to upload documents."),
+    ("Priya Nair", "Upload the requested documents"),
+    ("Dr. Anna Weber", "Waiting for Larkfield General Hospital to upload documents."),
+    ("Sofia Marques", None),
+    ("Dr. Elin Lindqvist", None),
+]
+
+
+@pytest.fixture
+def server(demo):  # noqa: F811
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    config = uvicorn.Config(create_app(demo, env={}), host="127.0.0.1", port=port,
+                            log_level="warning")  # fmt: skip
+    srv = uvicorn.Server(config)
+    thread = threading.Thread(target=srv.run, daemon=True)
+    thread.start()
+    for _ in range(100):
+        if srv.started:
+            break
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}"
+    srv.should_exit = True
+    thread.join(5)
+
+
+def test_every_role_signs_in_and_opens_its_screens(server):
+    sync = pytest.importorskip("playwright.sync_api")
+    with sync.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # noqa: BLE001 - no browser installed here
+            pytest.skip(f"Chromium not available: {exc}")
+        for person, words in ROLES:
+            page = browser.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+            page.goto(f"{server}/documents?role=site&case={CID}")  # an e-mail link, signed out
+            page.wait_for_url("**/signin**")
+            page.get_by_text(person, exact=True).click()
+            page.get_by_label("Password").fill("demo")
+            page.get_by_role("button", name="Sign in").click()
+            page.wait_for_load_state("networkidle")
+            assert page.get_by_text("Synthetic data only").first.is_visible()
+            if words:  # the link opens the case for those who may see it
+                page.get_by_text(words).first.wait_for(timeout=10_000)
+            page.goto(f"{server}/tasks")
+            page.get_by_role("heading", name="My tasks").wait_for()
+            page.get_by_role("link", name="Cases").or_(
+                page.get_by_role("link", name="My cases")
+            ).click()
+            page.wait_for_load_state("networkidle")
+            page.get_by_role("button", name="Sign out").click()
+            page.wait_for_url("**/signin**")
+            assert errors == [], (person, errors)
+            page.close()
+        browser.close()

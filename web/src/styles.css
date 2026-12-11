@@ -1,0 +1,467 @@
+/* The web app's frame (docs/ui-design-plan.md, "Web app"). Mantine draws the controls;
+   this file draws the desk, the folder, the sheet, the rail and the status words. */
+
+@font-face {
+  font-family: "Public Sans";
+  src: url("/fonts/PublicSans-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --form: #edf1f3;
+  --sheet: #fafbfb;
+  --folder: #dde5e9;
+  --ink: #1c2833;
+  --stamp: #4a3aa0;
+  --redaction: #000000;
+  --good: #23704f;
+  --bad: #a6342b;
+  --wait: #86651a;
+  --quiet: #5b6770;
+  --rule: #c9d3d9;
+  --hair: #dde5e9;
+}
+
+html,
+body {
+  background: var(--form);
+  color: var(--ink);
+  font-feature-settings: "tnum" 1;
+}
+
+/* -- frame --------------------------------------------------------------------------------- */
+
+.band {
+  background: var(--redaction);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 5px 20px;
+  letter-spacing: 0.01em;
+}
+
+.folder {
+  background: var(--folder);
+  border-right: 1px solid var(--rule);
+}
+
+.folder-title {
+  font-weight: 800;
+  font-size: 1.0625rem;
+  letter-spacing: -0.01em;
+  padding: 18px 20px 14px;
+}
+
+.folder-org {
+  display: block;
+  font-weight: 500;
+  font-size: 0.8125rem;
+  color: var(--quiet);
+  letter-spacing: 0;
+}
+
+.nav-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 9px 20px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 500;
+  border-left: 3px solid transparent;
+}
+
+.nav-link:hover {
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.nav-link.active {
+  background: var(--sheet);
+  border-left-color: var(--stamp);
+  font-weight: 700;
+}
+
+.nav-count {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--stamp);
+}
+
+.folder-person {
+  margin-top: auto;
+  padding: 16px 20px 20px;
+  border-top: 1px solid var(--rule);
+  font-size: 0.875rem;
+}
+
+.topbar {
+  background: var(--sheet);
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 24px;
+  height: 52px;
+}
+
+.topbar dl {
+  display: flex;
+  gap: 28px;
+  margin: 0;
+}
+
+.topbar dt {
+  display: inline;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  margin-right: 6px;
+}
+
+.topbar dd {
+  display: inline;
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.sheet {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  max-width: 1180px;
+  padding: 28px 32px 40px;
+  margin: 24px;
+}
+
+@media (max-width: 48em) {
+  .sheet {
+    margin: 0;
+    padding: 20px 16px 32px;
+    border-left: 0;
+    border-right: 0;
+  }
+  .topbar dl,
+  .topbar-role {
+    display: none;
+  }
+  .topbar {
+    padding: 0 12px;
+    gap: 12px;
+  }
+  .band {
+    padding: 5px 12px;
+    font-size: 0.75rem;
+  }
+}
+
+.page-title {
+  margin: 0 0 6px;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  max-width: 72ch;
+  margin: 0 0 24px;
+}
+
+.section {
+  border-top: 1px solid var(--rule);
+  margin-top: 32px;
+  padding-top: 20px;
+}
+
+.section > h2,
+.section > h3 {
+  margin-top: 0;
+  letter-spacing: -0.01em;
+}
+
+.quiet {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.measure {
+  max-width: 72ch;
+}
+
+/* -- status words (never pills) ------------------------------------------------------------ */
+
+.status {
+  font-weight: 700;
+}
+.status.good {
+  color: var(--good);
+}
+.status.bad {
+  color: var(--bad);
+}
+.status.wait {
+  color: var(--wait);
+}
+
+/* -- case cover sheet ---------------------------------------------------------------------- */
+
+.cover {
+  background: var(--form);
+  border: 1px solid var(--rule);
+  padding: 20px 24px 18px;
+  margin: -4px 0 0;
+}
+
+.case-id {
+  color: var(--quiet);
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.case-title {
+  margin: 2px 0 14px;
+  font-size: 2.25rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 30em) {
+  .case-title {
+    font-size: 1.75rem;
+  }
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0 0 18px;
+}
+
+.facts dt {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* The rail: where the case has been, and in black where it is now. */
+.rail {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+  padding: 0;
+  margin: 0 0 16px;
+  counter-reset: step;
+}
+
+.rail li {
+  counter-increment: step;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  padding: 6px 7px 7px;
+  border-top: 3px solid var(--rule);
+  color: var(--quiet);
+}
+
+.rail li::before {
+  content: counter(step);
+  display: block;
+  font-weight: 700;
+}
+
+.rail li.done {
+  border-top-color: var(--ink);
+  color: var(--ink);
+}
+
+.rail li.now {
+  background: var(--redaction);
+  border-top-color: var(--redaction);
+  color: #fff;
+  font-weight: 700;
+}
+
+.rail.off li {
+  border-top-style: dashed;
+}
+
+@media (max-width: 62em) {
+  .rail {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.rail-now {
+  display: none;
+}
+
+/* On a phone the rail is a bar of ten marks with the current step written under it. */
+@media (max-width: 30em) {
+  .rail {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    margin-bottom: 6px;
+  }
+  .rail li {
+    font-size: 0;
+    padding: 0;
+    height: 8px;
+  }
+  .rail li::before {
+    display: none;
+  }
+  .rail-now {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 700;
+    margin: 0 0 16px;
+  }
+}
+
+.next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-left: 3px solid var(--stamp);
+  background: var(--sheet);
+  padding: 10px 14px;
+  font-weight: 600;
+}
+
+/* -- tables -------------------------------------------------------------------------------- */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--quiet);
+  border-bottom: 1px solid var(--rule);
+  padding: 8px 12px 8px 0;
+  white-space: nowrap;
+}
+
+.table td {
+  border-bottom: 1px solid var(--hair);
+  padding: 10px 12px 10px 0;
+  vertical-align: top;
+}
+
+.table tr.link-row {
+  cursor: pointer;
+}
+
+.table tr.link-row:hover td {
+  background: var(--form);
+}
+
+.table a {
+  color: var(--stamp);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.table a:hover {
+  text-decoration: underline;
+}
+
+/* -- tasks ----------------------------------------------------------------------------------- */
+
+.task {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.task-case {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.task-words {
+  font-weight: 600;
+}
+
+/* -- documents ----------------------------------------------------------------------------- */
+
+.page-view {
+  position: relative;
+  border: 1px solid var(--rule);
+  background: #fff;
+  user-select: none;
+  touch-action: none;
+  line-height: 0;
+}
+
+.page-view img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.page-view.drawable {
+  cursor: crosshair;
+}
+
+.drag-box {
+  position: absolute;
+  border: 2px solid var(--stamp);
+  background: rgba(74, 58, 160, 0.15);
+  pointer-events: none;
+}
+
+.doc-text {
+  white-space: pre-wrap;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  max-width: 72ch;
+  background: #fff;
+  border: 1px solid var(--rule);
+  padding: 14px 16px;
+}
+
+/* -- sign-in ------------------------------------------------------------------------------- */
+
+.signin {
+  max-width: 560px;
+  margin: 48px auto;
+}
+
+.person-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.signed {
+  color: var(--stamp);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.task > div {
+  min-width: 0;
+}
+
+.task > button {
+  flex-shrink: 0;
+}

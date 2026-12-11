@@ -98,6 +98,55 @@ Screenshots (`uv run python -m tools.screenshots --out <dir>`) were taken after 
   - During site review, the upload sits in an expander.
   - The signing reasons come before the disabled button.
 
+## Web app (P-61)
+
+The React app in `web/` replaces the Streamlit screens for the next demo (Nirav, 11 Dec 2026: "didn't look like a web app"). Same tokens, type and copy rules as above; what changes is the frame: a real application shell, a sign-in, and one case screen per case instead of a page per role with a case picker.
+
+### Brief, as understood
+
+- **Audience:** the adjudication team and senior management, each signing in as one role. They judge whether this is the tool they will use, so it must behave like one: URLs per screen, a back button that works, sign-in and sign-out, nothing that reruns the page.
+- **Primary job per role:** open *My tasks*, pick the top one, finish it on the case screen without hunting for the page.
+
+### Layout
+
+The desk metaphor stays. The folder becomes a fixed left rail; the case sheet is a route.
+
+```text
+███ Synthetic data only. Demo sign-in: not for real patients. ██████████████████████████
+┌ folder ───────────┐ ┌ header (sheet) ──────────────────────────────────────────────┐
+│ Adjudication      │ │ Study DEMO01   Site Larkfield General      Priya Nair  Sign out│
+│                   │ └──────────────────────────────────────────────────────────────┘
+│ My tasks       2  │ ┌ case sheet ──────────────────────────────────────────────────┐
+│ Cases             │ │ Case DEMO01-0001                                              │
+│ AE import  (DM)   │ │ Myocardial infarction                                         │
+│                   │ │ Status Site review since 14 Mar   Onset …  Subject …  Site …  │
+│                   │ │ 1 Case created  2 Documents  ███ 4 Site review ███  5 …       │
+│                   │ │ Next: check the redacted pages, then sign and submit. [Sign…] │
+│                   │ │ ───────────────────────────────────────────────────────────── │
+│ Priya Nair        │ │ Documents | Quality check | Review | Record                   │
+│ Site user         │ │ (the step's screen for this role)                             │
+└───────────────────┘ └───────────────────────────────────────────────────────────────┘
+```
+
+- Left-aligned throughout; the sheet is at most 1180 px, running text at most 72 characters.
+- The case header is the cover sheet on form paper (as pass 4): facts as a definition list, the rail, the next step with its one primary action.
+- Tabs below the header are only those the role may open on this case; the tab that holds the role's current step opens first.
+- Tables are the main reading surface: Sheet background, hairline rows, 14 px tabular figures, no zebra stripes, no cards.
+
+### Review against the generic defaults
+
+| Default to avoid | Temptation in the app shell | Choice |
+|---|---|---|
+| Dark navy top bar with logo and avatar circle | The obvious "enterprise app" frame | The only dark band is the black synthetic-data band; the header is Sheet with the study and site as facts and the person's name in words |
+| Dashboard of KPI tiles as the landing page | "Welcome back" plus counts per state | *My tasks* is a list of sentences with one button each; counts appear only as the number beside *My tasks* |
+| Coloured pill badges for every state | Mantine `Badge` in six colours | State in words; ink only for states that mean good or needs attention (as `STATE_INK`); a thin rule, not a pill |
+| Toasts for everything | Mantine notifications after every click | A signed step answers in place, with the same verb ("Signed and submitted"), and the case header updates |
+| Sign-in page with a stock illustration | Split screen hero | A plain sheet: who you are, password, and the demo label in black |
+
+The memorable element stays the black current step on the rail; the signature dialog is the second deliberate moment: it states what the signature means, asks for the password, and answers in stamp violet.
+
+Motion: none on load; Mantine's own transitions only on dialogs and menus; `prefers-reduced-motion` respected.
+
 ## Notes for future passes
 
 - Streamlit owns most markup; CSS targets only stable `data-testid` hooks plus our own HTML blocks, and stays in `ui/theme.py`.

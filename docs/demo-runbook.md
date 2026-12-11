@@ -2,7 +2,7 @@
 
 The short version for presenting. The full script, scene by scene, is [slack-demo-runbook.md](slack-demo-runbook.md) (steps 1 to 14). The talking points are in [demo-guide.md](demo-guide.md). Synthetic data only.
 
-Last checked end to end on 11 Dec 2026 with live AI, Slack and Mailpit: DEMO01-0001 ran from the import to *Closed*, then through a re-adjudication, in about 4 minutes of machine time.
+Last checked on 11 Dec 2026: with live AI, Slack and Mailpit through the earlier Streamlit screens, and then through the new web app (P-61), served from the Docker image, with replay AI and no Slack. Both times DEMO01-0001 ran from the import to *Closed* and through a re-adjudication. The web app has not yet been run with Slack: do that once before presenting.
 
 ## 1. Settings (`.env`, never committed)
 
@@ -34,21 +34,24 @@ Check the logs say the key is set and Slack is connected:
 docker compose logs runner slack | grep -E "ANTHROPIC_API_KEY|Bolt app is running"
 ```
 
-Open the app (<http://localhost:8501>), Mailpit (<http://localhost:8025>) and the Slack demo workspace with the eight character channels. Every demo person signs with the password `demo`.
+Open the web app (<http://localhost:8000>), Mailpit (<http://localhost:8025>) and the Slack demo workspace with the eight character channels. Sign in by choosing a person; every demo person's password is `demo`. Links in Slack and e-mail open the web app on the right case and step; if the link was for someone else, the app offers to sign in as that person. The earlier Streamlit screens still run on <http://localhost:8501> as a fallback.
 
 ## 3. Click path (case DEMO01-0001, AE-001, site 101)
 
-| Flow | Where | What to do |
+Everything below is done in the web app (<http://localhost:8000>). Sign in by choosing the person; the password is always `demo`. Each person's *My tasks* lists what waits for them, and **Open** goes straight to the step. Slack and e-mail notices open the same screens. Screens are in [screenshots/web-app/](screenshots/web-app/).
+
+| Flow | Who signs in | What to do |
 |---|---|---|
-| 1 Intake | Slack `#data-manager` | Type **import the AE file**: three cases, one record not eligible (ask **why is one record not a case?**) |
-| 1 Upload | Slack `#site-user`, or the app as Priya Nair → *Documents* | Reply in the thread of DEMO01-0001's *documents requested* notice with the three files from `data/demo_uploads/documents/DEMO01-101-0001_AE-001/`, or upload them in the app |
-| 1 Sign | App as Priya Nair → *Documents* | When every file shows *Verified* (about 10 s), review a redacted page, enter `demo`, **Sign and submit** |
-| 2 Quality Check | Slack `#safety-specialist`, then the app as Dr. Anna Weber → *Quality check* | About 50 s with live AI: the notice says *suggested: pass*. Ask **what does the QC say for 0001?** in its thread, then **Open in the app**, check the narrative, enter `demo`, **Sign the pass and the narrative** |
-| 3 Reviews | App as Dr. Daniel Okafor → *Adjudication* | Fill the form and **Sign my review**. Sign Dr. Lindqvist's with `docker compose run --rm runner python -m tools.make_flow3_fixtures --apply disputed --case DEMO01-0001` |
-| 3 Adjudicator 3 | `#adjudicator-3` | Run the same command again |
-| 3 Committee | App as Sofia Marques → *Committee*, then Dr. Okafor | Record the meeting (all three adjudicators, a decision on relatedness); Dr. Okafor signs the consensus |
-| 4 Outcome | `#cec-coordinator`, app → *Case record* | About 30 s later: *adjudication complete*, the EDC export and its acknowledgement, case closed |
-| 4 Re-adjudication (optional) | App as Sofia Marques → *Assignments* | Give a reason, `demo`, **Sign and start re-adjudication**; then `…make_flow3_fixtures --apply related --case DEMO01-0001`: the outcome is related, so `#pharmacovigilance` is told |
+| 1 Intake | Rahul Mehta (data manager) | *My tasks*: **Open** "1 AE file waiting". On *AE import*, **Import queued files**: 4 records, 3 new cases, 1 not eligible. Click the row of DEMO01-101-0007 to show why it is not a case. (Or in Slack `#data-manager`: **import the AE file**) |
+| 1 Upload | Priya Nair (site, Larkfield General Hospital) | *My tasks*: **Open** "Upload the documents" for DEMO01-0001. Drop the three files from `data/demo_uploads/documents/DEMO01-101-0001_AE-001/` on the upload area. Identifiers are removed within about 10 s; the files show *Verified* |
+| 1 Review and sign | Priya Nair | Under *Review*, page through the redacted discharge summary; drag a box over anything to black it out, or tick text to keep with a reason. Then **Sign and submit**, password `demo` |
+| 2 Quality check | Dr. Anna Weber (Safety Specialist) | About 20 s later (50 s with live AI) her task reads "Review the Quality Check and sign. Suggested: pass". Open it: the checks, the AI Suggestion with its quotes, the narrative beside the dossier. Edit the narrative if wanted, choose **Pass**, **Sign the pass and the narrative** |
+| 3 Reviews | The two adjudicators in *My tasks* (usually Dr. Daniel Okafor and Dr. Elin Lindqvist) | About 20 s later. Open "Your independent review": the dossier and narrative on the left, the blind form below. Answer, **Sign my review**. Sign the other review the same way, choosing a different *MI type*, so the reviews disagree |
+| 3 Adjudicator 3 | Dr. Marco Reyes | Only the disputed question is shown, without the earlier answers. Choose a third *MI type* so the committee is needed, and sign |
+| 3 Committee | Sofia Marques (CEC Coordinator), then Dr. Daniel Okafor (Chair) | Sofia: *Committee* tab, write a summary, decide the open question, **Record the meeting**. Dr. Okafor: *My tasks* "Sign the committee's consensus", **Sign the consensus** |
+| 4 Outcome | Sofia Marques | About 30 s later the case is *Closed*: the *Outcome* tab shows each final answer, who decided it and who signed, and the EDC export with its acknowledgement |
+| 4 Re-adjudication (optional) | Sofia Marques | *Assignments* tab: give a reason, **Sign and start re-adjudication**. Round 2 starts with the same adjudicators |
+| Blinding | Priya Nair | Open DEMO01-0001's *Case record*: the site sees "With adjudication" and no adjudicator, review or committee entry. An adjudicator sees only cases assigned to them |
 
 Afterwards, optionally: `docker compose run --rm runner python -m tools.verify_log` (all logs verified) and `docker compose run --rm runner python -m tools.notify_parity` (ends *CLEAN*).
 
@@ -65,11 +68,11 @@ More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-w
 
 ## 5. Known rough edges (11 Dec 2026)
 
-- **The app pages were checked headless, not clicked by a person.** Every role's page loads without errors, including the site review, Quality check and adjudication form while each waits for its signature, and each signature was made through the same functions the buttons call. Click through once before presenting.
-- **Not run on 11 Dec:** uploading the files in the Slack thread, the Agent editing the narrative, *why is one record not a case?*, and filling the adjudication form by hand. They passed in earlier runs and in the tests.
-- **The live narrative may stay out of Slack.** On 11 Dec the PHI gate held the live draft from the Quality Check notice ("shown only in the app") because the name detector read the unit "ng/L" as a person's name. The live text changes each run, so it may or may not happen. The replay draft is shown in the notice every time: `ADJUD_AI_MODE=replay` with `ADJUD_AGENT_MODE=live` keeps the narrative in Slack and the Agent live.
+- **The web app was walked by a script in a browser, not yet by a person** (11 Dec 2026, replay AI, the Docker image): every step above from the import to the re-adjudication, every signature in the browser, with no page errors. Every link in that run's e-mails opened the right screen for its addressee. Click through once before presenting.
+- **Demo sign-in, not real logins.** Anyone can choose anyone; the real tool will use single sign-on (Entra ID). The app refuses to start with `APP_ENV=production`.
+- **Not run on 11 Dec:** uploading the files in the Slack thread, the Agent editing the narrative, and *why is one record not a case?*. They passed in earlier runs and in the tests.
 - **Live AI is slower:** the Quality Check is ready about 50 s after the site signs (about 20 s in replay). One live run today made 6 calls for $0.18 (the QC suggestion, the narrative and two questions to the Agent); more Agent questions cost more.
 - **The AI cost ledger (`data/ai/usage.jsonl`) is not cleared by a reset**, so its totals include earlier runs.
 - **Site originals sent in Slack stay in Slack** (demo only; the app cannot delete them).
 - **Adjudicator channels match the slots only when DEMO01-0001 is the first case assigned after a reset.**
-- **Not built:** Teams, a live EDC connection, real logins, DICOM redaction, and the three-container AWS layout ([architecture.md](architecture.md) describes it; no code yet).
+- **Not built:** Teams, a live EDC connection, single sign-on, DICOM redaction, and the three-container AWS layout ([architecture.md](architecture.md) describes it; no code yet).
