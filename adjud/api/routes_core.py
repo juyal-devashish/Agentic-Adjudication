@@ -149,9 +149,9 @@ def tabs_for(me: SessionPerson, state: State, svc: Services, cid: str) -> list[d
     if role == "site":
         out = [("documents", "Documents")]
     elif role == "safety_specialist":
-        out = [("qc", "Quality check"), ("documents", "Documents")]
+        out = [("qc", "Quality check"), ("documents", "Documents"), ("outcome", "Outcome")]
     elif role == "data_manager":
-        out = [("documents", "Documents")]
+        out = [("documents", "Documents"), ("outcome", "Outcome")]
     elif role == "cec_coordinator":
         out = [("assignments", "Assignments")]
         if rnd and (state == State.CEC_MEETING or rnd.meeting):

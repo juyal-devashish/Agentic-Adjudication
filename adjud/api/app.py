@@ -85,9 +85,9 @@ def create_app(
 
         app.add_exception_handler(exc_type, handler)
 
-    from adjud.api import routes_core, routes_flow1, routes_flow2
+    from adjud.api import routes_core, routes_flow1, routes_flow2, routes_flow34
 
-    for module in (routes_core, routes_flow1, routes_flow2):
+    for module in (routes_core, routes_flow1, routes_flow2, routes_flow34):
         app.include_router(module.router)
 
     @app.get("/api/{rest:path}")
