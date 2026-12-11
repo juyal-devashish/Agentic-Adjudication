@@ -10,6 +10,20 @@ import html
 import streamlit as st
 
 from adjud import workflow
+from adjud.wording import (  # noqa: F401 - shared with the web app (P-61)
+    AE_CODES,
+    AE_FIELDS,
+    CATEGORY_WORDS,
+    FILE_STATUS,
+    FLAG_WORDS,
+    LIFECYCLE,
+    RAIL_STEP,
+    STATE_INK,
+    category_words,
+    date_words,
+    flag_words,
+    plain_value,
+)
 from adjud.workflow import State
 
 INK, MUTED, VIOLET = "#1C2833", "#5A6B78", "#4A3AA0"
@@ -138,91 +152,7 @@ body, [data-testid="stDataFrame"] { font-variant-numeric: tabular-nums; }
 
 # The Flow 1 lifecycle, in the words of the people using it. It is a real sequence, so
 # it is numbered.
-LIFECYCLE = [
-    (State.EVENT_CREATED, "Case created"),
-    (State.AWAITING_DOCUMENTS, "Documents requested"),
-    (State.DEIDENTIFYING, "Removing identifiers"),
-    (State.AWAITING_SITE_CONFIRMATION, "Site review"),
-    (State.SUBMITTED, "Submitted"),
-    (State.QC_CHECKS, "Quality check"),  # with the narrative since P-39: one stop
-    (State.READY_FOR_ADJUDICATION, "Ready for adjudication"),
-    (State.ADJ_REVIEW, "Adjudication"),  # Flows 3 and 4 (P-41)
-    (State.OUTCOME, "Outcome"),
-    (State.CLOSED, "Closed"),
-]
-# States that sit on another state's step of the rail.
-RAIL_STEP = {
-    State.QC_REVIEW: State.QC_CHECKS,
-    State.QUERY_OPEN: State.QC_CHECKS,
-    State.NARRATIVE: State.QC_CHECKS,  # cases from before P-39
-    State.NARRATIVE_REVIEW: State.QC_CHECKS,
-    State.ADJ3_REVIEW: State.ADJ_REVIEW,
-    State.CEC_MEETING: State.ADJ_REVIEW,
-    State.MORE_DATA: State.ADJ_REVIEW,
-    State.EXPORT: State.OUTCOME,
-}
 STATE_WORDS = workflow.STATE_WORDS  # shared with the Slack app (P-55)
-FLAG_WORDS = {
-    "source_changed": "AE changed in the EDC",
-    "no_longer_eligible": "No longer meets the rules",
-    "possible_duplicate": "Possible duplicate",
-}
-CATEGORY_WORDS = {
-    "PATIENT_NAME": "Patient name",
-    "NEXT_OF_KIN": "Next of kin",
-    "DOB": "Date of birth",
-    "MRN": "Hospital number",
-    "INSURANCE_NO": "Insurance number",
-    "ADDRESS": "Address",
-    "PHONE": "Phone number",
-    "EMAIL": "Email address",
-    "CASE_REFERENCE": "Case reference",
-    "STAFF_NAME": "Staff name",
-    "FACILITY": "Hospital or practice",
-    "PERSON": "Person's name",
-    "LOCATION": "Place",
-    "SITE_TERM": "Term added by the site",
-    "SEEDED": "Planted test value",
-}
-AE_FIELDS = [  # (field, label) in the order a clinician reads an AE
-    ("ae_term", "Event term"),
-    ("onset_date", "Onset"),
-    ("end_date", "End"),
-    ("serious", "Serious"),
-    ("seriousness_criteria", "Seriousness"),
-    ("outcome", "Outcome"),
-    ("severity", "Severity"),
-    ("relatedness_investigator", "Related to study drug"),
-    ("pt_code", "Preferred term code"),
-    ("soc_code", "Organ class code"),
-    ("meddra_version", "Dictionary version"),
-    ("subject_id", "Subject"),
-    ("site_id", "Site"),
-    ("ae_id", "AE number"),
-    ("last_modified", "Last changed in the EDC"),
-]
-
-
-# Coding details of an AE: shown under Technical details, not in the main record.
-AE_CODES = {"pt_code", "soc_code", "meddra_version", "last_modified", "ae_id"}
-
-
-def category_words(category: str) -> str:
-    return CATEGORY_WORDS.get(category, category.replace("_", " ").capitalize())
-
-
-def plain_value(value: str) -> str:
-    """Coded EDC values in words: 'NOT_RELATED' -> 'Not related', 'Y' -> 'Yes',
-    '2026-03-14' -> '14 Mar 2026'."""
-    import re
-
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value or ""):
-        return date_words(value)
-    if value in ("Y", "N"):
-        return {"Y": "Yes", "N": "No"}[value]
-    if re.fullmatch(r"[A-Z_]{4,}", value or ""):  # a code word, not an id like DEMO01-101
-        return value.replace("_", " ").capitalize()
-    return value or "Not recorded"
 
 
 def rules_html(results: list[dict]) -> str:
@@ -244,15 +174,6 @@ def rules_html(results: list[dict]) -> str:
                 f"({html.escape(field)}: {html.escape(value)})</span></li>"
             )
     return "".join(out)
-
-
-FILE_STATUS = {  # word, ink
-    "verified": ("Verified", "good"),
-    "blocked": ("Needs attention", "bad"),
-    "rejected": ("Rejected", "bad"),
-    "processing": ("Processing", "wait"),
-    "pending": ("Not processed", "wait"),
-}
 
 
 def apply() -> None:
@@ -298,10 +219,6 @@ def state_words(state: State, role: str | None = None) -> str:
     return workflow.state_words(state, role)
 
 
-def flag_words(flags: list[str]) -> str:
-    return ", ".join(FLAG_WORDS.get(f, f.replace("_", " ")) for f in flags)
-
-
 def case_heading(case_id: str, title: str, facts: list[tuple[str, str]]) -> None:
     """Case number, event term and the key facts. Fact values are HTML (escaped by the
     caller, so a status word can carry its ink)."""
@@ -313,16 +230,6 @@ def case_heading(case_id: str, title: str, facts: list[tuple[str, str]]) -> None
         f'<h1 class="adj-case-title">{html.escape(title)}</h1>'
         f'<dl class="adj-facts">{items}</dl>'
     )
-
-
-# Ink for the case's status in its header: only where the state itself says something
-# went well or needs attention; every other state is plain ink.
-STATE_INK = {
-    State.READY_FOR_ADJUDICATION: "good",
-    State.QUERY_OPEN: "bad",
-    State.CLOSED: "good",
-    State.WITHDRAWN: "none",
-}
 
 
 def state_status(state: State, role: str | None = None) -> str:
@@ -369,13 +276,3 @@ def status(word: str, ink: str) -> str:
 
 def quiet(text: str) -> None:
     st.html(f'<p class="adj-quiet">{html.escape(text)}</p>')
-
-
-def date_words(iso: str) -> str:
-    """2026-03-14 -> 14 Mar 2026 (unambiguous for UK, German and US readers)."""
-    from datetime import date
-
-    try:
-        return date.fromisoformat(iso[:10]).strftime("%-d %b %Y")
-    except ValueError:
-        return iso
