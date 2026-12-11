@@ -2,7 +2,7 @@
 
 The short version for presenting. The full script, scene by scene, is [slack-demo-runbook.md](slack-demo-runbook.md) (steps 1 to 14). The talking points are in [demo-guide.md](demo-guide.md). Synthetic data only.
 
-Last checked on 11 Dec 2026: with live AI, Slack and Mailpit through the earlier Streamlit screens, and then through the new web app (P-61) in a browser with replay AI and no Slack. Both times DEMO01-0001 ran from the import to *Closed* and through a re-adjudication. The web app has not yet been run with Slack in Docker: do that once before presenting.
+Last checked on 11 Dec 2026: with live AI, Slack and Mailpit through the earlier Streamlit screens, and then through the new web app (P-61), served from the Docker image, with replay AI and no Slack. Both times DEMO01-0001 ran from the import to *Closed* and through a re-adjudication. The web app has not yet been run with Slack: do that once before presenting.
 
 ## 1. Settings (`.env`, never committed)
 
@@ -46,8 +46,8 @@ Everything below is done in the web app (<http://localhost:8000>). Sign in by ch
 | 1 Upload | Priya Nair (site, Larkfield General Hospital) | *My tasks*: **Open** "Upload the documents" for DEMO01-0001. Drop the three files from `data/demo_uploads/documents/DEMO01-101-0001_AE-001/` on the upload area. Identifiers are removed within about 10 s; the files show *Verified* |
 | 1 Review and sign | Priya Nair | Under *Review*, page through the redacted discharge summary; drag a box over anything to black it out, or tick text to keep with a reason. Then **Sign and submit**, password `demo` |
 | 2 Quality check | Dr. Anna Weber (Safety Specialist) | About 20 s later (50 s with live AI) her task reads "Review the Quality Check and sign. Suggested: pass". Open it: the checks, the AI Suggestion with its quotes, the narrative beside the dossier. Edit the narrative if wanted, choose **Pass**, **Sign the pass and the narrative** |
-| 3 Reviews | The two adjudicators in *My tasks* (usually Dr. Daniel Okafor and Dr. Elin Lindqvist) | About 20 s later. Open "Your independent review": the dossier and narrative on the left, the blind form below. Answer, **Sign my review**. Sign the other review the same way, or with `docker compose run --rm runner python -m tools.make_flow3_fixtures --apply disputed --case DEMO01-0001` to create a dispute |
-| 3 Adjudicator 3 | Dr. Marco Reyes | Only the disputed questions are shown. Sign, or run the same command again |
+| 3 Reviews | The two adjudicators in *My tasks* (usually Dr. Daniel Okafor and Dr. Elin Lindqvist) | About 20 s later. Open "Your independent review": the dossier and narrative on the left, the blind form below. Answer, **Sign my review**. Sign the other review the same way, choosing a different *MI type*, so the reviews disagree |
+| 3 Adjudicator 3 | Dr. Marco Reyes | Only the disputed question is shown, without the earlier answers. Choose a third *MI type* so the committee is needed, and sign |
 | 3 Committee | Sofia Marques (CEC Coordinator), then Dr. Daniel Okafor (Chair) | Sofia: *Committee* tab, write a summary, decide the open question, **Record the meeting**. Dr. Okafor: *My tasks* "Sign the committee's consensus", **Sign the consensus** |
 | 4 Outcome | Sofia Marques | About 30 s later the case is *Closed*: the *Outcome* tab shows each final answer, who decided it and who signed, and the EDC export with its acknowledgement |
 | 4 Re-adjudication (optional) | Sofia Marques | *Assignments* tab: give a reason, **Sign and start re-adjudication**. Round 2 starts with the same adjudicators |
@@ -68,10 +68,9 @@ More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-w
 
 ## 5. Known rough edges (11 Dec 2026)
 
-- **The web app was walked by a script in a browser, not yet by a person** (11 Dec 2026, replay AI): every step above from the import to the re-adjudication, with no page errors. Click through once before presenting.
+- **The web app was walked by a script in a browser, not yet by a person** (11 Dec 2026, replay AI, the Docker image): every step above from the import to the re-adjudication, every signature in the browser, with no page errors. Every link in that run's e-mails opened the right screen for its addressee. Click through once before presenting.
 - **Demo sign-in, not real logins.** Anyone can choose anyone; the real tool will use single sign-on (Entra ID). The app refuses to start with `APP_ENV=production`.
-- **The second and third reviews** are quickest with the fixture command; filling them by hand works too.
-- **Not run on 11 Dec:** uploading the files in the Slack thread, the Agent editing the narrative, *why is one record not a case?*, and filling the adjudication form by hand. They passed in earlier runs and in the tests.
+- **Not run on 11 Dec:** uploading the files in the Slack thread, the Agent editing the narrative, and *why is one record not a case?*. They passed in earlier runs and in the tests.
 - **Live AI is slower:** the Quality Check is ready about 50 s after the site signs (about 20 s in replay). One live run today made 6 calls for $0.18 (the QC suggestion, the narrative and two questions to the Agent); more Agent questions cost more.
 - **The AI cost ledger (`data/ai/usage.jsonl`) is not cleared by a reset**, so its totals include earlier runs.
 - **Site originals sent in Slack stay in Slack** (demo only; the app cannot delete them).
