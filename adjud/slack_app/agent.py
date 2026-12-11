@@ -44,7 +44,7 @@ from typing import Any
 
 import yaml
 
-from adjud.ai.gateway import AgentContext, AgentReply, ChatMessage, Gateway
+from adjud.ai.gateway import KEY_INVALID, AgentContext, AgentReply, ChatMessage, Gateway
 from adjud.slack_app import blocks
 from adjud.slack_app.agent_tools import Turn, agent_toolbox
 from adjud.slack_app.conversations import ConversationLog
@@ -211,7 +211,7 @@ class SlackAgent:
             said = self._say(client, channel, thread, NO_FILES, person, about)
             self._record_said(record, said, NO_FILES, source="code")
             return
-        text, intro, task_blocks = self._fallback(person)
+        text, intro, task_blocks = self._fallback(person, reply.note)
         said = self._say(client, channel, thread, text, person, about, shown=intro,
                             extra=task_blocks)  # fmt: skip
         self._record_said(record, said, text, source="code")
@@ -259,16 +259,19 @@ class SlackAgent:
         else:
             self.conversations.record(**record, source=source, outcome="posted", reply=text)
 
-    def _fallback(self, person: dict[str, Any]) -> tuple[str, str, list[dict[str, Any]]]:
+    def _fallback(
+        self, person: dict[str, Any], note: str = ""
+    ) -> tuple[str, str, list[dict[str, Any]]]:
         """The answer without AI: the person's Tasks, with their buttons. Returns the
         whole text (gated, and Slack's notification text), the line shown above the task
-        blocks, and the blocks."""
+        blocks, and the blocks. A key problem is named, so the presenter knows to fix it."""
+        why = f"\n_({note})_" if note.startswith(KEY_INVALID) else ""
         tasks = self.ws.tasks(person)
         if not tasks:
-            return NOTHING, NOTHING, []
+            return NOTHING + why, NOTHING + why, []
         lines = [f"• {t.case_id + ': ' if t.case_id else ''}{t.words}" for t in tasks]
-        text = NO_AI + "\n" + "\n".join(lines[: blocks.MAX_ROWS])
-        return text, NO_AI, blocks.tasks_reply(self.ws, person)[1:]
+        text = NO_AI + why + "\n" + "\n".join(lines[: blocks.MAX_ROWS])
+        return text, NO_AI + why, blocks.tasks_reply(self.ws, person)[1:]
 
     # -- the greeting on the Messages tab --------------------------------------------------
 

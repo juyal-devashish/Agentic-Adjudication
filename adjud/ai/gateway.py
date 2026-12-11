@@ -55,6 +55,7 @@ from adjud.store import FileCaseStore, json_bytes, write_atomic
 
 log = logging.getLogger("adjud.ai")
 ACTOR = "system:ai-gateway"
+KEY_INVALID = "ANTHROPIC_API_KEY invalid or expired"
 
 
 @dataclass
@@ -680,6 +681,11 @@ def _api_error_note(exc: Exception) -> str:
         return "could not reach the API"
     if isinstance(exc, anthropic.RateLimitError):
         return "rate limited by the API"
+    if isinstance(exc, anthropic.AuthenticationError):
+        return f"{KEY_INVALID} (401): replace it in .env and restart"
+    if isinstance(exc, anthropic.PermissionDeniedError):
+        return (f"{KEY_INVALID} or not allowed here (403): check the key, and "
+                "ANTHROPIC_WORKSPACE_ID if set")  # fmt: skip
     if isinstance(exc, anthropic.APIStatusError):
         # the API's own explanation (it names the problem, not the request content)
         err = (exc.body or {}).get("error", {}) if isinstance(exc.body, dict) else {}

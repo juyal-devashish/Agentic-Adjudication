@@ -27,6 +27,9 @@ def main() -> int:
     if not bot or not app_token:
         print("Set SLACK_BOT_TOKEN and SLACK_APP_TOKEN (see docs/demo-guide.md).", file=sys.stderr)
         return 1
+    logging.getLogger("adjud.slack_app").info(
+        "ANTHROPIC_API_KEY %s", "set" if os.environ.get("ANTHROPIC_API_KEY") else
+        "not set: the Agent answers with the Tasks only")  # fmt: skip
     paths = DataPaths.from_env()
     base = (os.environ.get("APP_BASE_URL") or "http://localhost:8501").rstrip("/")
     handlers = SlackHandlers(Workspace(paths, base_url=base), SlackActionsLog(paths))
