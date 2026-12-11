@@ -34,7 +34,7 @@ Check the logs say the key is set and Slack is connected:
 docker compose logs runner slack | grep -E "ANTHROPIC_API_KEY|Bolt app is running"
 ```
 
-Open the app (<http://localhost:8501>), Mailpit (<http://localhost:8025>) and the Slack demo workspace with the eight character channels. Every demo person signs with the password `demo`.
+Open the web app (<http://localhost:8000>), Mailpit (<http://localhost:8025>) and the Slack demo workspace with the eight character channels. Sign in by choosing a person; every demo person's password is `demo`. Links in Slack and e-mail open the web app on the right case and step; if the link was for someone else, the app offers to sign in as that person. The earlier Streamlit screens still run on <http://localhost:8501> as a fallback.
 
 ## 3. Click path (case DEMO01-0001, AE-001, site 101)
 
@@ -67,7 +67,6 @@ More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-w
 
 - **The app pages were checked headless, not clicked by a person.** Every role's page loads without errors, including the site review, Quality check and adjudication form while each waits for its signature, and each signature was made through the same functions the buttons call. Click through once before presenting.
 - **Not run on 11 Dec:** uploading the files in the Slack thread, the Agent editing the narrative, *why is one record not a case?*, and filling the adjudication form by hand. They passed in earlier runs and in the tests.
-- **The live narrative may stay out of Slack.** On 11 Dec the PHI gate held the live draft from the Quality Check notice ("shown only in the app") because the name detector read the unit "ng/L" as a person's name. The live text changes each run, so it may or may not happen. The replay draft is shown in the notice every time: `ADJUD_AI_MODE=replay` with `ADJUD_AGENT_MODE=live` keeps the narrative in Slack and the Agent live.
 - **Live AI is slower:** the Quality Check is ready about 50 s after the site signs (about 20 s in replay). One live run today made 6 calls for $0.18 (the QC suggestion, the narrative and two questions to the Agent); more Agent questions cost more.
 - **The AI cost ledger (`data/ai/usage.jsonl`) is not cleared by a reset**, so its totals include earlier runs.
 - **Site originals sent in Slack stay in Slack** (demo only; the app cannot delete them).

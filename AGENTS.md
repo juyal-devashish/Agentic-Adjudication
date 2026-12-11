@@ -11,7 +11,7 @@ Guidance for AI coding agents (Claude Code, Codex, Cursor, etc.) working in this
 - Read the relevant spec section before changing behavior. If code and spec disagree, flag it; don't silently pick one.
 - Don't start UI polish before the store, workflow and their tests pass. Don't pull in the production stack from spec.md §8.3.
 
-Stack: Python 3.12, Streamlit (UI), Pydantic + jsonschema, PyYAML, filelock, PyMuPDF, Tesseract via pytesseract, Microsoft Presidio + spaCy English model, bcrypt, Faker, pytest, Docker Compose, SMTP via `smtplib` (Mailpit or Outlook for the demo), Anthropic Python SDK (version pinned, used only through the gateway), Slack Bolt for Python (`slack_bolt`, pinned, used only from `adjud/slack_app/`). **No database server, no queue broker, no cloud service** (one exception: a Slack app for notices, tasks and the Slack Agent, never PHI or signatures; ADR 0003, ADR 0005).
+Stack: Python 3.12, a web app (P-61: React + Vite + TypeScript + Mantine in `web/`, built with Node 22; FastAPI + uvicorn for its API in `adjud/api/`), Streamlit (the earlier UI, kept as a fallback), Pydantic + jsonschema, PyYAML, filelock, PyMuPDF, Tesseract via pytesseract, Microsoft Presidio + spaCy English model, bcrypt, Faker, pytest, Docker Compose, SMTP via `smtplib` (Mailpit or Outlook for the demo), Anthropic Python SDK (version pinned, used only through the gateway), Slack Bolt for Python (`slack_bolt`, pinned, used only from `adjud/slack_app/`). **No database server, no queue broker, no cloud service** (one exception: a Slack app for notices, tasks and the Slack Agent, never PHI or signatures; ADR 0003, ADR 0005).
 
 ## Working style
 
@@ -92,8 +92,10 @@ Python 3.12 managed by `uv` (P-08 in the plan). Tools run as modules from the re
 |---|---|
 | Install (incl. spaCy model from `uv.lock`) | `uv sync` |
 | Reset demo data in Docker | `docker compose run --rm runner python -m tools.reset_demo --preload` |
-| Run everything in Docker (UI on :8501, runner) | `docker compose up --build` |
-| UI | `uv run streamlit run ui/app.py` |
+| Run everything in Docker (web app on :8000, Streamlit on :8501, runner) | `docker compose up --build` |
+| Web app: build, then serve it with its API on :8000 | `cd web && npm ci && npm run build`, then `uv run python -m adjud.api` |
+| Web app while editing it (:5173, API on :8000) | `cd web && npm run dev` |
+| Earlier Streamlit UI (fallback, :8501) | `uv run streamlit run ui/app.py` |
 | Runner (loop / one pass) | `uv run python -m adjud.runner` / `uv run python -m adjud.runner --once` |
 | Tests | `uv run pytest` |
 | Single test | `uv run pytest tests/<file>.py -k "<test name>"` |
