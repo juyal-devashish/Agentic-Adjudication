@@ -112,6 +112,7 @@ class PhiGate:
         allowed = [span for term in self.allowed for span in find_all(unit.text, term)]
         found = [piece for f in detect(unit, self.policy, KnownValues(), language="en")
                  if not _staff_label_in_prose(f, unit.text)
+                 and not _label_ending_a_sentence(f, unit.text)
                  for piece in (_subtract(f, allowed, unit.text)
                                if allowed and not _labelled_patient(f) else [f])]  # fmt: skip
         for value, category in self._case_values(case_ids):
@@ -212,6 +213,20 @@ def _staff_label_in_prose(f: Finding, text: str) -> bool:
     if f.detector != "label" or f.category != "STAFF_NAME":
         return False
     return not text[max(0, f.start - 3) : f.start].rstrip().endswith(":")
+
+
+def _label_ending_a_sentence(f: Finding, text: str) -> bool:
+    """A label word after "your", "the" and the like that ends a sentence is prose, not a
+    label: live run, "... uploaded under your name. Identifiers are being removed ..." was
+    held, "name." read as a patient label. A label in a document ("Name. Tom Weber",
+    "Patient name. Tom Weber", "Name: Tom Weber") still counts."""
+    if f.detector != "label":
+        return False
+    return bool(_PROSE_LABEL.search(text[: f.start].rstrip()))
+
+
+# a determiner, then one lower-case word ending the sentence: "your name.", "the address."
+_PROSE_LABEL = re.compile(r"\b(?:your|the|their|his|her|my|its|our|this|that|a|an) [a-z]+\.$")
 
 
 def _labelled_patient(f: Finding) -> bool:

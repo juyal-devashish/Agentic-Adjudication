@@ -246,7 +246,16 @@ def test_the_gate_passes_the_words_live_answers_held_by_mistake(ws):
                  "first before I edit it.",
                  # 11 Dec live narrative: NER took the unit for a person (study.yaml allow)
                  "Troponin T was 1,240 ng/L on 14/03/2026 and 3,860 ng/L on 16/03/2026, "
-                 "against a reference below 14 ng/L. [dossier p. 6]"):  # fmt: skip
+                 "against a reference below 14 ng/L. [dossier p. 6]",
+                 # 11 Dec live upload reply: "name." ended the sentence, not a label
+                 "I added `discharge_summary.pdf` to `DEMO01-0001`, uploaded under your name. "
+                 "Identifiers are being removed from it automatically now."):  # fmt: skip
         assert not gate.check(text, ["DEMO01-0001"]).held, gate.check(text, []).found
-    for text in ("To: Dr Rupert Pemberton", "Signed: Rupert Pemberton", "Reported by: Ann Pike"):
+    for text in (
+        "To: Dr Rupert Pemberton",
+        "Signed: Rupert Pemberton",
+        "Reported by: Ann Pike",
+        "Name. Rupert Pemberton",
+        "Patient name. Rupert Pemberton",
+    ):
         assert gate.check(text, []).held, text
