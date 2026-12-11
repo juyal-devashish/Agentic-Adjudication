@@ -55,6 +55,8 @@ start() {
   stop
   ADJUD_AGENT_MODE="$(agent_mode)"
   export ADJUD_AGENT_MODE  # exported values win over .env's in uv run --env-file
+  # `mailpit` is Mailpit's name inside Docker; outside it, Mailpit is on this machine
+  if grep -qE '^SMTP_HOST=mailpit\s*$' .env; then export SMTP_HOST=localhost; fi
   uv run python -m tools.reset_demo --preload
   mkdir -p "$DEMO_DIR/logs"
   run=(uv run --env-file .env)
