@@ -85,16 +85,9 @@ def create_app(
 
         app.add_exception_handler(exc_type, handler)
 
-    from adjud.api import routes_core
+    from adjud.api import routes_core, routes_flow1
 
-    app.include_router(routes_core.router)
-    for name in ("routes_flow1", "routes_flow2", "routes_flow34"):
-        try:
-            module = __import__(f"adjud.api.{name}", fromlist=["router"])
-        except ModuleNotFoundError as exc:
-            if exc.name != f"adjud.api.{name}":
-                raise
-            continue
+    for module in (routes_core, routes_flow1):
         app.include_router(module.router)
 
     @app.get("/api/{rest:path}")

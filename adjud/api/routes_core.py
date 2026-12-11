@@ -226,3 +226,99 @@ def timeline(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
             for e in shown
         ],
     }
+
+
+# -- source data and notifications ------------------------------------------------------------
+
+
+def rules_json(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Eligibility as met / not met rules in words, without rule codes (theme.rules_html)."""
+    labels = dict(wording.AE_FIELDS)
+    out: list[dict[str, Any]] = []
+    for r in results:
+        label = r.get("description") or r.get("id") or ""
+        if "group" in r:
+            out.append({"passed": r["passed"], "label": label,
+                        "kind": "all of" if r["group"] == "all" else "any of",
+                        "children": rules_json(r["children"])})  # fmt: skip
+        else:
+            field = labels.get(r["field"], r["field"].replace("_", " ").capitalize())
+            value = wording.plain_value(str(r["actual"] if r["actual"] is not None else ""))
+            out.append({"passed": r["passed"], "label": label, "field": field, "value": value})
+    return out
+
+
+@router.get("/cases/{case_id}/source")
+def source(cid: CaseId, svc: Svc) -> dict[str, Any]:
+    """The AE as the EDC holds it, why it became a case, the related data pulled and earlier
+    similar events. No name, date of birth or address is pulled from the EDC."""
+    snap = svc.pipe.latest_snapshot(cid)
+    ae = [{"label": label,
+           "value": svc.site_name(snap.get(field)) if field == "site_id"
+           else wording.plain_value(str(snap.get(field, "")))}
+          for field, label in wording.AE_FIELDS if field not in wording.AE_CODES]  # fmt: skip
+    elig = svc.store.get_json(cid, "source/eligibility_v1.json")
+    related = svc.store.get_json(cid, "source/related_data.json")
+    demo = related["demographics"]
+    tables = []
+    for key, title in (("medical_history", "Medical history"),
+                       ("conmeds", "Medication ongoing at onset"),
+                       ("labs", "Lab results within 30 days of onset")):  # fmt: skip
+        rows = [{k.replace("_", " ").capitalize(): v for k, v in r.items() if k != "subject_id"}
+                for r in related.get(key, [])]  # fmt: skip
+        tables.append({"title": title, "rows": rows})
+    match = {"PT": "Same preferred term", "SOC": "Same organ class"}
+    prior = [{"AE": e["ae_id"], "Term": e["ae_term"],
+              "Onset": wording.date_words(e["onset_date"]),
+              "Days before this event": e["days_before"],
+              "Matched on": match.get(e["match"], e["match"])}
+             for e in svc.store.get_json(cid, "source/prior_events.json") or []]  # fmt: skip
+    return {
+        "ae": ae,
+        "eligible": elig["eligible"],
+        "rules": rules_json(elig["results"]),
+        "demographics": (
+            f"Sex {demo.get('sex') or 'not recorded'}, age {demo.get('age') or 'not recorded'}, "
+            f"first dose {wording.date_words(demo.get('first_dose_date') or '') or 'not recorded'}."
+        ),
+        "related": tables,
+        "prior": prior,
+    }
+
+
+def recipient(to: str, svc: Services) -> str:
+    kind, _, value = to.partition(":")
+    if kind == "site":
+        return svc.site_name(value)
+    if kind == "user":
+        found = svc.user(value)
+        return found["name"] if found else value
+    if kind == "mailbox":
+        return "Pharmacovigilance team" if value == "pharmacovigilance" else value
+    return wording.ROLE_NAMES.get(value, value.replace("_", " ").title()) if kind == "role" else to
+
+
+@router.get("/cases/{case_id}/notifications")
+def notifications(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
+    """The case's e-mail and Slack notices this person may see (timeline.visible_note).
+    They carry no clinical content: the case number, the task and a link."""
+    import json
+
+    from adjud.timeline import visible_note
+
+    outbox = svc.paths.outbox
+    notes = [json.loads(f.read_text()) for f in sorted(outbox.glob("*.json"))]
+    status: dict[tuple[str, str], str] = {}
+    delivery = outbox / "delivery.jsonl"
+    if delivery.exists():
+        for line in delivery.read_text().splitlines():
+            if line.strip():
+                d = json.loads(line)
+                status[(d.get("channel") or "email", d["id"])] = d["status"]
+    words = {"sent": "Sent", "failed": "Failed"}
+    return {"notes": [
+        {"at": n["created_at"], "to": recipient(n["to"], svc), "subject": n["subject"],
+         "email": words.get(status.get(("email", n["id"]), ""), "Not sent"),
+         "slack": words.get(status.get(("slack", n["id"]), ""), "Not posted")}
+        for n in notes if n.get("case_id") == cid and visible_note(n, me)
+    ]}  # fmt: skip

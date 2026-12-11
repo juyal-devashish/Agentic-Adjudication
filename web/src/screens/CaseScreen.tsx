@@ -1,0 +1,67 @@
+import { Tabs } from "@mantine/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { CaseCover } from "../components/CaseCover";
+import { ErrorNote, Loading } from "../components/states";
+import { api, ApiError, type CaseHead, type Session } from "../lib/api";
+import { TAB_SCREENS } from "./tabs";
+
+export type TabProps = { caseId: string; session: Session; head: CaseHead; refresh: () => void };
+
+/** One case: its cover sheet, then the tabs this person may open, their own step first. */
+export function CaseScreen({ session }: { session: Session }) {
+  const { caseId = "", tab } = useParams();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["case", caseId],
+    queryFn: () => api<CaseHead>(`/cases/${caseId}`),
+    refetchInterval: 8_000,
+  });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["case", caseId] });
+    void qc.invalidateQueries({ queryKey: ["tasks"] });
+    void qc.invalidateQueries({ queryKey: ["cases"] });
+    void qc.invalidateQueries({ queryKey: [caseId] });
+  };
+
+  useEffect(() => {
+    document.title = `Case ${caseId}`;
+  }, [caseId]);
+
+  if (q.isPending) return <Loading what={`case ${caseId}`} />;
+  if (q.isError) {
+    if (q.error instanceof ApiError && q.error.status === 404)
+      return <ErrorNote error={new Error(`Case ${caseId} is not among your cases. Open it from Cases.`)} />;
+    return <ErrorNote error={q.error} retry={() => q.refetch()} />;
+  }
+  const head = q.data;
+  const keys = head.tabs.map((t) => t.key);
+  const current = tab && keys.includes(tab) ? tab : (head.action?.tab ?? keys[0]);
+  if (tab && !keys.includes(tab)) return <Navigate to={`/cases/${caseId}/${current}`} replace />;
+  const Screen = TAB_SCREENS[current];
+
+  return (
+    <>
+      <CaseCover head={head} tab={current} onAction={(t) => navigate(`/cases/${caseId}/${t}`)} />
+      <Tabs
+        value={current}
+        onChange={(t) => t && navigate(`/cases/${caseId}/${t}`)}
+        mt="lg"
+        keepMounted={false}
+      >
+        <Tabs.List>
+          {head.tabs.map((t) => (
+            <Tabs.Tab key={t.key} value={t.key}>
+              {t.label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        <Tabs.Panel value={current} pt="lg">
+          {Screen ? <Screen caseId={caseId} session={session} head={head} refresh={refresh} /> : null}
+        </Tabs.Panel>
+      </Tabs>
+    </>
+  );
+}
