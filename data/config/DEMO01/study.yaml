@@ -62,7 +62,8 @@ slack_character_channels:
   adj.reyes: adjudicator-3
   "mailbox:pharmacovigilance": pharmacovigilance
 slack_phi_gate:              # P-58 (Q17): the check on everything the Slack Agent posts
-  allow: [Discharged]        # ordinary words NER takes for a name ("Discharged home ...")
+  allow: [Discharged, ng/L]  # ordinary words NER takes for a name ("Discharged home ...",
+                             # the troponin unit in "3860 ng/L")
 narrative:                   # plan step 17; checked by code in the narrative gate
   min_statements: 3
   # Wording a narrative must not contain (case-insensitive): opinion on cause or
