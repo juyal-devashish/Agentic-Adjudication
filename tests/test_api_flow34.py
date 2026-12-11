@@ -65,6 +65,21 @@ def test_an_adjudicator_reviews_blind_and_signs_through_the_form(reviewing):  # 
         assert site.get(f"/api/cases/{cid}/{path}").status_code in (403, 404)
 
 
+def test_an_open_review_shows_none_of_the_other_answers_anywhere(reviewing):  # noqa: F811
+    """ADJ-02: neither sees the other's answers. Who holds the other review, and that it is
+    signed, are shown, as the earlier screens did (an open question for the study)."""
+    runner, store, cid = reviewing
+    rnd = current_round(store, cid)
+    a1, a2 = rnd.holders["1"], rnd.holders["2"]
+    runner.flow3.sign_review(cid, a2, "demo", answers(mi_type="type_2", rationale=SECRET))
+    me = client(runner.paths, a1)
+    raw = "".join(me.get(f"/api/{path}").text for path in (
+        f"cases/{cid}", f"cases/{cid}/timeline", f"cases/{cid}/notifications",
+        f"cases/{cid}/review", f"cases/{cid}/outcome", "cases", "tasks"))  # fmt: skip
+    assert SECRET not in raw  # the option values are the form's; no answer is sent
+    assert me.get(f"/api/cases/{cid}/review").json()["draft"] == {}
+
+
 def test_adjudicator_3_gets_only_the_disputed_question_and_no_earlier_answer(reviewing):  # noqa: F811
     runner, store, cid = reviewing
     a3 = to_adj3(runner, store, cid)
