@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -284,6 +285,8 @@ def main() -> None:
     paths = DataPaths.from_env()
     runner = Runner(paths)
     log.info("runner started, data dir %s", paths.root)
+    log.info("ANTHROPIC_API_KEY %s", "set" if os.environ.get("ANTHROPIC_API_KEY") else
+             "not set: live AI falls back to off")  # fmt: skip
     if args.once:
         runner.run_once()
     else:

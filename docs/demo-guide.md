@@ -4,8 +4,8 @@ Synthetic data only. This shows the mechanics; it is not validated, and roles ar
 
 ## Before
 
-1. In `.env`, set `ANTHROPIC_API_KEY`, `ANTHROPIC_WORKSPACE_ID` and `ADJUD_AI_MODE=live`. Use `replay` to show the recorded Opus answers without calling the API.
-2. Start the app: `docker compose --profile mail up -d --build`. The UI is on :8501 and Mailpit, for e-mails, on :8025.
+1. In `.env`, set `ANTHROPIC_API_KEY` and `ADJUD_AI_MODE=live` (`ANTHROPIC_WORKSPACE_ID` only if the key needs a workspace named). Use `replay` to show the recorded Opus answers without calling the API.
+2. Start the app: `docker compose --profile slack --profile mail up -d --build` (in Docker, `SMTP_HOST=mailpit`). The UI is on :8501 and Mailpit, for e-mails, on :8025. The short version is [demo-runbook.md](demo-runbook.md).
 3. Reset the demo data: `docker compose run --rm runner python -m tools.reset_demo --preload`. This loads the short demo: four AE records, three of them cases. Add `--all` for the whole test kit (22 records, 11 cases).
 
 ## The demo records

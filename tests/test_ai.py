@@ -189,6 +189,26 @@ def test_api_errors_keep_the_apis_explanation(case, tmp_path):
     assert not r.ok and r.note == "API error 400: needs a workspace"
 
 
+def test_an_expired_key_is_named_and_the_case_continues_without_ai(case, tmp_path):
+    import anthropic
+    import httpx
+
+    class Rejected:
+        class messages:  # noqa: N801
+            @staticmethod
+            def create(**_):
+                req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+                body = {"error": {"type": "authentication_error", "message": "invalid x-api-key"}}
+                raise anthropic.AuthenticationError(
+                    "bad key", response=httpx.Response(401, request=req), body=body
+                )
+
+    store, cid = case
+    r = run(gateway(store, tmp_path, client=Rejected(), mode="live",
+                    env={"ANTHROPIC_API_KEY": "k"}), store, cid)  # fmt: skip
+    assert not r.ok and r.note.startswith("ANTHROPIC_API_KEY invalid or expired (401)")
+
+
 def test_workspace_id_is_sent_with_every_request(case, tmp_path):
     store, _ = case
     env = {"ANTHROPIC_API_KEY": "k", "ANTHROPIC_WORKSPACE_ID": "wrkspc_test"}
