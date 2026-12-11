@@ -100,7 +100,7 @@ Screenshots (`uv run python -m tools.screenshots --out <dir>`) were taken after 
 
 ## Web app (P-61)
 
-The React app in `web/` replaces the Streamlit screens for the next demo (Nirav, 11 Dec 2026: "didn't look like a web app"). Same tokens, type and copy rules as above; what changes is the frame: a real application shell, a sign-in, and one case screen per case instead of a page per role with a case picker.
+The React app in `web/` replaces the Streamlit screens for the next demo (Nirav, 11 Dec 2026: "didn't look like a web app"). Same type and copy rules as above, and since 11 Dec 2026 its own colours (below); what changes is the frame: a real application shell, a sign-in, and one case screen per case instead of a page per role with a case picker.
 
 ### Brief, as understood
 
@@ -137,13 +137,29 @@ The desk metaphor stays. The folder becomes a fixed left rail; the case sheet is
 
 | Default to avoid | Temptation in the app shell | Choice |
 |---|---|---|
-| Dark navy top bar with logo and avatar circle | The obvious "enterprise app" frame | The only dark band is the black synthetic-data band; the header is Sheet with the study and site as facts and the person's name in words |
+| Dark navy top bar with logo and avatar circle | The obvious "enterprise app" frame | Navy frame since the colour pass (Devashish asked for more colour), but no logo or avatar: the study and site as facts and the person's name in words |
 | Dashboard of KPI tiles as the landing page | "Welcome back" plus counts per state | *My tasks* is a list of sentences with one button each; counts appear only as the number beside *My tasks* |
 | Coloured pill badges for every state | Mantine `Badge` in six colours | State in words; ink only for states that mean good or needs attention (as `STATE_INK`); a thin rule, not a pill |
 | Toasts for everything | Mantine notifications after every click | A signed step answers in place, with the same verb ("Signed and submitted"), and the case header updates |
-| Sign-in page with a stock illustration | Split screen hero | A plain sheet: who you are, password, and the demo label in black |
+| Sign-in page with a stock illustration | Split screen hero | A plain sheet on the navy frame: who you are, password, and the demo label in the orange band |
 
-The memorable element stays the black current step on the rail; the signature dialog is the second deliberate moment: it states what the signature means, asks for the password, and answers in stamp violet.
+The memorable element is the orange current step on the rail; the signature dialog is the second deliberate moment: it states what the signature means, asks for the password, and answers in place.
+
+### Colour (second pass, 11 Dec 2026)
+
+The first web palette (form paper and stamp violet, as the Streamlit screens) read as too plain; Devashish asked for something more vibrant, such as orange. Signal orange on a navy frame: orange is the one loud colour, and it marks where to act.
+
+| Name | Hex | Use |
+|---|---|---|
+| Signal | `#FF6B1A` | The synthetic-data band, the current step on the rail, primary buttons, the task count, the sheet's top edge, the next-step bar's rule. Always with Ink text: white on this orange fails contrast |
+| Signal deep | `#C2470A` | Orange as text on white (links, case numbers, outline buttons): 5:1 on white |
+| Signal wash | `#FFF1E7` | The next-step bar, table row hover |
+| Navy | `#14213D` | The frame: sidebar and top bar, sign-in backdrop, done steps on the rail, table header rules |
+| Desk | `#EEF1F7` | Around the sheet, the case cover |
+| Ink | `#141B2D` | Text |
+| Redaction | `#000000` | Redaction bars only |
+
+Status inks, as text: verified `#0F7B5A`, needs attention `#C81E3A`, waiting `#2754C5` (blue, so it is not mistaken for the orange). Success messages are green, never orange. The Streamlit fallback keeps the first palette.
 
 Motion: none on load; Mantine's own transitions only on dialogs and menus; `prefers-reduced-motion` respected.
 

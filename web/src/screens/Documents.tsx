@@ -172,7 +172,7 @@ export function Documents({ caseId, session, refresh }: TabProps) {
         </Alert>
       ))}
       {message && (
-        <Alert color={message.ok ? "stamp" : "red"} variant="light" mb="md" withCloseButton onClose={() => setMessage(null)}>
+        <Alert color={message.ok ? "green" : "red"} variant="light" mb="md" withCloseButton onClose={() => setMessage(null)}>
           {message.text}
         </Alert>
       )}

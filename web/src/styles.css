@@ -1,5 +1,6 @@
 /* The web app's frame (docs/ui-design-plan.md, "Web app"). Mantine draws the controls;
-   this file draws the desk, the folder, the sheet, the rail and the status words. */
+   this file draws the desk, the navy frame, the sheet, the rail and the status words.
+   Signal orange is the one loud colour: the band, the current step, the next action. */
 
 @font-face {
   font-family: "Public Sans";
@@ -9,18 +10,24 @@
 }
 
 :root {
-  --form: #edf1f3;
-  --sheet: #fafbfb;
-  --folder: #dde5e9;
-  --ink: #1c2833;
-  --stamp: #4a3aa0;
+  --form: #eef1f7;
+  --sheet: #ffffff;
+  --navy: #14213d;
+  --navy-2: #1d2e52;
+  --on-navy: #e8edf7;
+  --on-navy-quiet: #9fadc8;
+  --ink: #141b2d;
+  --signal: #ff6b1a;
+  --signal-deep: #c2470a;
+  --signal-wash: #fff1e7;
   --redaction: #000000;
-  --good: #23704f;
-  --bad: #a6342b;
-  --wait: #86651a;
-  --quiet: #5b6770;
-  --rule: #c9d3d9;
-  --hair: #dde5e9;
+  --good: #0f7b5a;
+  --bad: #c81e3a;
+  --wait: #2754c5;
+  --quiet: #56627c;
+  --rule: #cad2e1;
+  --hair: #e0e6f0;
+  --mantine-color-anchor: #c2470a;
 }
 
 html,
@@ -33,8 +40,8 @@ body {
 /* -- frame --------------------------------------------------------------------------------- */
 
 .band {
-  background: var(--redaction);
-  color: #fff;
+  background: var(--signal);
+  color: var(--ink);
   font-size: 0.8125rem;
   font-weight: 600;
   padding: 5px 20px;
@@ -42,8 +49,9 @@ body {
 }
 
 .folder {
-  background: var(--folder);
-  border-right: 1px solid var(--rule);
+  background: var(--navy);
+  border-right: 0;
+  color: var(--on-navy);
 }
 
 .folder-title {
@@ -57,7 +65,7 @@ body {
   display: block;
   font-weight: 500;
   font-size: 0.8125rem;
-  color: var(--quiet);
+  color: var(--on-navy-quiet);
   letter-spacing: 0;
 }
 
@@ -65,27 +73,33 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 9px 20px;
-  color: var(--ink);
+  padding: 10px 20px;
+  color: var(--on-navy);
   text-decoration: none;
   font-weight: 500;
   border-left: 3px solid transparent;
 }
 
 .nav-link:hover {
-  background: rgba(255, 255, 255, 0.45);
+  background: var(--navy-2);
 }
 
 .nav-link.active {
-  background: var(--sheet);
-  border-left-color: var(--stamp);
+  background: var(--navy-2);
+  border-left-color: var(--signal);
+  color: #fff;
   font-weight: 700;
 }
 
 .nav-count {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--stamp);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--signal);
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 11px;
+  text-align: center;
 }
 
 .folder-person {
@@ -96,8 +110,9 @@ body {
 }
 
 .topbar {
-  background: var(--sheet);
-  border-bottom: 1px solid var(--rule);
+  background: var(--navy);
+  color: var(--on-navy);
+  border-bottom: 1px solid var(--navy-2);
   display: flex;
   align-items: center;
   gap: 28px;
@@ -113,7 +128,7 @@ body {
 
 .topbar dt {
   display: inline;
-  color: var(--quiet);
+  color: var(--on-navy-quiet);
   font-size: 0.8125rem;
   margin-right: 6px;
 }
@@ -121,13 +136,19 @@ body {
 .topbar dd {
   display: inline;
   margin: 0;
-  font-weight: 600;
+  color: #fff;
+  font-weight: 700;
   font-size: 0.875rem;
+}
+
+.topbar .quiet {
+  color: var(--on-navy-quiet);
 }
 
 .sheet {
   background: var(--sheet);
   border: 1px solid var(--rule);
+  border-top: 4px solid var(--signal);
   max-width: 1180px;
   padding: 28px 32px 40px;
   margin: 24px;
@@ -205,12 +226,13 @@ body {
 .cover {
   background: var(--form);
   border: 1px solid var(--rule);
+  border-left: 6px solid var(--navy);
   padding: 20px 24px 18px;
   margin: -4px 0 0;
 }
 
 .case-id {
-  color: var(--quiet);
+  color: var(--signal-deep);
   font-size: 0.875rem;
   font-weight: 600;
   margin: 0;
@@ -246,7 +268,7 @@ body {
   font-weight: 600;
 }
 
-/* The rail: where the case has been, and in black where it is now. */
+/* The rail: where the case has been in navy, and in signal orange where it is now. */
 .rail {
   list-style: none;
   display: grid;
@@ -273,15 +295,15 @@ body {
 }
 
 .rail li.done {
-  border-top-color: var(--ink);
+  border-top-color: var(--navy);
   color: var(--ink);
 }
 
 .rail li.now {
-  background: var(--redaction);
-  border-top-color: var(--redaction);
-  color: #fff;
-  font-weight: 700;
+  background: var(--signal);
+  border-top-color: var(--signal-deep);
+  color: var(--ink);
+  font-weight: 800;
 }
 
 .rail.off li {
@@ -326,8 +348,8 @@ body {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  border-left: 3px solid var(--stamp);
-  background: var(--sheet);
+  border-left: 4px solid var(--signal);
+  background: var(--signal-wash);
   padding: 10px 14px;
   font-weight: 600;
 }
@@ -342,9 +364,9 @@ body {
 
 .table th {
   text-align: left;
-  font-weight: 600;
-  color: var(--quiet);
-  border-bottom: 1px solid var(--rule);
+  font-weight: 700;
+  color: var(--navy);
+  border-bottom: 2px solid var(--navy);
   padding: 8px 12px 8px 0;
   white-space: nowrap;
 }
@@ -360,11 +382,11 @@ body {
 }
 
 .table tr.link-row:hover td {
-  background: var(--form);
+  background: var(--signal-wash);
 }
 
 .table a {
-  color: var(--stamp);
+  color: var(--signal-deep);
   font-weight: 600;
   text-decoration: none;
 }
@@ -385,7 +407,7 @@ body {
 }
 
 .task-case {
-  color: var(--quiet);
+  color: var(--signal-deep);
   font-size: 0.8125rem;
   font-weight: 600;
 }
@@ -417,8 +439,8 @@ body {
 
 .drag-box {
   position: absolute;
-  border: 2px solid var(--stamp);
-  background: rgba(74, 58, 160, 0.15);
+  border: 2px solid var(--signal-deep);
+  background: rgba(255, 107, 26, 0.2);
   pointer-events: none;
 }
 
@@ -439,6 +461,12 @@ body {
   margin: 48px auto;
 }
 
+/* Sign-in sits on the navy frame, so the first screen already reads as the tool. */
+html:has(.signin),
+body:has(.signin) {
+  background: var(--navy);
+}
+
 .person-row {
   display: flex;
   justify-content: space-between;
@@ -447,7 +475,7 @@ body {
 }
 
 .signed {
-  color: var(--stamp);
+  color: var(--good);
   font-weight: 700;
 }
 
