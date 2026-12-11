@@ -49,7 +49,7 @@ function Messages({ list }: { list: Message[] }) {
   return (
     <>
       {list.map((m, i) => (
-        <Alert key={i} color={m.ok ? "stamp" : "red"} variant="light" mt="sm">
+        <Alert key={i} color={m.ok ? "green" : "red"} variant="light" mt="sm">
           {m.text}
         </Alert>
       ))}

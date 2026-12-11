@@ -43,7 +43,7 @@ export function Shell({ session, children }: { session: Session; children: React
       <AppShell.Header withBorder={false}>
         <div className="band">Synthetic data only. Demo sign-in: not for real patients.</div>
         <div className="topbar">
-          <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
+          <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color="white" aria-label="Menu" />
           <dl>
             <div>
               <dt>Study</dt>
@@ -65,7 +65,7 @@ export function Shell({ session, children }: { session: Session; children: React
                 {person.chair ? ", committee Chair" : ""}
               </span>
             </span>
-            <Button variant="default" size="xs" onClick={signOut}>
+            <Button variant="outline" color="white" size="xs" onClick={signOut}>
               Sign out
             </Button>
           </Group>

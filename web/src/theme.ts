@@ -1,22 +1,36 @@
-import { createTheme, type MantineColorsTuple } from "@mantine/core";
+import { createTheme, defaultVariantColorsResolver, type MantineColorsTuple, type VariantColorsResolver } from "@mantine/core";
 
-// docs/ui-design-plan.md: form paper, stamp violet, blue-black ink. True black is kept for
-// the synthetic-data band, the current step on the rail and redaction bars.
-const stamp: MantineColorsTuple = [
-  "#f1effa", "#e0dcf3", "#bfb7e6", "#9d91d8", "#7f6fcc",
-  "#6a59c3", "#4a3aa0", "#3f3189", "#352972", "#2a205b",
+// docs/ui-design-plan.md: signal orange on a navy frame. Orange fills carry dark ink text
+// (white on this orange fails contrast); orange as text on white uses the deeper shade 7.
+const signal: MantineColorsTuple = [
+  "#fff3eb", "#ffe1cc", "#ffc29b", "#ffa064", "#ff8538",
+  "#ff6b1a", "#ec5a0b", "#c2470a", "#9b3807", "#772a04",
 ];
-const paper: MantineColorsTuple = [
-  "#fafbfb", "#edf1f3", "#dde5e9", "#c9d3d9", "#a9b6be",
-  "#86949d", "#5b6770", "#4a565f", "#323d46", "#1c2833",
+const slate: MantineColorsTuple = [
+  "#f7f9fc", "#eef1f7", "#e0e6f0", "#cad2e1", "#a6b1c6",
+  "#7f8ba5", "#56627c", "#414c65", "#273250", "#141b2d",
 ];
+
+// Text in the outline, light and subtle variants uses the deep shade, so orange words stay
+// readable on white; filled controls keep the bright shade.
+const variantColorResolver: VariantColorsResolver = (input) => {
+  const out = defaultVariantColorsResolver(input);
+  const primary = !input.color || input.color === "signal";
+  if (primary && ["outline", "subtle", "light", "transparent"].includes(input.variant ?? "")) {
+    return { ...out, color: "var(--mantine-color-signal-7)", border: input.variant === "outline" ? "1px solid var(--mantine-color-signal-7)" : out.border };
+  }
+  return out;
+};
 
 export const theme = createTheme({
-  primaryColor: "stamp",
-  primaryShade: 6,
-  colors: { stamp, gray: paper },
-  black: "#1c2833",
-  white: "#fafbfb",
+  primaryColor: "signal",
+  primaryShade: 5,
+  autoContrast: true,
+  luminanceThreshold: 0.3,
+  colors: { signal, gray: slate },
+  black: "#141b2d",
+  white: "#ffffff",
+  variantColorResolver,
   fontFamily: "'Public Sans', system-ui, sans-serif",
   headings: {
     fontFamily: "'Public Sans', system-ui, sans-serif",
@@ -29,13 +43,14 @@ export const theme = createTheme({
     },
   },
   fontSizes: { xs: "0.8125rem", sm: "0.875rem", md: "1rem", lg: "1.3125rem", xl: "1.5rem" },
-  defaultRadius: 2,
-  radius: { xs: "2px", sm: "2px", md: "4px", lg: "6px", xl: "8px" },
+  defaultRadius: 4,
+  radius: { xs: "2px", sm: "4px", md: "6px", lg: "8px", xl: "12px" },
   cursorType: "pointer",
   focusRing: "auto",
   components: {
-    Button: { defaultProps: { radius: 2 } },
-    Modal: { defaultProps: { radius: 4, centered: true, overlayProps: { backgroundOpacity: 0.45 } } },
+    Button: { defaultProps: { radius: 4 }, styles: { root: { fontWeight: 700 } } },
+    Modal: { defaultProps: { radius: 6, centered: true, overlayProps: { backgroundOpacity: 0.55, color: "#141b2d" } } },
     Table: { defaultProps: { verticalSpacing: 8, horizontalSpacing: 12 } },
+    Pagination: { defaultProps: { autoContrast: true } },
   },
 });

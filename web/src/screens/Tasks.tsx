@@ -38,7 +38,7 @@ export function Tasks({ session }: { session: Session }) {
                 <div className="task-case">{t.case_id ? `Case ${t.case_id}` : "AE import"}</div>
                 <div className="task-words">{t.words}</div>
               </div>
-              <Button variant="outline" onClick={() => navigate(taskTarget(t))}>
+              <Button onClick={() => navigate(taskTarget(t))}>
                 Open
               </Button>
             </div>
