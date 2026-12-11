@@ -1,3 +1,11 @@
+# The web app (P-61): built once here, served by the API (python -m adjud.api).
+FROM node:22-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
 FROM python:3.12-slim
 
 # Tesseract for OCR: English and German (P-04).
@@ -18,6 +26,7 @@ COPY adjud ./adjud
 COPY ui ./ui
 COPY .streamlit ./.streamlit
 COPY tools ./tools
+COPY --from=web /web/dist ./web/dist
 RUN uv sync --frozen --no-dev
 
 ENV ADJUD_DATA_DIR=/app/data

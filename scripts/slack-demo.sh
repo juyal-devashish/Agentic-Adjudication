@@ -2,7 +2,8 @@
 # The Slack demo (plan P-57, docs/slack-demo-runbook.md), with uv on macOS or Linux.
 #
 #   scripts/slack-demo.sh start   stop anything it started, reset the demo folder, start
-#                                 the runner, the UI (:8501) and the Slack app
+#                                 the runner, the web app (:8000, P-61), the earlier
+#                                 Streamlit UI (:8501) and the Slack app
 #   scripts/slack-demo.sh stop    stop them
 #   scripts/slack-demo.sh answers agree|disputed|related [CASE]
 #                                 sign the case's open adjudicator reviews with a prepared
@@ -57,10 +58,15 @@ start() {
   export ADJUD_AGENT_MODE  # exported values win over .env's in uv run --env-file
   # `mailpit` is Mailpit's name inside Docker; outside it, Mailpit is on this machine
   if grep -qE '^SMTP_HOST=mailpit\s*$' .env; then export SMTP_HOST=localhost; fi
+  # Links in Slack and e-mail open the web app, unless .env names another address
+  grep -qE '^APP_BASE_URL=.' .env || export APP_BASE_URL=http://localhost:8000
+  [[ -f web/dist/index.html ]] || (cd web && npm ci --no-audit --no-fund && npm run build)
   uv run python -m tools.reset_demo --preload
   mkdir -p "$DEMO_DIR/logs"
   run=(uv run --env-file .env)
   nohup "${run[@]}" python -m adjud.runner > "$DEMO_DIR/logs/runner.log" 2>&1 &
+  echo $! >> "$PIDS"
+  nohup "${run[@]}" python -m adjud.api > "$DEMO_DIR/logs/web.log" 2>&1 &
   echo $! >> "$PIDS"
   nohup "${run[@]}" streamlit run ui/app.py --server.headless=true --server.port=8501 \
     > "$DEMO_DIR/logs/ui.log" 2>&1 &
@@ -72,7 +78,8 @@ start() {
   sleep 3
   grep -q "Bolt app is running" "$DEMO_DIR/logs/slack.log" \
     || echo "warning: the Slack app is not connected yet: see $DEMO_DIR/logs/slack.log"
-  echo "Ready: UI http://localhost:8501 · logs $DEMO_DIR/logs · in Slack: /adj act-as rahul"
+  for _ in $(seq 30); do curl -s localhost:8000/api/session/people > /dev/null && break; sleep 1; done
+  echo "Ready: web app http://localhost:8000 (Streamlit fallback :8501) · logs $DEMO_DIR/logs · in Slack: /adj act-as rahul"
   echo "The Slack Agent's AI mode: $ADJUD_AGENT_MODE (set ADJUD_AGENT_MODE in .env to change)"
   echo "Import from Rahul's App Home within 5 minutes, or the runner imports by itself."
 }

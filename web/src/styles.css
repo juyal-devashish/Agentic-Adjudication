@@ -209,7 +209,15 @@ body {
 
 .case-title {
   margin: 2px 0 14px;
+  font-size: 2.25rem;
+  line-height: 1.15;
   letter-spacing: -0.02em;
+}
+
+@media (max-width: 30em) {
+  .case-title {
+    font-size: 1.75rem;
+  }
 }
 
 .facts {
@@ -274,6 +282,32 @@ body {
 @media (max-width: 62em) {
   .rail {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.rail-now {
+  display: none;
+}
+
+/* On a phone the rail is a bar of ten marks with the current step written under it. */
+@media (max-width: 30em) {
+  .rail {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    margin-bottom: 6px;
+  }
+  .rail li {
+    font-size: 0;
+    padding: 0;
+    height: 8px;
+  }
+  .rail li::before {
+    display: none;
+  }
+  .rail-now {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 700;
+    margin: 0 0 16px;
   }
 }
 

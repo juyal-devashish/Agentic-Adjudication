@@ -32,6 +32,11 @@ export function CaseCover({ head, tab, onAction }: { head: CaseHead; tab: string
           </li>
         ))}
       </ol>
+      {rail.now >= 0 && (
+        <p className="rail-now" aria-hidden="true">
+          Step {rail.now + 1} of {rail.steps.length}: {rail.steps[rail.now]}
+        </p>
+      )}
       <div className="next">
         <span>{head.next}</span>
         {head.action && head.action.tab !== tab && <Button onClick={() => onAction(head.action!.tab)}>{head.action.label}</Button>}
