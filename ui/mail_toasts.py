@@ -14,7 +14,9 @@ import json
 from typing import Any
 
 import streamlit as st
-from common import BLINDED, context, paths, pipeline, users
+from common import context, paths, pipeline, users
+
+from adjud.timeline import BLINDED
 
 SEEN = "mail_toasts_seen"  # lines of the delivery log already shown in this session
 
