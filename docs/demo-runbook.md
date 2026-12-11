@@ -66,7 +66,8 @@ More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-w
 ## 5. Known rough edges (11 Dec 2026)
 
 - **The app pages were checked headless, not clicked by a person.** Every role's page loads without errors on the finished case, and each signature was made through the same functions the buttons call. Click through once before presenting.
-- **The live narrative stays out of Slack.** With live AI, the PHI gate holds the narrative draft from the Quality Check notice ("shown only in the app"), so show it in the app.
+- **Not run on 11 Dec:** uploading the files in the Slack thread, the Agent editing the narrative, *why is one record not a case?*, and filling the adjudication form by hand. They passed in earlier runs and in the tests.
+- **The live narrative may stay out of Slack.** On 11 Dec the PHI gate held the live draft from the Quality Check notice ("shown only in the app") because the name detector read the unit "ng/L" as a person's name. The live text changes each run, so it may or may not happen. The replay draft is shown in the notice every time: `ADJUD_AI_MODE=replay` with `ADJUD_AGENT_MODE=live` keeps the narrative in Slack and the Agent live.
 - **Live AI is slower:** the Quality Check is ready about 50 s after the site signs (about 20 s in replay). One live run today made 6 calls for $0.18 (the QC suggestion, the narrative and two questions to the Agent); more Agent questions cost more.
 - **The AI cost ledger (`data/ai/usage.jsonl`) is not cleared by a reset**, so its totals include earlier runs.
 - **Site originals sent in Slack stay in Slack** (demo only; the app cannot delete them).
