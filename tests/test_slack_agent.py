@@ -14,7 +14,14 @@ from pathlib import Path
 
 from adjud.ai.config import AiConfig
 from adjud.ai.functions import SLACK_AGENT
-from adjud.ai.gateway import AgentContext, ChatMessage, Gateway, conversation_hash
+from adjud.ai.gateway import (
+    KEY_INVALID,
+    AgentContext,
+    AgentReply,
+    ChatMessage,
+    Gateway,
+    conversation_hash,
+)
 from adjud.integrity import verify_all
 from adjud.paths import DataPaths
 from adjud.slack_app.agent import FAILED, NO_AI, NO_PERSON, SlackAgent
@@ -171,6 +178,25 @@ def test_with_the_agents_ai_off_code_answers_with_the_persons_tasks(ws):
     agent.on_message(message("anything?", ts="1700000200.0"), client)
     assert "import_queued" not in json.dumps(client.posts[-1])  # imported already
     assert "nothing is waiting" in client.posts[-1]["text"]
+
+
+def test_an_expired_key_is_named_above_the_tasks(ws):
+    """The presenter sees why the Agent has no AI, and the note passes the PHI gate."""
+    agent = SlackHandlers(ws, SlackActionsLog(ws.paths)).agent
+    note = f"{KEY_INVALID} (401): replace it in .env and restart"
+
+    class Rejected:
+        def converse(self, *_args, **_kwargs):
+            return AgentReply("live", "error", note=note)
+
+    agent.gateway = Rejected()
+    ws.people.act_as(ME, "site101.coord")
+    client = FakeSlack()
+    agent.on_message(message("What should I do?"), client)
+    (post,) = client.posts
+    assert post["text"].startswith(NO_AI) and note in post["text"]
+    assert "DEMO01-0001: Upload the documents" in post["text"]
+    assert log_of(ws.paths)[-1]["outcome"] == "posted"  # not held by the PHI gate
 
 
 def test_a_message_with_nothing_in_it_is_answered_with_the_tasks(ws, tmp_path):
