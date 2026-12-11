@@ -140,8 +140,17 @@ body {
     border-left: 0;
     border-right: 0;
   }
-  .topbar dl {
+  .topbar dl,
+  .topbar-role {
     display: none;
+  }
+  .topbar {
+    padding: 0 12px;
+    gap: 12px;
+  }
+  .band {
+    padding: 5px 12px;
+    font-size: 0.75rem;
   }
 }
 
@@ -447,4 +456,12 @@ body {
     transition: none !important;
     animation: none !important;
   }
+}
+
+.task > div {
+  min-width: 0;
+}
+
+.task > button {
+  flex-shrink: 0;
 }

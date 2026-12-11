@@ -59,7 +59,7 @@ export function Shell({ session, children }: { session: Session; children: React
           <Group ml="auto" gap="md">
             <span>
               <strong>{person.name}</strong>
-              <span className="quiet">
+              <span className="quiet topbar-role">
                 {" "}
                 {person.role_words}
                 {person.chair ? ", committee Chair" : ""}
