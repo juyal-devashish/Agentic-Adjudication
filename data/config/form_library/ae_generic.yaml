@@ -1,0 +1,111 @@
+# Synthetic template (plan P-62, docs/form-builder.md): a generic adverse event form, until
+# Nirav's sample forms arrive. Values in codelists are the EDC's codes; `source` fills a
+# field from the case's data; `cdisc` is metadata only.
+form_id: ae_generic
+title: Adverse event
+description: The adverse event as the site reported it, its seriousness, outcome and causality.
+sections:
+  - title: Event
+    fields:
+      - id: AETERM
+        label: Event term (as reported)
+        type: text
+        required: true
+        help: The term the site reported, before coding.
+        validation: {max_length: 200}
+        source: ae.ae_term
+        cdisc: AE.AETERM
+      - id: AEPTCD
+        label: MedDRA preferred term code
+        type: text
+        source: ae.pt_code
+        cdisc: AE.AEPTCD
+      - id: AESTDTC
+        label: Onset date
+        type: date
+        required: true
+        validation: {not_in_future: true}
+        source: ae.onset_date
+        cdisc: AE.AESTDTC
+      - id: AEENDTC
+        label: End date
+        type: date
+        help: Leave empty if the event is ongoing.
+        validation: {not_in_future: true}
+        source: ae.end_date
+        cdisc: AE.AEENDTC
+  - title: Seriousness and severity
+    fields:
+      - id: AESER
+        label: Serious?
+        type: enum
+        required: true
+        options: [[Y, "Yes"], [N, "No"]]
+        source: ae.serious
+        cdisc: AE.AESER
+      - id: AESCRIT
+        label: Seriousness criteria
+        type: multi_enum
+        help: Every criterion that applies.
+        options:
+          - [DEATH, Results in death]
+          - [LIFE_THREATENING, Life-threatening]
+          - [HOSPITALISATION, Requires or prolongs hospitalisation]
+          - [DISABILITY, Persistent or significant disability]
+          - [CONGENITAL_ANOMALY, Congenital anomaly]
+          - [OTHER_IMPORTANT, Other medically important event]
+        source: ae.seriousness_criteria
+      - id: AESEV
+        label: Severity
+        type: enum
+        required: true
+        options: [[MILD, Mild], [MODERATE, Moderate], [SEVERE, Severe]]
+        source: ae.severity
+        cdisc: AE.AESEV
+  - title: Outcome and causality
+    fields:
+      - id: AEOUT
+        label: Outcome
+        type: enum
+        required: true
+        options:
+          - [RECOVERED, Recovered]
+          - [RECOVERING, Recovering]
+          - [NOT_RECOVERED, Not recovered]
+          - [RECOVERED_WITH_SEQUELAE, Recovered with sequelae]
+          - [FATAL, Fatal]
+          - [UNKNOWN, Unknown]
+        source: ae.outcome
+        cdisc: AE.AEOUT
+      - id: AEREL
+        label: Causality (investigator)
+        type: enum
+        required: true
+        options:
+          - [NOT_RELATED, Not related]
+          - [UNLIKELY, Unlikely]
+          - [POSSIBLE, Possible]
+          - [PROBABLE, Probable]
+          - [RELATED, Related]
+        source: ae.relatedness_investigator
+        cdisc: AE.AEREL
+      - id: AEACN
+        label: Action taken with the study drug
+        type: enum
+        required: true
+        options:
+          - [DOSE_NOT_CHANGED, Dose not changed]
+          - [DOSE_REDUCED, Dose reduced]
+          - [DRUG_INTERRUPTED, Drug interrupted]
+          - [DRUG_WITHDRAWN, Drug withdrawn]
+          - [NOT_APPLICABLE, Not applicable]
+          - [UNKNOWN, Unknown]
+        cdisc: AE.AEACN
+      - id: AETRT
+        label: Treatment given for the event
+        type: long_text
+        validation: {max_length: 2000}
+      - id: AECOMM
+        label: Comments
+        type: long_text
+        validation: {max_length: 2000}

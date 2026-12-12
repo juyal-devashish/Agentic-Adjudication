@@ -18,6 +18,7 @@ BLINDED = {"adjudication_assigned", "adj3_assigned", "consensus_to_sign", "commi
 EVENT_WORDS = {
     "case.created": "Case created",
     "edc.related_data_pulled": "Related EDC data pulled",
+    "ae_form.submitted": "AE form submitted",
     "notification.queued": "Notification queued",
     "notification.sent": "Notification e-mailed",
     "notification.failed": "Notification e-mail failed",

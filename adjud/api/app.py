@@ -25,6 +25,7 @@ from adjud.documents import DeidBusy
 from adjud.flow2 import Flow2Refused
 from adjud.flow3 import Flow3Refused
 from adjud.flow4 import Flow4Refused
+from adjud.form_store import FormRefused
 from adjud.paths import DataPaths
 from adjud.review import ReviewRefused
 from adjud.signatures import SignatureRefused
@@ -47,6 +48,7 @@ REFUSALS: dict[type[Exception], int] = {
     ReviewRefused: 409,
     TransitionRefused: 409,
     DeidBusy: 409,
+    FormRefused: 409,
 }
 
 
@@ -85,9 +87,9 @@ def create_app(
 
         app.add_exception_handler(exc_type, handler)
 
-    from adjud.api import routes_core, routes_flow1, routes_flow2, routes_flow34
+    from adjud.api import routes_core, routes_flow1, routes_flow2, routes_flow34, routes_forms
 
-    for module in (routes_core, routes_flow1, routes_flow2, routes_flow34):
+    for module in (routes_core, routes_flow1, routes_flow2, routes_flow34, routes_forms):
         app.include_router(module.router)
 
     @app.get("/api/{rest:path}")

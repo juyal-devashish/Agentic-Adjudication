@@ -48,6 +48,7 @@ RUNTIME = (
     "demo_uploads",
     "uploads",
     "exports",  # outcome files for the EDC (Flow 4)
+    "forms",  # each study's AE forms and their log (P-62)
 )  # data/ai/usage.jsonl is kept: AI spend is tracked across demo resets
 KIT = Path(__file__).resolve().parents[1] / "data" / "flow1-testkit"
 CONFIG = KIT.parent / "config"  # committed study config, copied into a demo folder

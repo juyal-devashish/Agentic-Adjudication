@@ -265,6 +265,8 @@ class Workspace:
             return [cs for cs in states if cs.case_id in mine]
         if person["role"] == "site":
             return [cs for cs in states if _site_of(cs.subject) == str(person.get("site"))]
+        if person["role"] == "study_admin":  # builds forms; no clinical content (P-62)
+            return []
         return states
 
     def find_case(self, person: dict[str, Any], text: str) -> str | None:

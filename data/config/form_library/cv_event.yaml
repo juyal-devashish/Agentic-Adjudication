@@ -1,0 +1,102 @@
+# Synthetic template (plan P-62): a cardiovascular (MACE) event form, until Nirav's sample
+# forms arrive. Codes and sources as in ae_generic.yaml.
+form_id: cv_event
+title: Cardiovascular event
+description: A suspected major adverse cardiovascular event, with the details the committee needs.
+sections:
+  - title: Event
+    fields:
+      - id: AETERM
+        label: Event term (as reported)
+        type: text
+        required: true
+        validation: {max_length: 200}
+        source: ae.ae_term
+        cdisc: AE.AETERM
+      - id: CVCAT
+        label: Suspected event category
+        type: enum
+        required: true
+        options:
+          - [MI, Myocardial infarction]
+          - [STROKE, Stroke]
+          - [CV_DEATH, Cardiovascular death]
+          - [UA_HOSP, Hospitalisation for unstable angina]
+          - [HF_HOSP, Hospitalisation for heart failure]
+          - [REVASC, Coronary revascularisation]
+      - id: AESTDTC
+        label: Onset date
+        type: date
+        required: true
+        validation: {not_in_future: true}
+        source: ae.onset_date
+        cdisc: AE.AESTDTC
+      - id: AESER
+        label: Serious?
+        type: enum
+        required: true
+        options: [[Y, "Yes"], [N, "No"]]
+        source: ae.serious
+        cdisc: AE.AESER
+      - id: AESCRIT
+        label: Seriousness criteria
+        type: multi_enum
+        options:
+          - [DEATH, Results in death]
+          - [LIFE_THREATENING, Life-threatening]
+          - [HOSPITALISATION, Requires or prolongs hospitalisation]
+          - [DISABILITY, Persistent or significant disability]
+          - [OTHER_IMPORTANT, Other medically important event]
+        source: ae.seriousness_criteria
+  - title: Findings
+    fields:
+      - id: TROPPEAK
+        label: Peak troponin T (ng/L)
+        type: number
+        help: The highest value during the event.
+        validation: {min: 0, max: 100000}
+        cdisc: LB.LBORRES
+      - id: ECGCHG
+        label: ECG changes
+        type: multi_enum
+        options:
+          - [ST_ELEVATION, ST elevation]
+          - [ST_DEPRESSION, ST depression]
+          - [NEW_LBBB, New left bundle branch block]
+          - [Q_WAVES, Pathological Q waves]
+          - [NONE, None]
+      - id: REVASC
+        label: Revascularisation performed?
+        type: enum
+        options: [[Y, "Yes"], [N, "No"], [UNKNOWN, Unknown]]
+      - id: LVEF
+        label: Left ventricular ejection fraction (%)
+        type: number
+        validation: {min: 5, max: 90, integer: true}
+  - title: Subject and outcome
+    fields:
+      - id: AGE
+        label: Age at onset (years)
+        type: number
+        validation: {min: 18, max: 110, integer: true}
+        source: demographics.age
+        cdisc: DM.AGE
+      - id: AEOUT
+        label: Outcome
+        type: enum
+        required: true
+        options:
+          - [RECOVERED, Recovered]
+          - [RECOVERING, Recovering]
+          - [NOT_RECOVERED, Not recovered]
+          - [RECOVERED_WITH_SEQUELAE, Recovered with sequelae]
+          - [FATAL, Fatal]
+          - [UNKNOWN, Unknown]
+        source: ae.outcome
+        cdisc: AE.AEOUT
+      - id: DTHDTC
+        label: Date of death
+        type: date
+        help: Only if the outcome is fatal.
+        validation: {not_in_future: true}
+        cdisc: DM.DTHDTC

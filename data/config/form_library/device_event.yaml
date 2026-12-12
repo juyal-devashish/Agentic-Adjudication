@@ -1,0 +1,93 @@
+# Synthetic template (plan P-62): a medical device event form, until Nirav's sample forms
+# arrive. Codes and sources as in ae_generic.yaml.
+form_id: device_event
+title: Device event
+description: An adverse event or malfunction involving a study device.
+sections:
+  - title: Event
+    fields:
+      - id: AETERM
+        label: Event term (as reported)
+        type: text
+        required: true
+        validation: {max_length: 200}
+        source: ae.ae_term
+        cdisc: AE.AETERM
+      - id: AESTDTC
+        label: Onset date
+        type: date
+        required: true
+        validation: {not_in_future: true}
+        source: ae.onset_date
+        cdisc: AE.AESTDTC
+      - id: AESER
+        label: Serious?
+        type: enum
+        required: true
+        options: [[Y, "Yes"], [N, "No"]]
+        source: ae.serious
+        cdisc: AE.AESER
+  - title: Device
+    fields:
+      - id: DVNAME
+        label: Device name
+        type: text
+        required: true
+        validation: {max_length: 100}
+        cdisc: DI.DISPEC
+      - id: DVLOT
+        label: Lot or serial number
+        type: text
+        validation: {max_length: 50}
+      - id: DVMALF
+        label: Did the device malfunction?
+        type: enum
+        required: true
+        options: [[Y, "Yes"], [N, "No"], [UNKNOWN, Unknown]]
+      - id: DVPROB
+        label: Device problem
+        type: multi_enum
+        options:
+          - [BREAK, Break or fracture]
+          - [MIGRATION, Migration]
+          - [OCCLUSION, Occlusion]
+          - [ELECTRICAL, Electrical problem]
+          - [USE_ERROR, Use error]
+          - [OTHER, Other]
+      - id: DVREL
+        label: Relationship to the device
+        type: enum
+        required: true
+        options:
+          - [NOT_RELATED, Not related]
+          - [UNLIKELY, Unlikely]
+          - [POSSIBLE, Possible]
+          - [PROBABLE, Probable]
+          - [RELATED, Related]
+      - id: DVEXPL
+        label: Was the device explanted?
+        type: enum
+        options: [[Y, "Yes"], [N, "No"]]
+      - id: DVEXDTC
+        label: Explant date
+        type: date
+        validation: {not_in_future: true}
+  - title: Outcome
+    fields:
+      - id: AEOUT
+        label: Outcome
+        type: enum
+        required: true
+        options:
+          - [RECOVERED, Recovered]
+          - [RECOVERING, Recovering]
+          - [NOT_RECOVERED, Not recovered]
+          - [RECOVERED_WITH_SEQUELAE, Recovered with sequelae]
+          - [FATAL, Fatal]
+          - [UNKNOWN, Unknown]
+        source: ae.outcome
+        cdisc: AE.AEOUT
+      - id: AECOMM
+        label: Comments
+        type: long_text
+        validation: {max_length: 2000}
