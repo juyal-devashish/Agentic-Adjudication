@@ -114,7 +114,7 @@ The desk metaphor stays. The folder becomes a fixed left rail; the case sheet is
 ```text
 ███ Synthetic data only. Demo sign-in: not for real patients. ██████████████████████████
 ┌ folder ───────────┐ ┌ header (sheet) ──────────────────────────────────────────────┐
-│ Adjudication      │ │ Study DEMO01   Site Larkfield General      Priya Nair  Sign out│
+│ Adjudication      │ │ Study DEMO01   Site Larkfield General      Site user 101  Sign out│
 │                   │ └──────────────────────────────────────────────────────────────┘
 │ My tasks       2  │ ┌ case sheet ──────────────────────────────────────────────────┐
 │ Cases             │ │ Case DEMO01-0001                                              │
@@ -123,7 +123,7 @@ The desk metaphor stays. The folder becomes a fixed left rail; the case sheet is
 │                   │ │ 1 Case created  2 Documents  ███ 4 Site review ███  5 …       │
 │                   │ │ Next: check the redacted pages, then sign and submit. [Sign…] │
 │                   │ │ ───────────────────────────────────────────────────────────── │
-│ Priya Nair        │ │ Documents | Quality check | Review | Record                   │
+│ Site user 101        │ │ Documents | Quality check | Review | Record                   │
 │ Site user         │ │ (the step's screen for this role)                             │
 └───────────────────┘ └───────────────────────────────────────────────────────────────┘
 ```

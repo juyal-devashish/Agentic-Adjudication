@@ -25,7 +25,7 @@ A screen outside the role's list redirects to the role's first screen, but e-mai
 | Sidebar | All | Role, name, case picker (case ID and short status) | Pick a role, a name, a case | Nothing (session; URL keeps role, user, case) | No |
 | Case header (every case screen) | All | Case ID, **AE term**, status and since when, **onset date**, subject, site, AE ID, flags, lifecycle rail, next-step sentence | Click the next-step link | Nothing (opens the page for the next step) | **Yes**: AE term, onset |
 | Case list (no case chosen) | All | Cases this person may see: case, subject, AE, status, since, flags | Click a row | Nothing (opens that case) | No |
-| E-mail pop-ups | All | "DEMO01-0001: e-mail sent to Priya Nair. Documents requested…" for visible cases; blinded for sites and other adjudicators | None | Nothing | No |
+| E-mail pop-ups | All | "DEMO01-0001: e-mail sent to Site user 101. Documents requested…" for visible cases; blinded for sites and other adjudicators | None | Nothing | No |
 
 ## Assistant (`views/assistant.py`), all roles
 
