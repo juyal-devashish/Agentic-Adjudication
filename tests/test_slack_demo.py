@@ -39,7 +39,7 @@ def dm_lines(posts: list[dict]) -> list[tuple[str, str, str, str | None]]:
     for p in posts:
         body = p["blocks"][0]["text"]["text"]
         task = re.search(r"Case \S+: (.+?)\*", body).group(1)
-        who = re.search(r"For: (.+?) \(", body).group(1)
+        who = re.search(r"For: (.+?)(?: \(|\n|$)", body).group(1)
         nxt = re.search(r"Next: (.+)", body).group(1)
         urls = [e["url"] for b in p["blocks"] if b["type"] == "actions" for e in b["elements"]]
         page = urls[0].split("8501/")[1].split("?")[0] if urls else None
@@ -61,7 +61,7 @@ def test_the_slack_demo_runs_from_the_import_to_the_assignment(tmp_path, monkeyp
     paths = DataPaths(data)
     reset(paths, preload=True, only=DEMO_AES)
     ws = Workspace(paths)
-    ws.people.act_as(PRESENTER, "dm.dana")  # /adj act-as rahul
+    ws.people.act_as(PRESENTER, "dm.dana")  # /adj act-as data manager
     runner = Runner(paths)
     store = runner.pipeline.store
     seen = 0
@@ -72,15 +72,15 @@ def test_the_slack_demo_runs_from_the_import_to_the_assignment(tmp_path, monkeyp
         fresh, seen = client.posts[seen:], len(client.posts)
         return sorted(dm_lines([p for p in fresh if f"Case {CASE}:" in p["text"]]))
 
-    # 1. Rahul presses Import queued files on his App Home; the runner sends the DMs
+    # 1. The Data Manager presses Import queued files on their App Home; the runner sends the DMs
     handlers = SlackHandlers(ws, SlackActionsLog(paths))
     handlers.on_import_button(lambda *a, **k: None, {"user": {"id": PRESENTER}, "trigger_id": "T"},
                               FakeHomeClient())  # fmt: skip
     assert runner.pipeline.case_for("DEMO01|DEMO01-101-0001|AE-001") == CASE
     runner.tick(0)
-    assert new_dms() == [("documents requested for an adjudication case", "Priya Nair",
+    assert new_dms() == [("documents requested for an adjudication case", "Site user 101",
                           "Upload the documents", "documents")]  # fmt: skip
-    # 2. Priya uploads in the app; identifiers are removed; she signs in the app
+    # 2. The site user uploads in the app; identifiers are removed; the site user signs in the app
     folder = data / "demo_uploads" / "documents" / "DEMO01-101-0001_AE-001"
     from adjud.documents import upload
 
@@ -88,21 +88,21 @@ def test_the_slack_demo_runs_from_the_import_to_the_assignment(tmp_path, monkeyp
            "site101.coord")  # fmt: skip
     runner.tick(1)
     assert store.state(CASE).state == State.AWAITING_SITE_CONFIRMATION
-    assert new_dms() == [("redacted documents are ready for your review", "Priya Nair",
+    assert new_dms() == [("redacted documents are ready for your review", "Site user 101",
                           "Review the redacted pages and sign", "documents")]  # fmt: skip
     submit(store, CASE, "site101.coord", "demo", paths.config)
     runner.tick(2)  # handoff to Flow 2
     assert new_dms() == [
-        ("documents received, ready for QC", "Dr. Anna Weber",
+        ("documents received, ready for QC", "Safety Specialist",
          "Nothing more for you on this case now.", "qc"),  # the round is being prepared
-        ("submission received", "Priya Nair",
+        ("submission received", "Site user 101",
          "Nothing more for you on this case now.", "documents"),
     ]  # fmt: skip
     runner.tick(3)  # the Quality Check round, agents in replay
     assert store.state(CASE).state == State.QC_REVIEW
-    assert new_dms() == [("a quality check needs your review", "Dr. Anna Weber",
+    assert new_dms() == [("a quality check needs your review", "Safety Specialist",
                           "Review the Quality Check and sign · suggested: pass", "qc")]  # fmt: skip
-    # 3. Dr Weber signs the Quality Check in the app
+    # 3. The Safety Specialist signs the Quality Check in the app
     draft = next(e for e in store.events(CASE) if e["type"] == "narrative.drafted")
     text = store.get_file(CASE, draft["data"]["draft"]["path"]).decode()
     runner.flow2.sign_qc_pass(CASE, "ss.anna", "demo", text)
@@ -110,14 +110,14 @@ def test_the_slack_demo_runs_from_the_import_to_the_assignment(tmp_path, monkeyp
     # Flow 3 package, the second assigns Adjudicators 1 and 2 and DMs them: 10-20 s
     runner.tick(4)
     assert store.state(CASE).state == State.READY_FOR_ADJUDICATION
-    assert new_dms() == [("case ready for adjudication", "Dr. Anna Weber",
+    assert new_dms() == [("case ready for adjudication", "Safety Specialist",
                           "Nothing more for you on this case now.", "record")]  # fmt: skip
     runner.tick(5)
     assert store.state(CASE).state == State.ADJ_REVIEW  # the end of the demo
     assert new_dms() == [
-        ("an adjudication review is assigned to you", "Dr. Daniel Okafor",
+        ("an adjudication review is assigned to you", "Adjudicator A",
          "Your independent review (round 1)", "adjudicate"),
-        ("an adjudication review is assigned to you", "Dr. Elin Lindqvist",
+        ("an adjudication review is assigned to you", "Adjudicator B",
          "Your independent review (round 1)", "adjudicate"),
     ]  # fmt: skip
 
@@ -197,11 +197,11 @@ def test_the_demo_case_runs_through_all_four_flows(tmp_path, monkeypatch):
     ]
 
     # Flow 3: the reviews disagree, Adjudicator 3 settles one field, the committee the other
-    assert fx.apply(CASE, "disputed") == ["Adjudicator 1: Dr. Daniel Okafor",
-                                          "Adjudicator 2: Dr. Elin Lindqvist"]  # fmt: skip
+    assert fx.apply(CASE, "disputed") == ["Adjudicator 1: Adjudicator A",
+                                          "Adjudicator 2: Adjudicator B"]  # fmt: skip
     assert step() == [("C-adjudicator-3", "disputed fields of an adjudication need your review")]
     assert task("adj.reyes") == "Review the disputed questions as Adjudicator 3"
-    assert fx.apply(CASE, "disputed") == ["Adjudicator 3: Dr. Marco Reyes"]
+    assert fx.apply(CASE, "disputed") == ["Adjudicator 3: Adjudicator C"]
     assert step() == [("C-cec-coordinator", "a case needs the adjudication committee")]
     assert store.state(CASE).state == State.CEC_MEETING
     note = next(json.loads(p.read_text()) for p in paths.outbox.glob("*committee_needed*"))
@@ -304,11 +304,11 @@ def test_rahul_is_told_in_slack_when_ae_records_wait_and_imports_from_the_dm(tmp
     (dm,) = client.posts
     body = json.dumps(dm["blocks"])
     assert dm["text"] == "[DEMO01] AE records are waiting to be imported"
-    assert "For: Rahul Mehta (Data manager)" in body and "Case -" not in body
+    assert "For: Data Manager" in body and "Case -" not in body
     buttons = [e for b in dm["blocks"] if b["type"] == "actions" for e in b["elements"]]
     assert buttons[0]["action_id"] == "import_queued"  # done here, in Slack
     assert buttons[1]["url"] == "http://localhost:8501/import?role=data_manager"
-    assert not store_cases(runner)  # nothing imported until Rahul clicks
+    assert not store_cases(runner)  # nothing imported until the Data Manager clicks
 
     handlers = SlackHandlers(ws, SlackActionsLog(paths))
     replies: list[dict] = []

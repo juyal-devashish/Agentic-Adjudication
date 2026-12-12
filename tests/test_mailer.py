@@ -74,9 +74,9 @@ def test_every_new_case_mails_its_site_once_without_clinical_content(pipe):
     assert len(client.sent) == 11
     msg = client.sent[0]
     body = msg.get_content()
-    assert msg["To"] == "Priya Nair <priya.nair@larkfield-general.example>"
+    assert msg["To"] == "Site user 101 <site101.user@larkfield-general.example>"
     assert "Case DEMO01-0001: documents requested for an adjudication case." in body
-    assert body.startswith("Dear Priya Nair,") and "Tech Observer Clinical Adjudication" in body
+    assert body.startswith("Dear Site user 101,") and "Tech Observer Clinical Adjudication" in body
     assert "http://localhost:8501/documents?role=site&case=DEMO01-0001" in body
     snap = pipe.store.get_json("DEMO01-0001", "source/ae_snapshot_v1.json")
     for clinical in (snap["ae_term"], snap["onset_date"], snap["subject_id"]):
@@ -91,7 +91,7 @@ def test_redirect_sends_everything_to_the_presenter(pipe):
     s = SmtpSettings(host="h", port=1025, sender="me@x.org", redirect_to="presenter@x.org")
     mailer(pipe, client, s).deliver_pending()
     assert {m["To"] for m in client.sent} == {"presenter@x.org"}
-    assert client.sent[0].get_content().startswith("Dear Priya Nair,")  # still named
+    assert client.sent[0].get_content().startswith("Dear Site user 101,")  # still named
 
 
 def test_failures_are_logged_and_retried_at_most_three_times(pipe):
@@ -123,7 +123,7 @@ def test_one_person_and_a_mailbox_are_recipients(pipe):
     client = FakeSmtp()
     assert mailer(pipe, client).deliver_pending()["failed"] == 0  # with the import's e-mails
     to = {m["To"]: m for m in client.sent}
-    chair = next(m for t, m in to.items() if "daniel.okafor@" in t)
+    chair = next(m for t, m in to.items() if "adjudicator.a@" in t)
     assert "/committee?role=adjudicator&user=adj.okafor&case=DEMO01-0001" in chair.get_content()
     pv = next(m for t, m in to.items() if "pharmacovigilance@techobserver.com" in t)
     assert "Open the case: http://localhost:8501\n" in pv.get_content()
@@ -139,7 +139,7 @@ def test_a_notice_about_no_case_names_no_case(tmp_path):
     note = Outbox(DataPaths(tmp_path), "DEMO01").queue(
         None, "role:data_manager", "ae_file_waiting", page="import"
     )
-    user = {"name": "Rahul Mehta", "email": "rahul@example.org"}
+    user = {"name": "Data Manager", "email": "rahul@example.org"}
     msg = compose(note, user, SETTINGS)
     assert msg["Subject"] == "[DEMO01] AE records are waiting to be imported"
     body = msg.get_content()

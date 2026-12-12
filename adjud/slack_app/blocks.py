@@ -139,7 +139,7 @@ HELP = (
     "• `/adj status 0001`: one case, and your next step\n"
     "• `/adj import`: import the queued AE files (data manager)\n"
     "• `/adj pull`: pull the AE records from the EDC now (data manager)\n"
-    "• `/adj act-as anna`: choose whom you act as (demo); `/adj act-as` opens a list\n"
+    "• `/adj act-as safety`: choose whom you act as (demo); `/adj act-as` opens a list\n"
     "Signing and anything clinical happen in the app, through *Open in the app*."
 )
 

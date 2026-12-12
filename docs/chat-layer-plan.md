@@ -18,20 +18,20 @@ Person ─► LibreChat: login, one assistant, starter buttons, slash actions
 
 ### The demo, scene by scene
 
-**Rahul Mehta, data manager**
-> **Rahul:** /import
+**Data Manager**
+> **Data Manager:** /import
 > **Assistant:** I imported the EDC export *01_initial.csv*: 4 records, **3 became cases** (DEMO01-0001 to 0003), **1 is not eligible**: AE-008 is not serious, and the study only adjudicates serious events. The sites have been e-mailed. [Open the import results →]
 
-**Priya Nair, Larkfield General (site 101)**
-> **Priya:** /my-tasks
+**Site user 101, Larkfield General**
+> **Site user 101:** /my-tasks
 > **Assistant:** You have 2 cases waiting for documents. **DEMO01-0001** (myocardial infarction, onset 14 Mar 2026) needs a discharge summary and an ECG report. [Upload documents →]
 >
 > *(she uploads in the app; the runner removes identifiers)*
 >
-> **Priya:** status of 0001
+> **Site user 101:** status of 0001
 > **Assistant:** Identifiers were removed from your 3 files and checked again from scratch: nothing is left. Each file's type was recognised. It's waiting for your review and signature. [Review and sign →]
 
-**Dr. Anna Weber, Safety Specialist**
+**Safety Specialist**
 > **Anna:** /my-tasks
 > **Assistant:** 2 cases need your Quality Check.
 > • **DEMO01-0001**: AI suggests **pass**. All required documents are there; event term, onset, end date and seriousness match the EDC; the outcome is *not sure* (the documents say "discharged home", the EDC says "recovered"). The narrative draft is ready. [Review and sign →]

@@ -42,18 +42,18 @@ Everything below is done in the web app (<http://localhost:8000>). Sign in by ch
 
 | Flow | Who signs in | What to do |
 |---|---|---|
-| AE form setup (optional, P-62) | Lena Brandt (Study Administrator) | *AE forms*: under the library, **Use this template** on "Adverse event", **Create the form**. Add or change a field (a repeated variable name is flagged), check *Preview*, **Save draft**, then **Publish version 1** with a reason. *Versions and history* shows the audit entries |
-| 1 Intake | Rahul Mehta (data manager) | *My tasks*: **Open** "1 AE file waiting". On *AE import*, **Import queued files**: 4 records, 3 new cases, 1 not eligible. Click the row of DEMO01-101-0007 to show why it is not a case. (Or in Slack `#data-manager`: **import the AE file**) |
-| 1 AE form (optional) | Rahul Mehta | Open DEMO01-0001, *AE form* tab: the published form is filled from the EDC record, each value marked *from the EDC*. Fill the required *Action taken*, **Submit the AE form**. A later published version applies to other cases; this case keeps the version it was submitted with |
-| 1 Upload | Priya Nair (site, Larkfield General Hospital) | *My tasks*: **Open** "Upload the documents" for DEMO01-0001. Drop the three files from `data/demo_uploads/documents/DEMO01-101-0001_AE-001/` on the upload area. Identifiers are removed within about 10 s; the files show *Verified* |
-| 1 Review and sign | Priya Nair | Under *Review*, page through the redacted discharge summary; drag a box over anything to black it out, or tick text to keep with a reason. Then **Sign and submit**, password `demo` |
-| 2 Quality check | Dr. Anna Weber (Safety Specialist) | About 20 s later (50 s with live AI) her task reads "Review the Quality Check and sign. Suggested: pass". Open it: the checks, the AI Suggestion with its quotes, the narrative beside the dossier. Edit the narrative if wanted, choose **Pass**, **Sign the pass and the narrative** |
-| 3 Reviews | The two adjudicators in *My tasks* (usually Dr. Daniel Okafor and Dr. Elin Lindqvist) | About 20 s later. Open "Your independent review": the dossier and narrative on the left, the blind form below. Answer, **Sign my review**. Sign the other review the same way, choosing a different *MI type*, so the reviews disagree |
-| 3 Adjudicator 3 | Dr. Marco Reyes | Only the disputed question is shown, without the earlier answers. Choose a third *MI type* so the committee is needed, and sign |
-| 3 Committee | Sofia Marques (CEC Coordinator), then Dr. Daniel Okafor (Chair) | Sofia: *Committee* tab, write a summary, decide the open question, **Record the meeting**. Dr. Okafor: *My tasks* "Sign the committee's consensus", **Sign the consensus** |
-| 4 Outcome | Sofia Marques | About 30 s later the case is *Closed*: the *Outcome* tab shows each final answer, who decided it and who signed, and the EDC export with its acknowledgement |
-| 4 Re-adjudication (optional) | Sofia Marques | *Assignments* tab: give a reason, **Sign and start re-adjudication**. Round 2 starts with the same adjudicators |
-| Blinding | Priya Nair | Open DEMO01-0001's *Case record*: the site sees "With adjudication" and no adjudicator, review or committee entry. An adjudicator sees only cases assigned to them |
+| AE form setup (optional, P-62) | Study Administrator | *AE forms*: under the library, **Use this template** on "Adverse event", **Create the form**. Add or change a field (a repeated variable name is flagged), check *Preview*, **Save draft**, then **Publish version 1** with a reason. *Versions and history* shows the audit entries |
+| 1 Intake | Data Manager | *My tasks*: **Open** "1 AE file waiting". On *AE import*, **Import queued files**: 4 records, 3 new cases, 1 not eligible. Click the row of DEMO01-101-0007 to show why it is not a case. (Or in Slack `#data-manager`: **import the AE file**) |
+| 1 AE form (optional) | Data Manager | Open DEMO01-0001, *AE form* tab: the published form is filled from the EDC record, each value marked *from the EDC*. Fill the required *Action taken*, **Submit the AE form**. A later published version applies to other cases; this case keeps the version it was submitted with |
+| 1 Upload | Site user 101 (Larkfield General Hospital) | *My tasks*: **Open** "Upload the documents" for DEMO01-0001. Drop the three files from `data/demo_uploads/documents/DEMO01-101-0001_AE-001/` on the upload area. Identifiers are removed within about 10 s; the files show *Verified* |
+| 1 Review and sign | Site user 101 | Under *Review*, page through the redacted discharge summary; drag a box over anything to black it out, or tick text to keep with a reason. Then **Sign and submit**, password `demo` |
+| 2 Quality check | Safety Specialist | About 20 s later (50 s with live AI) their task reads "Review the Quality Check and sign. Suggested: pass". Open it: the checks, the AI Suggestion with its quotes, the narrative beside the dossier. Edit the narrative if wanted, choose **Pass**, **Sign the pass and the narrative** |
+| 3 Reviews | The two adjudicators in *My tasks* (usually Adjudicator A and Adjudicator B) | About 20 s later. Open "Your independent review": the dossier and narrative on the left, the blind form below. Answer, **Sign my review**. Sign the other review the same way, choosing a different *MI type*, so the reviews disagree |
+| 3 Adjudicator 3 | Adjudicator C | Only the disputed question is shown, without the earlier answers. Choose a third *MI type* so the committee is needed, and sign |
+| 3 Committee | CEC Coordinator, then Adjudicator A (Chair) | CEC Coordinator: *Committee* tab, write a summary, decide the open question, **Record the meeting**. Adjudicator A: *My tasks* "Sign the committee's consensus", **Sign the consensus** |
+| 4 Outcome | CEC Coordinator | About 30 s later the case is *Closed*: the *Outcome* tab shows each final answer, who decided it and who signed, and the EDC export with its acknowledgement |
+| 4 Re-adjudication (optional) | CEC Coordinator | *Assignments* tab: give a reason, **Sign and start re-adjudication**. Round 2 starts with the same adjudicators |
+| Blinding | Site user 101 | Open DEMO01-0001's *Case record*: the site sees "With adjudication" and no adjudicator, review or committee entry. An adjudicator sees only cases assigned to them |
 
 Afterwards, optionally: `docker compose run --rm runner python -m tools.verify_log` (all logs verified) and `docker compose run --rm runner python -m tools.notify_parity` (ends *CLEAN*).
 
@@ -63,7 +63,7 @@ Afterwards, optionally: `docker compose run --rm runner python -m tools.verify_l
 |---|---|
 | The Agent replies *ANTHROPIC_API_KEY invalid or expired* | Switch to `ADJUD_AI_MODE=replay` and `ADJUD_AGENT_MODE=off` in `.env` and recreate the containers. Replay has recorded answers for the demo's own documents; the Agent then answers with each person's tasks and buttons |
 | A notice arrives as a DM instead of the character's channel | Only on the very first start with a new data folder. Reset and start again (section 2) |
-| The cases appear before Rahul imports | The runner imports the waiting file by itself after 5 minutes. Carry on from the upload, or reset |
+| The cases appear before the Data Manager imports | The runner imports the waiting file by itself after 5 minutes. Carry on from the upload, or reset |
 | Slack is down | Carry on from the app and the e-mails in Mailpit; nothing waits for Slack |
 
 More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-wrong).

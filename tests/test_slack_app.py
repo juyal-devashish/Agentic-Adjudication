@@ -96,15 +96,15 @@ def test_nothing_works_before_choosing_whom_to_act_as(app, data):
 
 def test_act_as_by_name_publishes_that_persons_home(app, data):
     h, client = app
-    r = command(h, client, "act-as rahul")
-    assert "You now act as Rahul Mehta (Data manager)" in r.last
+    r = command(h, client, "act-as data manager")
+    assert "You now act as Data Manager" in r.last
     home = json.dumps(client.published[-1]["view"])
     assert client.published[-1]["user_id"] == ME
-    assert "Acting as *Rahul Mehta (Data manager)*" in home
+    assert "Acting as *Data Manager*" in home
     assert "AE file waiting to be imported" in home and "import_queued" in home
     entry = actions(data)[-1]
     assert (entry["slack_user"], entry["acting_as"], entry["action"]) == (ME, "dm.dana", "act_as")
-    assert "matches" in command(h, client, "act-as dr").last  # three doctors: be precise
+    assert "matches" in command(h, client, "act-as adjudicator").last  # three of them: be precise
 
 
 def test_the_act_as_form_sets_the_person_or_says_what_is_missing(app, data):
@@ -125,7 +125,7 @@ def test_the_act_as_form_sets_the_person_or_says_what_is_missing(app, data):
 
 def test_the_data_manager_imports_from_slack_and_the_log_names_the_cases(app, data):
     h, client = app
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     r = command(h, client, "import")
     assert (
         "Imported 1 file: 4 records; 3 new cases (DEMO01-0001, DEMO01-0002, DEMO01-0003)" in r.last
@@ -142,7 +142,7 @@ def test_the_data_manager_imports_from_slack_and_the_log_names_the_cases(app, da
 
 def test_the_import_button_on_app_home_does_the_same(app, data):
     h, client = app
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     h.on_import_button(ack, {"user": {"id": ME}}, client)
     assert len(h.ws.store.list_cases()) == 3
     assert actions(data)[-1]["action"] == "import"
@@ -150,16 +150,16 @@ def test_the_import_button_on_app_home_does_the_same(app, data):
 
 def test_only_the_data_manager_may_import(app, data):
     h, client = app
-    command(h, client, "act-as anna")
+    command(h, client, "act-as safety")
     assert "data manager's step" in command(h, client, "import").last
     assert actions(data)[-1]["result"] == "refused" and h.ws.store.list_cases() == []
 
 
 def test_a_site_sees_its_own_cases_and_tasks_open_the_app(app, data):
     h, client = app
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     command(h, client, "import")
-    command(h, client, "act-as priya")
+    command(h, client, "act-as site user 101")
     r = command(h, client, "tasks")
     assert "Upload the documents" in r.last and "DEMO01-0001" in r.last
     assert "DEMO01-0002" not in r.last  # site 102's case
@@ -173,7 +173,7 @@ def test_a_site_sees_its_own_cases_and_tasks_open_the_app(app, data):
 
 def test_link_clicks_and_home_opening_are_handled(app, data):
     h, client = app
-    command(h, client, "act-as anna")
+    command(h, client, "act-as safety")
     h.on_open_app(
         ack,
         {
@@ -192,19 +192,19 @@ def test_link_clicks_and_home_opening_are_handled(app, data):
     n = len(client.published)
     h.on_home_opened({"user": ME, "tab": "messages", "channel": "D0PRESENTER"}, client)
     assert len(client.published) == n  # the Messages tab is the Agent's (P-58): no Home
-    assert "I act as *Dr. Anna Weber (Safety Specialist)*" in json.dumps(client.posts)
+    assert "I act as *Safety Specialist*" in json.dumps(client.posts)
 
 
 def test_help_and_unknown_commands_answer_privately(app, data):
     h, client = app
     assert "/adj status 0001" in command(h, client, "").last
-    command(h, client, "act-as anna")
+    command(h, client, "act-as safety")
     assert "I don't know that one" in command(h, client, "frobnicate").last
 
 
 def test_the_slack_actions_log_is_verified_and_survives_a_reset_without_acting_as(app, data):
     h, client = app
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     log_path = data.root / "slack" / "actions.jsonl"
     assert any(r.log.name == "actions.jsonl" and r.ok for r in verify_all(data))
     log_path.write_text(log_path.read_text().replace("dm.dana", "ss.anna"))
@@ -264,7 +264,7 @@ def test_every_interaction_is_logged_without_the_typed_text(app, data):
     h.on_home_opened({"user": ME, "tab": "home"}, client)
     assert actions(data)[-1]["action"] == "home_opened"
     command(h, client, "DEMO01-101-0001 chest pain")  # nobody acting yet
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     command(h, client, "myocardial infarction")
     logged = (data.root / "slack" / "actions.jsonl").read_text().lower()
     assert "chest pain" not in logged and "infarction" not in logged and "101-0001" not in logged
@@ -280,14 +280,14 @@ def test_hidden_files_in_the_queue_are_not_an_import_task(app, data):
     for f in data.inbox.iterdir():
         f.unlink()
     (data.inbox / ".DS_Store").write_text("")
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     assert "waiting to be imported" not in command(h, client, "tasks").last
     assert "no AE file waiting" in command(h, client, "import").last
 
 
 def test_a_failed_import_is_answered_and_logged(app, data, monkeypatch):
     h, client = app
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
 
     def taken(*a, **kw):
         raise FileNotFoundError("the runner moved it")
@@ -308,11 +308,11 @@ def test_the_safety_specialist_sees_the_suggested_outcome_as_one_word(app, data)
     proposal = next(e["data"]["proposal"] for e in reversed(store.events("DEMO01-0001"))
                     if e["type"] == "qc.checks_completed")  # fmt: skip
     word = suggested_word(proposal)
-    command(h, client, "act-as anna")
+    command(h, client, "act-as safety")
     rows = [b["text"]["text"] for b in client.published[-1]["view"]["blocks"] if "text" in b]
     assert "*DEMO01-0001* · Review the Quality Check and sign · suggested: " + word in rows
     assert f"suggested: {word}" in command(h, client, "status 0001").last
-    for other in ("rahul", "priya", "sofia"):  # data manager, site, CEC Coordinator
+    for other in ("data manager", "site user 101", "cec"):  # data manager, site, CEC Coordinator
         command(h, client, f"act-as {other}")
         assert "suggested" not in json.dumps(client.published[-1]["view"])
         assert "suggested" not in command(h, client, "status 0001").last
@@ -325,7 +325,7 @@ def test_the_suggested_outcome_words_are_pass_query_or_none():
 
 def test_the_data_manager_sees_how_many_records_are_not_a_case(app, data):
     h, client = app
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     assert "not a case" not in json.dumps(client.published[-1]["view"])
     command(h, client, "import")
     home = client.published[-1]["view"]
@@ -334,17 +334,17 @@ def test_the_data_manager_sees_how_many_records_are_not_a_case(app, data):
     assert row["accessory"]["text"]["text"] == "Open AE import"
     assert row["accessory"]["url"] == "http://localhost:8501/import?role=data_manager&user=dm.dana"
     assert row["accessory"]["action_id"].startswith("open_app")
-    command(h, client, "act-as anna")
+    command(h, client, "act-as safety")
     assert "not a case" not in json.dumps(client.published[-1]["view"])
 
 
 def test_the_data_manager_pulls_from_the_edc_from_slack(app, data):
     h, client = app
-    command(h, client, "act-as anna")
+    command(h, client, "act-as safety")
     assert "data manager's step" in command(h, client, "pull").last
     assert actions(data)[-1]["action"] == "pull" and actions(data)[-1]["result"] == "refused"
     assert h.ws.store.list_cases() == []
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     r = command(h, client, "pull")
     created = sorted(h.ws.store.list_cases())
     assert created and "Pulled the AE records from the EDC. Imported 2 files" in r.last
@@ -356,26 +356,26 @@ def test_the_data_manager_pulls_from_the_edc_from_slack(app, data):
 
 
 def test_adj_in_a_character_channel_answers_as_that_channel_s_person(app, data):
-    """QA (2026-11-19): like the buttons and the Agent there, /adj in #site-user is Priya,
+    """QA (2026-11-19): like the buttons and the Agent there, /adj in #site-user is the site user,
     whoever the Slack user acts as; a tab after the subcommand still counts."""
     h, client = app
     h.ws.people.save_channel_ids({"site-user": "C0SITE"})
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     command(h, client, "import")  # the cases, waiting for the site's documents
     r = Replies()
     h.on_command(ack, {"user_id": ME, "text": "tasks", "trigger_id": "T1",
                        "channel_id": "C0SITE"}, r, client)  # fmt: skip
-    assert "Upload the documents" in r.last  # Priya's task, not Rahul's
+    assert "Upload the documents" in r.last  # the site user's task, not the Data Manager's
     r = command(h, client, "status\t0001")
     assert "I don't know that one" not in r.last and "DEMO01-0001" in r.last
 
 
 def test_acting_as_someone_else_drops_the_last_import_note(app, data):
     h, client = app
-    command(h, client, "act-as rahul")
+    command(h, client, "act-as data manager")
     command(h, client, "import")
     assert h.notes.get(ME)
-    command(h, client, "act-as priya")
+    command(h, client, "act-as site user 101")
     assert ME not in h.notes
     home = json.dumps(client.published[-1]["view"])
     assert "Imported" not in home

@@ -50,7 +50,7 @@ seeded_identities: flow1-testkit/identities/identities_SYNTHETIC.json
 # instead of a DM, and the Agent there acts as them. Real use: each person's own Slack
 # account and the Agent's Messages tab. Empty or absent: DMs only. adjudicator-1, -2 and
 # -3 are slots 1, 2 and 3 of DEMO01-0001 when it is the first case assigned after a reset
-# (Dr Okafor, adjudicator-1, also chairs the committee). The pharmacovigilance mailbox's
+# (Adjudicator A, adjudicator-1, also chairs the committee). The pharmacovigilance mailbox's
 # channel only receives its notice of a related outcome (P-60).
 slack_character_channels:
   dm.dana: data-manager

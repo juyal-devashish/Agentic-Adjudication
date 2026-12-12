@@ -118,8 +118,8 @@ def test_the_landing_page_lists_your_tasks_and_opens_one(demo):
     assert not [b for b in at.button if b.label.startswith("Open ")]
 
     Runner(demo).run_once()  # the cases now wait for the site's documents
-    site101 = {"id": "site101.coord", "name": "Priya Nair", "role": "site",
-               "site": "101", "email": "priya.nair@larkfield-general.example"}  # fmt: skip
+    site101 = {"id": "site101.coord", "name": "Site user 101", "role": "site",
+               "site": "101", "email": "site101.user@larkfield-general.example"}  # fmt: skip
     at = run(role="site", user_site=site101)
     assert "Documents" in [t.value for t in at.title]
     rows = [m.value for m in at.markdown]
@@ -131,8 +131,8 @@ def test_the_landing_page_lists_your_tasks_and_opens_one(demo):
     assert "Case DEMO01-0001" in html_text(at)
     assert at.get("file_uploader")  # on Documents, ready for the upload
     # Another site's user sees none of site 101's cases among their tasks.
-    site104 = {"id": "site104.coord", "name": "Katrin Vogel", "role": "site", "site": "104",
-               "email": "katrin.vogel@klinikum-auenstadt.example"}  # fmt: skip
+    site104 = {"id": "site104.coord", "name": "Site user 104", "role": "site", "site": "104",
+               "email": "site104.user@klinikum-auenstadt.example"}  # fmt: skip
     at = run(role="site", user_site=site104)
     assert "**DEMO01-0001**" not in [m.value for m in at.markdown]
 
@@ -147,8 +147,8 @@ def test_results_and_documents_pages_render_for_a_case(demo):
     case_id = sorted(p.name for p in demo.cases.iterdir() if p.is_dir())[0]
     at = run("views/results.py", role="safety_specialist", case_id=case_id)
     assert "Intact" in html_text(at) and "Case " + case_id in html_text(at)
-    site101 = {"id": "site101.coord", "name": "Priya Nair", "role": "site",
-               "site": "101", "email": "priya.nair@larkfield-general.example"}  # fmt: skip
+    site101 = {"id": "site101.coord", "name": "Site user 101", "role": "site",
+               "site": "101", "email": "site101.user@larkfield-general.example"}  # fmt: skip
     run("views/site_documents.py", role="site", user_site=site101, case_id=case_id)
 
 
@@ -186,7 +186,7 @@ def test_site_flow_upload_process_review_and_sign(demo):
 
     runner.run_case_steps()  # writes the handoff
     at = run("views/results.py", role="safety_specialist", case_id=cid)
-    assert any("Signed by Priya Nair" in m.value for m in at.markdown)
+    assert any("Signed by Site user 101" in m.value for m in at.markdown)
 
 
 def test_reset_keeps_corpus_metrics_and_stages_demo_files(demo):
@@ -311,7 +311,7 @@ def test_quality_check_page_is_one_stop_with_the_narrative_and_one_signature(dem
     assert not at.exception, at.exception
     assert store.state(cid).state.value == "READY_FOR_ADJUDICATION"
     assert 'aria-current="step">Ready for adjudication' in html_text(at)
-    assert any("narrative signed by Dr. Anna Weber" in s.value for s in at.success)
+    assert any("narrative signed by Safety Specialist" in s.value for s in at.success)
 
     runner.run_case_steps()  # Flow 3 handoff
     at = run("views/results.py", role="safety_specialist", case_id=cid)
@@ -367,8 +367,8 @@ def test_a_site_sees_only_its_own_subjects_on_every_page(demo):
     states = runner.pipeline.store.list_case_states()
     own = {cs.case_id for cs in states if cs.subject.startswith("DEMO01-101-")}
     assert own and len(own) < len(states)
-    site101 = {"id": "site101.coord", "name": "Priya Nair", "role": "site",
-               "site": "101", "email": "priya.nair@larkfield-general.example"}  # fmt: skip
+    site101 = {"id": "site101.coord", "name": "Site user 101", "role": "site",
+               "site": "101", "email": "site101.user@larkfield-general.example"}  # fmt: skip
     for page in ("views/site_documents.py", "views/results.py"):
         at = run(page, role="site", user_site=site101)
         shown = [df.value for df in at.dataframe]
@@ -513,8 +513,8 @@ def test_a_pop_up_shows_each_email_sent_about_a_case_the_viewer_may_see(demo):
     Runner(demo).run_once()  # three sites' "documents requested" notifications, not e-mailed
     notes = {n["case_id"]: n for n in (json.loads(f.read_text())
              for f in demo.outbox.glob("*.json"))}  # fmt: skip
-    site101 = {"id": "site101.coord", "name": "Priya Nair", "role": "site",
-               "site": "101", "email": "priya.nair@larkfield-general.example"}  # fmt: skip
+    site101 = {"id": "site101.coord", "name": "Site user 101", "role": "site",
+               "site": "101", "email": "site101.user@larkfield-general.example"}  # fmt: skip
     log = demo.outbox / "delivery.jsonl"
     earlier = {"id": notes["DEMO01-0001"]["id"], "status": "sent", "to": ["site101.coord"],
                "at": "2026-11-16T00:00:00Z"}  # fmt: skip

@@ -1,7 +1,7 @@
-"""The Slack Agent demo (plan P-58), end to end: DEMO01-0001 from Rahul asking the Agent
-to import, through Priya attaching the kit's three documents in the thread of her
-"documents requested" notice, the runner removing the identifiers and Priya signing in
-the app, to Dr Weber asking the Agent about the Quality Check, editing the narrative
+"""The Slack Agent demo (plan P-58), end to end: DEMO01-0001 from the Data Manager asking the Agent
+to import, through the site user attaching the kit's three documents in the thread of her
+"documents requested" notice, the runner removing the identifiers and the site user signing in
+the app, to the Safety Specialist asking the Agent about the Quality Check, editing the narrative
 draft through it and signing in the app, until the case waits for the adjudicators.
 
 Each message gets one reply, in its thread, saying what the tools found; and no payload
@@ -250,14 +250,14 @@ def test_the_slack_agent_demo_runs_from_the_import_to_the_adjudicators(tmp_path,
         """Where a notice for this person goes: their channel, or the presenter's DM."""
         return CHANNELS[person_id] if channels else ME
 
-    here = be("rahul", "dm.dana", "Rahul Mehta")
+    here = be("data manager", "dm.dana", "Data Manager")
     runner = Runner(paths)
     store = runner.pipeline.store
     runner.tick(0)  # "AE records are waiting to be imported", with Import in the DM
     assert slack.texts == ["[DEMO01] AE records are waiting to be imported"]
     assert slack.posts[-1]["channel"] == to("dm.dana")
 
-    # 1. Rahul asks the Agent to import: the cases are created as him
+    # 1. The Data Manager asks the Agent to import: the cases are created as him
     answer(agent, "dm.dana", "Import the waiting AE records, please",
            "Imported 1 file: 3 new cases, DEMO01-0001 to DEMO01-0003.",
            [{"tool": "import_waiting_files", "input": {}}])  # fmt: skip
@@ -271,8 +271,8 @@ def test_the_slack_agent_demo_runs_from_the_import_to_the_adjudicators(tmp_path,
         "documents requested for an adjudication case"]  # fmt: skip
     assert slack.posts[-1]["channel"] == to("site101.coord")
 
-    # 2. Priya answers that notice with the three kit documents attached
-    here = be("priya", "site101.coord", "Priya Nair")
+    # 2. The site user answers that notice with the three kit documents attached
+    here = be("site user 101", "site101.coord", "Site user 101")
     asked = slack.notice(f"Case {CASE}: documents requested")
     added = ("Added 3 files to DEMO01-0001. Identifiers are being removed now; review and "
              "sign the redacted pages in the app.")  # fmt: skip
@@ -288,7 +288,7 @@ def test_the_slack_agent_demo_runs_from_the_import_to_the_adjudicators(tmp_path,
     assert store.state(CASE).state == State.AWAITING_SITE_CONFIRMATION
     assert dm_task(slack.posts[-1]) == "redacted documents are ready for your review"
 
-    # Priya asks how the redaction went, in the thread of that notice
+    # The site user asks how the redaction went, in the thread of that notice
     ready = slack.notice(f"Case {CASE}: redacted documents")
     results = tool(ws, "site101.coord", "redaction_results", case=CASE)
     told = "Redaction results for `DEMO01-0001`:\n" + "\n".join(
@@ -313,8 +313,8 @@ def test_the_slack_agent_demo_runs_from_the_import_to_the_adjudicators(tmp_path,
     )
     assert not phi_in(slack.posts[-1])
 
-    # 3. Dr Weber asks about the Quality Check, then edits the narrative through the Agent
-    here = be("anna", "ss.anna", "Dr. Anna Weber")
+    # 3. The Safety Specialist asks about the Quality Check, then edits the narrative via the Agent
+    here = be("safety", "ss.anna", "Safety Specialist")
     review = slack.notice(f"Case {CASE}: a quality check needs your review")
     checks = tool(ws, "ss.anna", "qc_checks", case=CASE)
     suggestion = tool(ws, "ss.anna", "ai_suggestion", case=CASE)
@@ -348,7 +348,7 @@ def test_the_slack_agent_demo_runs_from_the_import_to_the_adjudicators(tmp_path,
     assert store.state(CASE).state == State.QC_REVIEW  # nothing moves from Slack
     look_around()
 
-    # 4. Dr Weber signs in the app, from the draft the page starts with
+    # 4. The Safety Specialist signs in the app, from the draft the page starts with
     narrative = qc_drafts(store, CASE).narrative
     assert narrative == edited
     runner.flow2.sign_qc_pass(CASE, "ss.anna", "demo", narrative)
@@ -361,11 +361,11 @@ def test_the_slack_agent_demo_runs_from_the_import_to_the_adjudicators(tmp_path,
     assert {dm_task(p) for p in last} == {"an adjudication review is assigned to you"}
     assert sorted(p["channel"] for p in last) == sorted([to("adj.okafor"), to("adj.lindqvist")])
     for p in last:  # each in its own adjudicator's channel
-        who = "adj.okafor" if "For: Dr. Daniel Okafor" in json.dumps(p["blocks"]) else (
+        who = "adj.okafor" if "For: Adjudicator A" in json.dumps(p["blocks"]) else (
             "adj.lindqvist")  # fmt: skip
         assert p["channel"] == to(who)
     if not channels:
-        adj("act-as okafor")
+        adj("act-as adjudicator a")
     look_around()
 
     # one reply per message, each logged as posted, never held

@@ -38,7 +38,7 @@ from tests.test_slack_agent import DM, ME, FakeSlack, answer, log_of, message, r
 
 ROOT = Path(__file__).resolve().parents[1]
 data, ws = with_cases.data, with_cases.ws  # fixtures: the demo's three cases, imported
-CID = "DEMO01-0001"  # site 101 (Priya); DEMO01-0002 is site 102's (Tom)
+CID = "DEMO01-0001"  # site 101; DEMO01-0002 is site 102's
 
 
 class FilesSlack(FakeSlack):

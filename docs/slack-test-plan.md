@@ -45,14 +45,14 @@ From a fresh `reset_demo --preload`, with Mailpit, the runner, the UI and `pytho
 
 - [ ] The Slack app logs that it connected (Socket Mode); no public URL or tunnel is used.
 - [ ] Before choosing anyone: Home says to choose, `/adj tasks` says the same (visible only to you), and opening the **Messages** tab, the Agent asks whom you act as.
-- [ ] `/adj act-as rahul`, then the Messages tab: the Agent greets you once as Rahul Mehta (Data manager). The *My tasks* suggested prompt answers with *1 AE file waiting to be imported*.
+- [ ] `/adj act-as data manager`, then the Messages tab: the Agent greets you once as Data Manager. The *My tasks* suggested prompt answers with *1 AE file waiting to be imported*.
 - [ ] Type **import the AE file**: one reply, three new cases (or **Import queued files** on Home). The status shows *working* while it runs and is back to normal after the reply.
 - [ ] Edit a message you sent, or delete one: the Agent does not reply again.
 - [ ] Within a tick: a DM per site notice, each with *For: name (Site user, hospital)* and **Open in the app**; the same e-mails in Mailpit.
-- [ ] `/adj act-as priya`: reply in the *documents requested* thread with the three files attached; they reach DEMO01-0001's *Documents*. The app records whether Slack let it delete them (a live test answered `cant_delete_file`).
-- [ ] As Priya, ask about DEMO01-0002 (site 102): the Agent says it cannot find that case.
-- [ ] After the site signs and QC runs, `/adj act-as anna`: **what does the QC say for 0001?** answers with the checks and the AI Suggestion; **change the last sentence of the narrative to "…"** updates the draft; **Open in the app** shows it pre-filled on *Quality check*. Nothing is signed in Slack.
-- [ ] `/adj status 0001`, `/adj cases`, `/adj help` answer privately; `/adj status 0002` as Priya says *Which case?*.
+- [ ] `/adj act-as site user 101`: reply in the *documents requested* thread with the three files attached; they reach DEMO01-0001's *Documents*. The app records whether Slack let it delete them (a live test answered `cant_delete_file`).
+- [ ] As Site user 101, ask about DEMO01-0002 (site 102): the Agent says it cannot find that case.
+- [ ] After the site signs and QC runs, `/adj act-as safety`: **what does the QC say for 0001?** answers with the checks and the AI Suggestion; **change the last sentence of the narrative to "…"** updates the draft; **Open in the app** shows it pre-filled on *Quality check*. Nothing is signed in Slack.
+- [ ] `/adj status 0001`, `/adj cases`, `/adj help` answer privately; `/adj status 0002` as Site user 101 says *Which case?*.
 - [ ] Whether `/adj` works inside the app's own DM (research left this open): note the answer here.
 - [ ] Case record → *Notifications*: *Slack* column *Sent*; `data/slack/actions.jsonl` and `data/slack/conversations.jsonl` have one entry per interaction and per turn; `uv run python -m tools.verify_log` is all OK.
 
@@ -70,7 +70,7 @@ From a fresh reset; after each, check the Case record, `data/outbox/delivery.jso
 | Given up | Wi-Fi off for 3+ ticks | After 3 tries a notice is no longer tried; it stays in the outbox; parity lists it |
 | Nobody acting yet | Reset, delete `data/slack/acting_as.json`, import from the app | DMs wait (no try is used up) and go out on the first tick after `/adj act-as`; e-mail as usual |
 | Slack switched off | Empty `NOTIFY_CHANNELS`, restart the runner | No DMs, e-mail exactly as before |
-| Not the data manager | `/adj act-as anna`, then ask the Agent to import, and `/adj import` | Refused with a reason; no case created |
+| Not the data manager | `/adj act-as safety`, then ask the Agent to import, and `/adj import` | Refused with a reason; no case created |
 
 **Pass:** every row behaves as expected, and in no drill is an e-mail late, missing or doubled, or a case stuck.
 

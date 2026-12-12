@@ -31,6 +31,7 @@ from adjud.flow3 import Flow3, assigned_cases, current_round
 from adjud.intake import ImportResult, IntakePipeline
 from adjud.paths import DataPaths
 from adjud.store import FileCaseStore, write_atomic
+from adjud.wording import names_role
 from adjud.workflow import State, state_words
 
 log = logging.getLogger("adjud.slack_app")
@@ -104,11 +105,15 @@ class Directory:
         return self.site_names.get(str(site), f"site {site}")
 
     def describe(self, person: dict[str, Any]) -> str:
-        """'Priya Nair (Site user, Larkfield General Hospital)'."""
+        """'Site user 101 (Larkfield General Hospital)', 'Adjudicator A (committee Chair)':
+        the role words only when the name does not already say them."""
         role = ROLE_WORDS.get(person["role"], person["role"])
-        where = f", {self.site_name(person['site'])}" if person["role"] == "site" else ""
-        chair = ", committee Chair" if person.get("chair") else ""
-        return f"{person['name']} ({role}{where}{chair})"
+        parts = [] if names_role(person["name"], role) else [role]
+        if person["role"] == "site":
+            parts.append(self.site_name(person["site"]))
+        if person.get("chair"):
+            parts.append("committee Chair")
+        return f"{person['name']} ({', '.join(parts)})" if parts else person["name"]
 
     # -- Acting As ---------------------------------------------------------------------------
 
@@ -192,8 +197,12 @@ class Directory:
         return self.by_id.get(pid) if pid else None
 
     def find(self, words: str) -> list[dict[str, Any]]:
-        """People whose id or name contains every word, e.g. 'anna' or 'site 102'."""
+        """People whose id or name contains every word, e.g. 'safety' or 'site 102'; a
+        person's whole name wins ('adjudicator a', not every adjudicator)."""
         parts = [w for w in re.split(r"\s+", words.lower().strip()) if w]
+        exact = [u for u in self.users if u["name"].casefold() == " ".join(parts)]
+        if exact:
+            return exact
         out = []
         for u in self.users:
             hay = f"{u['id']} {u['name']} {ROLE_WORDS.get(u['role'], '')} {u.get('site', '')}"
