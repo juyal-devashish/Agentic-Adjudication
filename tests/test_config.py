@@ -32,6 +32,9 @@ def test_users_are_the_kits_with_a_data_manager_and_bcrypt_hashes():
         else {k: u[k] for k in ("id", "role")}
         for u in kit
     ]
+    # P-62: a Study Administrator returns, for the AE forms only, after the data manager.
+    after_dm = expected.index({"id": "dm.dana", "role": "data_manager"}) + 1
+    expected.insert(after_dm, {"id": "admin.lena", "role": "study_admin"})
     # P-41: Flows 3 and 4 add a CEC Coordinator and three adjudicators (one is the Chair).
     expected += [{"id": "cec.sofia", "role": "cec_coordinator"},
                  *({"id": a, "role": "adjudicator"}

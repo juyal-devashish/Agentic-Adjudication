@@ -64,7 +64,28 @@ def verify_all(paths: DataPaths) -> list[VerifyReport]:
             if chained is ledger and check.ok:
                 report.problems.extend(_ledger_call_problems(paths, ledger))
             reports.append(report)
+    reports.extend(
+        verify_forms_log(log) for log in sorted((paths.root / "forms").glob("*/forms.jsonl"))
+    )
     return reports
+
+
+def verify_forms_log(path: Path) -> VerifyReport:
+    """A study's AE forms log (P-62): the chain, and every draft and version file it
+    references, relative to the study's forms folder."""
+    log = ChainedLog(path)
+    check = check_chain(log)
+    report = VerifyReport(log=path, records=check.records, problems=list(check.problems))
+    if not check.ok:
+        return report
+    for i, rec in enumerate(log.records(), start=1):
+        for ref in file_refs(rec.get("data")):
+            file = path.parent / ref["path"]
+            if not file.exists():
+                report.problems.append(f"line {i}: referenced file missing: {ref['path']}")
+            elif sha256_bytes(file.read_bytes()) != ref["sha256"]:
+                report.problems.append(f"line {i}: referenced file changed: {ref['path']}")
+    return report
 
 
 def _ledger_call_problems(paths: DataPaths, ledger: ChainedLog) -> list[str]:

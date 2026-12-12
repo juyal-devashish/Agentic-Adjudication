@@ -82,6 +82,9 @@ ROLE_NAMES = {  # in demo order; the first is where the app opens (on AE import)
     "cec_coordinator": "CEC Coordinator",  # Flows 3 and 4 (P-41)
     "adjudicator": "Adjudicator",
 }
+# The web app also has the Study Administrator, who builds the AE forms and sees no case
+# (P-62). Not in ROLE_NAMES: the Streamlit screens have no page for it.
+WEB_ROLE_NAMES = {**ROLE_NAMES, "study_admin": "Study Administrator"}
 
 
 # Every page of the app: key (the URL path) -> file, menu title and icon. app.py registers

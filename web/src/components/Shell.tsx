@@ -28,11 +28,15 @@ export function Shell({ session, children }: { session: Session; children: React
     navigate("/signin");
   }
 
-  const links = [
-    { to: "/tasks", label: "My tasks", count },
-    { to: "/cases", label: person.role === "adjudicator" ? "My cases" : "Cases" },
-    ...(ROLE_LINKS[person.role] ?? []),
-  ];
+  // The Study Administrator builds the AE forms and sees no case (P-62).
+  const links =
+    person.role === "study_admin"
+      ? [{ to: "/forms", label: "AE forms" }]
+      : [
+          { to: "/tasks", label: "My tasks", count },
+          { to: "/cases", label: person.role === "adjudicator" ? "My cases" : "Cases" },
+          ...(ROLE_LINKS[person.role] ?? []),
+        ];
 
   return (
     <AppShell

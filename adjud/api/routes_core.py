@@ -43,7 +43,7 @@ class SignIn(BaseModel):
 @router.get("/session/people")
 def demo_people(svc: Svc) -> dict[str, Any]:
     """The synthetic people a demo sign-in can choose from (users.yaml), in role order."""
-    order = list(wording.ROLE_NAMES)
+    order = list(wording.WEB_ROLE_NAMES)
     people = sorted(svc.users(), key=lambda u: (order.index(u["role"]), u["name"]))
     return {"people": [public(u, svc) for u in people], "study": svc.study,
             "organisation": svc.study_config().get("organisation", "")}  # fmt: skip
@@ -149,11 +149,12 @@ def tabs_for(me: SessionPerson, state: State, svc: Services, cid: str) -> list[d
     if role == "site":
         out = [("documents", "Documents")]
     elif role == "safety_specialist":
-        out = [("qc", "Quality check"), ("documents", "Documents"), ("outcome", "Outcome")]
+        out = [("qc", "Quality check"), ("documents", "Documents"), ("ae_form", "AE form"),
+               ("outcome", "Outcome")]  # fmt: skip
     elif role == "data_manager":
-        out = [("documents", "Documents"), ("outcome", "Outcome")]
+        out = [("ae_form", "AE form"), ("documents", "Documents"), ("outcome", "Outcome")]
     elif role == "cec_coordinator":
-        out = [("assignments", "Assignments")]
+        out = [("assignments", "Assignments"), ("ae_form", "AE form")]
         if rnd and (state == State.CEC_MEETING or rnd.meeting):
             out.append(("committee", "Committee"))
         out.append(("outcome", "Outcome"))
@@ -295,7 +296,9 @@ def recipient(to: str, svc: Services) -> str:
         return found["name"] if found else value
     if kind == "mailbox":
         return "Pharmacovigilance team" if value == "pharmacovigilance" else value
-    return wording.ROLE_NAMES.get(value, value.replace("_", " ").title()) if kind == "role" else to
+    return (
+        wording.WEB_ROLE_NAMES.get(value, value.replace("_", " ").title()) if kind == "role" else to
+    )
 
 
 @router.get("/cases/{case_id}/notifications")

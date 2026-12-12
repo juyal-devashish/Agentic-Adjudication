@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { TabProps } from "./CaseScreen";
+import { AeForm } from "./AeForm";
 import { Assignments } from "./Assignments";
 import { Committee } from "./Committee";
 import { Documents } from "./Documents";
@@ -10,6 +11,7 @@ import { Review } from "./Review";
 
 /** The screen behind each case tab (adjud/api/routes_core.tabs_for decides who sees which). */
 export const TAB_SCREENS: Record<string, ComponentType<TabProps>> = {
+  ae_form: AeForm,
   documents: Documents,
   qc: QualityCheck,
   review: Review,

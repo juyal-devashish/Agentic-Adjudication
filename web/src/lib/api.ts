@@ -2,8 +2,11 @@
 // comes back with the workflow's own words in `detail`, which the screen shows as is.
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** Per-field problems, by variable name, when a form is refused (422). */
+  fields: Record<string, string>;
+  constructor(public status: number, message: string, fields: Record<string, string> = {}) {
     super(message);
+    this.fields = fields;
   }
 }
 
@@ -24,17 +27,22 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   });
   if (!res.ok) {
     let detail = `The server answered ${res.status}.`;
+    let fields: Record<string, string> = {};
     try {
       const data = await res.json();
       if (typeof data.detail === "string") detail = data.detail;
       else if (Array.isArray(data.detail)) detail = "Some fields are missing or not valid.";
+      else if (data.detail && typeof data.detail.text === "string") {
+        detail = data.detail.text;
+        fields = data.detail.errors ?? {};
+      }
     } catch {
       /* not JSON: keep the status line */
     }
     if (res.status === 401 && !path.startsWith("/session")) {
       window.dispatchEvent(new Event("adjud:signed-out"));
     }
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, detail, fields);
   }
   return (await res.json()) as T;
 }

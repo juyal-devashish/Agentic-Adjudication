@@ -142,6 +142,8 @@ TRANSITIONS: dict[str, dict[State | None, State | str]] = {
     "ai.called": dict.fromkeys(ALL_STATES, SAME),
     "ai.gate": dict.fromkeys(ALL_STATES, SAME),
     "upload.rejected": dict.fromkeys(ALL_STATES, SAME),
+    # P-62: the Data Manager's AE form; never a signature, never moves the case
+    "ae_form.submitted": dict.fromkeys(ALL_STATES - {State.WITHDRAWN}, SAME),
 }
 
 

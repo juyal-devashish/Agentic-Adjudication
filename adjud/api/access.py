@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import Depends, HTTPException, Request
 
 from adjud.api.services import Services
-from adjud.wording import ROLE_NAMES
+from adjud.wording import WEB_ROLE_NAMES as ROLE_NAMES
 
 SessionPerson = dict[str, Any]
 
