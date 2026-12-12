@@ -62,6 +62,14 @@ _Avoid_: AI narrative (for the signed text)
 The difference between the Narrative Draft and the signed Narrative, shown as a comparison of the two.
 _Avoid_: revision, correction
 
+**AE Form**:
+A study's form holding a case's adverse event data (event term, onset, seriousness, outcome, causality and so on), filled from the EDC where its fields are mapped and completed by the Data Manager. Built by the Study Administrator; each published version is fixed. Not the adjudication form, which the Adjudicators answer.
+_Avoid_: CRF, eCRF (the EDC's own forms), case form
+
+**Form Library**:
+The templates a study's AE Form can start from. Copying a template leaves it unchanged.
+_Avoid_: form catalogue, template store
+
 ## Adjudication
 
 **Adjudicator**:
