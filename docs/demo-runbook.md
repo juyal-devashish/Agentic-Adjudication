@@ -42,7 +42,9 @@ Everything below is done in the web app (<http://localhost:8000>). Sign in by ch
 
 | Flow | Who signs in | What to do |
 |---|---|---|
+| AE form setup (optional, P-62) | Lena Brandt (Study Administrator) | *AE forms*: under the library, **Use this template** on "Adverse event", **Create the form**. Add or change a field (a repeated variable name is flagged), check *Preview*, **Save draft**, then **Publish version 1** with a reason. *Versions and history* shows the audit entries |
 | 1 Intake | Rahul Mehta (data manager) | *My tasks*: **Open** "1 AE file waiting". On *AE import*, **Import queued files**: 4 records, 3 new cases, 1 not eligible. Click the row of DEMO01-101-0007 to show why it is not a case. (Or in Slack `#data-manager`: **import the AE file**) |
+| 1 AE form (optional) | Rahul Mehta | Open DEMO01-0001, *AE form* tab: the published form is filled from the EDC record, each value marked *from the EDC*. Fill the required *Action taken*, **Submit the AE form**. A later published version applies to other cases; this case keeps the version it was submitted with |
 | 1 Upload | Priya Nair (site, Larkfield General Hospital) | *My tasks*: **Open** "Upload the documents" for DEMO01-0001. Drop the three files from `data/demo_uploads/documents/DEMO01-101-0001_AE-001/` on the upload area. Identifiers are removed within about 10 s; the files show *Verified* |
 | 1 Review and sign | Priya Nair | Under *Review*, page through the redacted discharge summary; drag a box over anything to black it out, or tick text to keep with a reason. Then **Sign and submit**, password `demo` |
 | 2 Quality check | Dr. Anna Weber (Safety Specialist) | About 20 s later (50 s with live AI) her task reads "Review the Quality Check and sign. Suggested: pass". Open it: the checks, the AI Suggestion with its quotes, the narrative beside the dossier. Edit the narrative if wanted, choose **Pass**, **Sign the pass and the narrative** |

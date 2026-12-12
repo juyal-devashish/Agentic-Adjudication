@@ -411,13 +411,13 @@ Storage, intake, de-identification (text PDFs, spreadsheets, scans), site review
 
 ### Step 33 — AE form builder (P-62) on branch `feat/form-builder`
 
-- [ ] Design note [form-builder.md](form-builder.md), GLOSSARY (AE form, Form library)
-- [ ] Form model, checks, filling from case data; the library with three synthetic templates
-- [ ] The study's forms log (drafts, versions, reasons), covered by `tools.verify_log` and the demo reset
-- [ ] The Study Administrator role (forms only, no cases); the builder's API
-- [ ] The case's AE form: filled from the snapshot, validated on submit, bound to its version; event `ae_form.submitted`
-- [ ] Builder and case screens in the web app; walked in a browser
-- [ ] Tests: variable names, versioning (v2 leaves v1 cases on v1), audit entries, tampering, filling, role limits
+- [x] Design note [form-builder.md](form-builder.md), GLOSSARY (AE form, Form library)
+- [x] Form model, checks, filling from case data; the library with three synthetic templates
+- [x] The study's forms log (drafts, versions, reasons), covered by `tools.verify_log` and the demo reset
+- [x] The Study Administrator role (forms only, no cases); the builder's API
+- [x] The case's AE form: filled from the snapshot, validated on submit, bound to its version; event `ae_form.submitted`
+- [x] Builder and case screens in the web app; walked in a browser
+- [x] Tests: variable names, versioning (v2 leaves v1 cases on v1), audit entries, tampering, filling, role limits
 
 **Done when:** the Study Administrator builds a form from scratch or from the library and publishes it for DEMO01, and a Flow 1 case shows that form filled from its data; a new version leaves earlier cases on theirs; every change is in a verified log; full suite and kit pass.
 
