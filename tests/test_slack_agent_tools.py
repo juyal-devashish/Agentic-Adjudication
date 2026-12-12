@@ -37,7 +37,7 @@ def data(tmp_path, monkeypatch) -> DataPaths:
 
 @pytest.fixture
 def ws(data) -> Workspace:
-    """Three cases: DEMO01-0001 and -0003 at site 101 (Priya), -0002 at site 102 (Tom)."""
+    """Three cases: DEMO01-0001 and -0003 at site 101, -0002 at site 102."""
     w = Workspace(data)
     w.import_queued(w.people.by_id["dm.dana"])
     return w
@@ -172,12 +172,12 @@ def test_the_gate_passes_ordinary_answers_and_the_apps_people(ws):
     ordinary = [
         "You have *2 tasks*:\n• `DEMO01-0001` · Upload the documents\n• `DEMO01-0003` · "
         "Review the redacted pages and sign",
-        "I act as *Priya Nair (Site user, Larkfield General Hospital)*.",
-        "Dr. Anna Weber reviews the Quality Check; Dr. Weber signs in the app. Rahul Mehta "
-        "imports the records.",
-        "Dr. Daniel Okafor and Dr. Elin Lindqvist are assigned; Sofia Marques records the "
+        "I act as *Site user 101 (Larkfield General Hospital)*.",
+        "The Safety Specialist reviews the Quality Check and signs in the app. The Data "
+        "Manager imports the records.",
+        "Adjudicator A and Adjudicator B are assigned; the CEC Coordinator records the "
         "committee at Northgate University Hospital.",
-        "Katrin Vogel at Klinikum Auenstadt; Tom Hollis at Brennan Valley Medical Centre.",
+        "Site user 104 at Klinikum Auenstadt; Site user 102 at Brennan Valley Medical Centre.",
         "*DEMO01-0001* (subject DEMO01-101-0001, AE-001): Myocardial infarction, onset "
         "2026-03-14, ended 2026-03-21. Serious: hospitalisation. Outcome: recovered.",
         "AE-008 (subject DEMO01-101-0006) is not a case: R1 Serious adverse event is not met "
@@ -192,6 +192,24 @@ def test_the_gate_passes_ordinary_answers_and_the_apps_people(ws):
     for text in ordinary:
         verdict = gate.check(text, ["DEMO01-0001"])
         assert not verdict.held, (text, verdict.found)
+
+
+def name_two_staff(ws: Workspace) -> None:
+    """The demo people are named by role; a real study's staff have personal names. Two get
+    one here, so the gate's rule for users' names is still tested: allowed in prose, never
+    as a patient's."""
+    names = {"ss.anna": "Dr. Anna Weber", "adj.okafor": "Dr. Daniel Okafor"}
+    for u in ws.people.users:
+        u["name"] = names.get(u["id"], u["name"])
+
+
+def test_the_gate_passes_staff_names_but_a_patient_named_like_them_is_held(ws):
+    name_two_staff(ws)
+    gate = PhiGate.for_workspace(ws)
+    for text in ("Dr. Anna Weber reviews the Quality Check; Dr. Weber signs in the app.",
+                 "Dr. Daniel Okafor is assigned."):  # fmt: skip
+        verdict = gate.check(text, ["DEMO01-0001"])
+        assert not verdict.held, (text, verdict.found)
     # a patient named like a user is still caught: only the user's own name is allowed
     assert gate.check("The next of kin is Anna Bell.", []).held
     assert gate.check("Dr Rupert Okafor signed the letter.", []).held  # not Dr. Daniel Okafor
@@ -199,13 +217,14 @@ def test_the_gate_passes_ordinary_answers_and_the_apps_people(ws):
 
 def test_a_labelled_patient_or_next_of_kin_named_like_a_user_is_still_held(ws):
     # the users' name words are allowed in prose, never as a labelled patient or next of kin
+    name_two_staff(ws)
     gate = PhiGate.for_workspace(ws)
     for text in ("Patient Anna Nair was admitted.", "Patient: Tom Weber", "Next of kin: Tom Weber",
                  "Patient: Rahul Hollis", "The patient, Priya Okafor, was admitted",
                  "Patient Weber was admitted.", "Next of kin: Okafor"):  # fmt: skip
         for cases in (["DEMO01-0001"], []):
             assert gate.check(text, cases).held, (text, cases)
-    assert not gate.check("Reported by Priya Nair; Dr. Anna Weber signs.", []).held
+    assert not gate.check("Reported by Dr. Daniel Okafor; Dr. Anna Weber signs.", []).held
 
 
 def test_a_seeded_date_of_birth_in_words_or_a_street_without_its_postcode_is_held(ws):

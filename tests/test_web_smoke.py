@@ -18,11 +18,11 @@ from tests.test_api import CID, demo  # noqa: F401 - fixture
 pytestmark = pytest.mark.skipif(not (WEB_DIST / "index.html").exists(), reason="web/dist not built")
 
 ROLES = [  # (person to choose, words on their case screen)
-    ("Rahul Mehta", "Waiting for Larkfield General Hospital to upload documents."),
-    ("Priya Nair", "Upload the requested documents"),
-    ("Dr. Anna Weber", "Waiting for Larkfield General Hospital to upload documents."),
-    ("Sofia Marques", None),
-    ("Dr. Elin Lindqvist", None),
+    ("Data Manager", "Waiting for Larkfield General Hospital to upload documents."),
+    ("Site user 101", "Upload the requested documents"),
+    ("Safety Specialist", "Waiting for Larkfield General Hospital to upload documents."),
+    ("CEC Coordinator", None),
+    ("Adjudicator B", None),
 ]
 
 

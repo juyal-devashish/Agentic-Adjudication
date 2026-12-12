@@ -67,7 +67,7 @@ NO_PERSON = ("Choose whom you act as first: *Switch person* on the Home tab, or 
 SWITCH = ("Here I act as you, *{name}*. To take someone else's part in the demo, use "
           "*Switch person* on the Home tab, or type `/adj act-as <name>` in a channel. Commands "
           "typed in this conversation reach me as messages and do not run.")  # fmt: skip
-# "/adj ...", "act as priya", "act-as anna": a command or a switch typed to the Agent
+# "/adj ...", "act as site user 101", "act-as safety": a command or a switch typed to the Agent
 IN_CHANNEL = ("In this channel you are *{name}*: whoever writes here takes their part in the "
               "demo. To take someone else's part, go to their channel. Commands typed in a "
               "message reach me as messages and do not run.")  # fmt: skip

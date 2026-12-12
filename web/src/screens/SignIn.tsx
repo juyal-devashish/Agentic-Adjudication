@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ErrorNote, Loading } from "../components/states";
 import { api, type Person } from "../lib/api";
+import { personNote } from "../lib/people";
 
 /** Demo sign-in: choose a synthetic person and enter the demo password. Production needs
  * single sign-on; the server refuses to run this with APP_ENV=production. */
@@ -66,11 +67,7 @@ export function SignIn() {
                       label={
                         <span className="person-row">
                           <strong>{p.name}</strong>
-                          <span className="quiet">
-                            {p.role_words}
-                            {p.site_name ? `, ${p.site_name}` : ""}
-                            {p.chair ? ", committee Chair" : ""}
-                          </span>
+                          <span className="quiet">{personNote(p)}</span>
                         </span>
                       }
                     />

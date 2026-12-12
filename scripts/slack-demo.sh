@@ -79,9 +79,9 @@ start() {
   grep -q "Bolt app is running" "$DEMO_DIR/logs/slack.log" \
     || echo "warning: the Slack app is not connected yet: see $DEMO_DIR/logs/slack.log"
   for _ in $(seq 30); do curl -s localhost:8000/api/session/people > /dev/null && break; sleep 1; done
-  echo "Ready: web app http://localhost:8000 (Streamlit fallback :8501) · logs $DEMO_DIR/logs · in Slack: /adj act-as rahul"
+  echo "Ready: web app http://localhost:8000 (Streamlit fallback :8501) · logs $DEMO_DIR/logs · in Slack: /adj act-as data manager"
   echo "The Slack Agent's AI mode: $ADJUD_AGENT_MODE (set ADJUD_AGENT_MODE in .env to change)"
-  echo "Import from Rahul's App Home within 5 minutes, or the runner imports by itself."
+  echo "Import from the Data Manager's App Home within 5 minutes, or the runner imports by itself."
 }
 
 answers() {

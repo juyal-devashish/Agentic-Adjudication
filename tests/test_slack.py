@@ -78,7 +78,7 @@ def test_a_dm_names_the_case_task_and_person_and_opens_the_app(pipe):  # noqa: F
     assert chair["channel"] == PRESENTER and chair["unfurl_links"] is False
     body = json.dumps(chair["blocks"])
     assert "[DEMO01] Case DEMO01-0001: a committee consensus needs your signature" in body
-    assert "For: Dr. Daniel Okafor (Adjudicator, committee Chair)" in body
+    assert "For: Adjudicator A (committee Chair)" in body
     button = chair["blocks"][1]["elements"][0]
     assert button["text"]["text"] == "Open in the app"
     assert button["url"].startswith("http://localhost:8501/committee?role=adjudicator&user=")
@@ -96,7 +96,7 @@ def test_people_sharing_one_slack_account_get_one_dm(pipe):  # noqa: F811
     client = FakeClient()
     deliverer(pipe, client, since).deliver_pending()
     assert len(client.posts) == 1  # three adjudicators, all the presenter in the demo
-    assert "Dr. Daniel Okafor, Dr. Elin Lindqvist, Dr. Marco Reyes (Adjudicator)" in json.dumps(
+    assert "Adjudicator A, Adjudicator B, Adjudicator C" in json.dumps(
         client.posts[0]["blocks"])  # fmt: skip
 
 
@@ -127,7 +127,7 @@ def test_a_retry_never_dms_someone_already_reached(pipe):  # noqa: F811
     """Real use: two people with their own Slack users; the second post fails once."""
     since = format_time(pipe.clock())
     d = directory(pipe)
-    for uid, slack in (("adj.okafor", "U0OKAFOR"), ("adj.reyes", "U0REYES")):
+    for uid, slack in (("adj.okafor", "U0ADJA"), ("adj.reyes", "U0ADJC")):
         d.by_id[uid]["slack_user_id"] = slack
     Outbox(pipe.store.paths, "DEMO01", clock=pipe.clock).queue(
         "DEMO01-0001", "role:adjudicator", "committee_needed"
@@ -136,9 +136,9 @@ def test_a_retry_never_dms_someone_already_reached(pipe):  # noqa: F811
     channel = SlackDmChannel(d, SETTINGS, client)
     for _ in range(2):
         Deliverer(pipe.store, CONFIG, channel, ACTOR, since, pipe.clock).deliver_pending()
-    # Okafor reached; the presenter (Lindqvist, no own Slack user) fails, so the next tick
-    # retries: Okafor is not DMed again, the presenter and Reyes are.
-    assert [p["channel"] for p in client.posts] == ["U0OKAFOR", PRESENTER, PRESENTER, "U0REYES"]
+    # Adjudicator A reached; the presenter (Adjudicator B, no own Slack user) fails, so the
+    # next tick retries: Adjudicator A is not DMed again, the presenter and Adjudicator C are.
+    assert [p["channel"] for p in client.posts] == ["U0ADJA", PRESENTER, PRESENTER, "U0ADJC"]
 
 
 def test_the_last_account_to_choose_is_the_presenter(pipe):  # noqa: F811
@@ -316,9 +316,9 @@ def test_each_character_s_slack_account_gets_that_character_s_notices(pipe):  # 
     to the account acting as its recipient; nobody's choice: the last account to choose."""
     since = format_time(pipe.clock())
     d = Directory(CONFIG, pipe.store.paths.root / "slack")
-    d.act_as("U0PRIYA", "site101.coord")
-    d.act_as("U0ANNA", "ss.anna")
-    d.act_as("U0RAHUL", "dm.dana")
+    d.act_as("U0SITE101", "site101.coord")
+    d.act_as("U0SS", "ss.anna")
+    d.act_as("U0DM", "dm.dana")
     out = Outbox(pipe.store.paths, "DEMO01", clock=pipe.clock)
     out.queue("DEMO01-0001", "site:101", "documents_requested")
     out.queue("DEMO01-0001", "role:safety_specialist", "qc_review_needed", page="qc")
@@ -328,9 +328,9 @@ def test_each_character_s_slack_account_gets_that_character_s_notices(pipe):  # 
     Deliverer(pipe.store, CONFIG, channel, ACTOR, since, pipe.clock).deliver_pending()
     to = {p["text"].split(": ", 1)[1]: p["channel"] for p in client.posts}
     assert to == {
-        "documents requested for an adjudication case": "U0PRIYA",
-        "a quality check needs your review": "U0ANNA",
-        "an adjudication review is assigned to you": "U0RAHUL",  # nobody is Okafor
+        "documents requested for an adjudication case": "U0SITE101",
+        "a quality check needs your review": "U0SS",
+        "an adjudication review is assigned to you": "U0DM",  # nobody is Adjudicator A
     }
 
 

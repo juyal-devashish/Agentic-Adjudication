@@ -347,7 +347,7 @@ def test_a_reply_to_a_notice_is_about_its_case(ws, tmp_path):
     called = [e for e in ws.store.events("DEMO01-0001") if e["type"] == "ai.called"]
     assert called[-1]["data"]["function"] == "slack_agent"
 
-    # Acting As changed since the notice: Tom does not inherit Priya's case
+    # Acting As changed since the notice: site 102's user does not inherit site 101's case
     ws.people.act_as(ME, "site102.coord")
     agent.on_message({**reply, "ts": "1700000301.0"}, FakeSlack(thread))
     assert log_of(ws.paths)[-1]["case_id"] is None
@@ -362,7 +362,7 @@ def test_the_messages_tab_greets_once_per_person(ws, tmp_path):
     ws.people.act_as(ME, "dm.dana")
     agent.on_messages_tab(opened, client)
     agent.on_messages_tab(opened, client)  # opened again: no second greeting
-    assert len(client.posts) == 2 and "*Rahul Mehta (Data manager)*" in client.texts[1]
+    assert len(client.posts) == 2 and "*Data Manager*" in client.texts[1]
     assert "thread_ts" not in client.posts[1]
     assert [e["kind"] for e in log_of(ws.paths)] == ["greeting", "greeting"]
 
@@ -393,17 +393,22 @@ def test_a_post_slack_refused_is_logged_failed_and_a_greeting_is_tried_again(ws,
 
 
 def test_switching_person_in_the_conversation_points_to_switch_person(ws, tmp_path):
-    """Live run: "/adj act-as priya" typed in the Agent's thread reached the Agent as a
+    """Live run: "/adj act-as site user 101" typed in the Agent's thread reached the Agent as a
     message (commands do not run there), and the AI only refused. Code answers it: whom
     you act as, and how to switch (Home's Switch person, or /adj in a channel); no AI call,
     nothing switched."""
     agent = replay_agent(ws, tmp_path)  # no recorded answers: an AI call would fail
     ws.people.act_as(ME, "dm.dana")
-    for text in ("/adj act-as priya", "act as priya", "Act-as anna please", "/adj tasks"):
+    for text in (
+        "/adj act-as site user 101",
+        "act as site user 101",
+        "Act-as safety please",
+        "/adj tasks",
+    ):
         client = FakeSlack()
         agent.on_message(message(text), client)
         (said,) = client.texts
-        assert "Rahul Mehta" in said and "Switch person" in said and "/adj" in said, text
+        assert "Data Manager" in said and "Switch person" in said and "/adj" in said, text
         assert client.statuses == ["processing", "active"]
     assert ws.people.person_for(ME)["id"] == "dm.dana"
     assert {e["source"] for e in log_of(ws.paths)} == {"code"}

@@ -1,70 +1,70 @@
 # Demo users (from the Flow 1 test kit, with the study admin replaced by a data manager:
-# plan P-25). SYNTHETIC DEMO ONLY: no real authentication. The people are fictional.
+# plan P-25). SYNTHETIC DEMO ONLY: no real authentication. People are named by their role.
 # Every demo password is "demo"; only its bcrypt hash is stored here. Site staff use reserved
 # .example domains; Tech Observer staff use techobserver.com, so if SMTP ever points at a
 # real mail server, set SMTP_REDIRECT_TO to send every message to the presenter instead.
 users:
   - id: site101.coord
-    name: Priya Nair
+    name: Site user 101
     role: site
     site: "101"
-    email: priya.nair@larkfield-general.example
+    email: site101.user@larkfield-general.example
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   - id: site102.coord
-    name: Tom Hollis
+    name: Site user 102
     role: site
     site: "102"
-    email: tom.hollis@brennanvalley-mc.example
+    email: site102.user@brennanvalley-mc.example
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   - id: site104.coord
-    name: Katrin Vogel
+    name: Site user 104
     role: site
     site: "104"
-    email: katrin.vogel@klinikum-auenstadt.example
+    email: site104.user@klinikum-auenstadt.example
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   - id: ss.anna
-    name: Dr. Anna Weber
+    name: Safety Specialist
     role: safety_specialist
-    email: anna.weber@techobserver.com
+    email: safety.specialist@techobserver.com
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   - id: dm.dana
-    name: Rahul Mehta
+    name: Data Manager
     role: data_manager
-    email: rahul.mehta@techobserver.com
+    email: data.manager@techobserver.com
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   # P-62: the Study Administrator builds and publishes the study's AE forms and sees no case.
   - id: admin.lena
-    name: Lena Brandt
+    name: Study Administrator
     role: study_admin
-    email: lena.brandt@techobserver.com
+    email: study.admin@techobserver.com
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   # Flows 3 and 4 (plan P-41): the CEC Coordinator is Tech Observer staff; the adjudicators
   # are external clinicians at hospitals that are not study sites (`affiliated_sites` lists
   # any site an adjudicator must never be assigned, ASN-03). One of them chairs the committee.
   - id: cec.sofia
-    name: Sofia Marques
+    name: CEC Coordinator
     role: cec_coordinator
-    email: sofia.marques@techobserver.com
+    email: cec.coordinator@techobserver.com
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   - id: adj.okafor
-    name: Dr. Daniel Okafor
+    name: Adjudicator A
     role: adjudicator
     chair: true
     institution: Northgate University Hospital
     affiliated_sites: []
-    email: daniel.okafor@northgate-uh.example
+    email: adjudicator.a@northgate-uh.example
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   - id: adj.lindqvist
-    name: Dr. Elin Lindqvist
+    name: Adjudicator B
     role: adjudicator
     institution: Stavholm Heart Institute
     affiliated_sites: []
-    email: elin.lindqvist@stavholm-heart.example
+    email: adjudicator.b@stavholm-heart.example
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   - id: adj.reyes
-    name: Dr. Marco Reyes
+    name: Adjudicator C
     role: adjudicator
     institution: Riverside Cardiology Clinic
     affiliated_sites: []
-    email: marco.reyes@riverside-cardio.example
+    email: adjudicator.c@riverside-cardio.example
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"

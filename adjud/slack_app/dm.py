@@ -40,6 +40,7 @@ from adjud.delivery import SLACK, ChannelError
 from adjud.flow2 import QUERY_CODES, qc_drafts
 from adjud.slack_app.blocks import notice
 from adjud.slack_app.core import ROLE_WORDS, Directory, Workspace
+from adjud.wording import names_role
 from adjud.workflow import State
 
 log = logging.getLogger("adjud.slack_app")
@@ -89,13 +90,14 @@ class SlackSettings:
 
 
 def for_whom(to: str, people: list[dict[str, Any]], directory: Directory) -> str:
-    """'Priya Nair (Site user, Larkfield General Hospital)'; several people share a role."""
+    """'Site user 101 (Larkfield General Hospital)'; several people share a role."""
     if to.startswith("mailbox:"):
         return ", ".join(p.get("name", p["id"]) for p in people) + " (mailbox)"
     if len(people) == 1:
         return directory.describe(people[0])
-    roles = sorted({ROLE_WORDS.get(p.get("role", ""), p.get("role", "")) for p in people})
-    return ", ".join(p["name"] for p in people) + f" ({', '.join(roles)})"
+    words = {p["name"]: ROLE_WORDS.get(p.get("role", ""), p.get("role", "")) for p in people}
+    roles = sorted({r for n, r in words.items() if not names_role(n, r)})
+    return ", ".join(p["name"] for p in people) + (f" ({', '.join(roles)})" if roles else "")
 
 
 @dataclass

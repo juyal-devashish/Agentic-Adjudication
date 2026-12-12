@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { api, type Session, type Task } from "../lib/api";
+import { personNote } from "../lib/people";
 
 /** Pages in the folder, per role, after My tasks and Cases. */
 const ROLE_LINKS: Record<string, { to: string; label: string }[]> = {
@@ -65,8 +66,7 @@ export function Shell({ session, children }: { session: Session; children: React
               <strong>{person.name}</strong>
               <span className="quiet topbar-role">
                 {" "}
-                {person.role_words}
-                {person.chair ? ", committee Chair" : ""}
+                {personNote({ ...person, site_name: null })}
               </span>
             </span>
             <Button variant="outline" color="white" size="xs" onClick={signOut}>

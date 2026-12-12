@@ -95,7 +95,7 @@ def test_the_site_never_sees_who_adjudicates(reviewing):
     at = as_user(SITE, "views/results.py", cid)
     shown = text(at) + tables(at)
     assert "not shown to sites" in shown
-    for a in ("Okafor", "Lindqvist", "Reyes", "Pharmacovigilance"):
+    for a in ("Adjudicator A", "Adjudicator B", "Adjudicator C", "Pharmacovigilance"):
         assert a not in shown
     at = as_user("cec.sofia", "views/results.py", cid)
     shown = text(at) + tables(at)
@@ -106,7 +106,7 @@ def test_the_site_never_sees_who_adjudicates(reviewing):
 FLOW34_MESSAGES = ("More information was requested for an adjudication",
                    "A case needs the adjudication committee", "Adjudication complete",
                    "Re-adjudication started")  # fmt: skip
-FLOW34_PEOPLE = ("Okafor", "Lindqvist", "Reyes", "Sofia Marques", "EDC (mock)")
+FLOW34_PEOPLE = ("Adjudicator A", "Adjudicator B", "Adjudicator C", "CEC Coordinator", "EDC (mock)")
 
 
 def test_the_site_record_hides_who_asked_for_more_data(reviewing):

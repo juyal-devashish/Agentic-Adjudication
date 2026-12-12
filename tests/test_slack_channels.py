@@ -169,11 +169,11 @@ def test_notices_for_mapped_people_go_to_their_channel_and_the_rest_as_dms(ws):
     to = [(p["channel"], p["blocks"][0]["text"]["text"].split("For: ")[1].split("\n")[0])
           for p in client.posts]  # fmt: skip
     assert to == [
-        ("C0SITE", "Priya Nair (Site user, Larkfield General Hospital)"),
-        ("C0ADJ1", "Dr. Daniel Okafor (Adjudicator, committee Chair)"),
-        ("C0ADJ2", "Dr. Elin Lindqvist (Adjudicator)"),
-        (ME, "Dr. Marco Reyes (Adjudicator)"),  # unmapped: a DM as before
-        (ME, "Sofia Marques (CEC Coordinator)"),
+        ("C0SITE", "Site user 101 (Larkfield General Hospital)"),
+        ("C0ADJ1", "Adjudicator A (committee Chair)"),
+        ("C0ADJ2", "Adjudicator B"),
+        (ME, "Adjudicator C"),  # unmapped: a DM as before
+        (ME, "CEC Coordinator"),
     ]
     assert "thread_ts" not in client.posts[0]  # top level: the start of a thread
     site_post = json.dumps(client.posts[0]["blocks"])
@@ -273,9 +273,9 @@ def test_a_switch_typed_in_a_channel_says_whom_the_channel_is(ws, tmp_path):
     with_channels(ws)
     agent = replay_agent(ws, tmp_path)  # no recorded answers: an AI call would fail
     client = ChannelSlack()
-    agent.on_message(in_channel("act as anna", "C0SITE"), client)
-    assert client.texts == [IN_CHANNEL.format(name="Priya Nair")]
-    assert "In this channel you are *Priya Nair*" in client.texts[0]
+    agent.on_message(in_channel("act as safety", "C0SITE"), client)
+    assert client.texts == [IN_CHANNEL.format(name="Site user 101")]
+    assert "In this channel you are *Site user 101*" in client.texts[0]
     assert log_of(ws.paths)[-1]["source"] == "code"
 
 

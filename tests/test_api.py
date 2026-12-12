@@ -88,7 +88,14 @@ def test_flows_3_and_4_are_blinded_in_the_json_a_site_gets(reviewing):  # noqa: 
     site = client(runner.paths, "site101.coord")
     raw = site.get(f"/api/cases/{cid}").text + site.get(f"/api/cases/{cid}/timeline").text
     raw += site.get("/api/cases").text + site.get("/api/tasks").text
-    for word in ("Okafor", "Lindqvist", "Reyes", "Reviews assigned", "ADJ_REVIEW", "Adjudicator"):
+    for word in (
+        "Adjudicator A",
+        "Adjudicator B",
+        "Adjudicator C",
+        "Reviews assigned",
+        "ADJ_REVIEW",
+        "Adjudicator",
+    ):
         assert word not in raw
     head = site.get(f"/api/cases/{cid}").json()
     assert head["facts"][0]["value"] == "With adjudication"

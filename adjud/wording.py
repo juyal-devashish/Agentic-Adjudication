@@ -87,6 +87,12 @@ ROLE_NAMES = {  # in demo order; the first is where the app opens (on AE import)
 WEB_ROLE_NAMES = {**ROLE_NAMES, "study_admin": "Study Administrator"}
 
 
+def names_role(name: str, role_words: str) -> bool:
+    """True when a person's name already says their role ('Site user 101', 'Data Manager'):
+    the demo people are named by role, so a label need not repeat it."""
+    return bool(role_words) and role_words.casefold() in name.casefold()
+
+
 # Every page of the app: key (the URL path) -> file, menu title and icon. app.py registers
 # them all; a view opens one by its file (st.switch_page).
 PAGES = {
