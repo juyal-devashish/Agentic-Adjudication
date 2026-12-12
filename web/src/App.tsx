@@ -8,6 +8,8 @@ import { api, type Session } from "./lib/api";
 import { useSession } from "./lib/session";
 import { Cases } from "./screens/Cases";
 import { CaseScreen } from "./screens/CaseScreen";
+import { FormBuilder } from "./screens/FormBuilder";
+import { Forms } from "./screens/Forms";
 import { Import } from "./screens/Import";
 import { SignIn } from "./screens/SignIn";
 import { Tasks } from "./screens/Tasks";
@@ -89,7 +91,12 @@ export function App() {
     <Shell session={s}>
       <Routes>
         <Route path="/" element={<Navigate to="/tasks" replace />} />
-        <Route path="/tasks" element={<Tasks session={s} />} />
+        <Route
+          path="/tasks"
+          element={s.person.role === "study_admin" ? <Navigate to="/forms" replace /> : <Tasks session={s} />}
+        />
+        <Route path="/forms" element={<Forms session={s} />} />
+        <Route path="/forms/:formId" element={<FormBuilder session={s} />} />
         <Route path="/cases" element={<Cases session={s} />} />
         <Route path="/cases/:caseId/:tab?" element={<CaseScreen session={s} />} />
         <Route path="/import" element={<Import session={s} />} />
