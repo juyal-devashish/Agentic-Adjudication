@@ -32,6 +32,12 @@ users:
     role: data_manager
     email: rahul.mehta@techobserver.com
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
+  # P-62: the Study Administrator builds and publishes the study's AE forms and sees no case.
+  - id: admin.lena
+    name: Lena Brandt
+    role: study_admin
+    email: lena.brandt@techobserver.com
+    password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   # Flows 3 and 4 (plan P-41): the CEC Coordinator is Tech Observer staff; the adjudicators
   # are external clinicians at hospitals that are not study sites (`affiliated_sites` lists
   # any site an adjudicator must never be assigned, ASN-03). One of them chairs the committee.
