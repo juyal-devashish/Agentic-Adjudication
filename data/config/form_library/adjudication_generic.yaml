@@ -1,0 +1,78 @@
+# Synthetic template (plan P-66, docs/adjudication-forms.md): a generic adjudication form,
+# until Nirav sends the real one. Every adjudicator answers it in Flow 3; code compares the
+# answers field by field (ADJ-06): `exact`, `{date_tolerance_days: n}`, or `none` (free
+# text, never compared; the default for text). `show_if` shows a field only when an earlier
+# choice has that value. Nothing here is filled from the case's data (ADJ-03).
+form_id: adjudication_generic
+kind: adjudication
+title: Event adjudication
+description: Whether the event is confirmed, its classification and seriousness, how it relates to the study drug and device, its onset date and the rationale.
+sections:
+  - title: Event
+    fields:
+      - id: event_confirmed
+        label: Is the reported event confirmed?
+        type: enum
+        required: true
+        options:
+          - {value: "yes", label: "Yes"}
+          - {value: "no", label: "No"}
+          - {value: insufficient_data, label: Insufficient data}
+        comparator: exact
+      - id: event_classification
+        label: Event classification
+        type: enum
+        required: true
+        help: The adjudicated category of the event, by the charter's definitions.
+        options:
+          - {value: cv_death, label: Cardiovascular death}
+          - {value: myocardial_infarction, label: Myocardial infarction}
+          - {value: stroke, label: Stroke}
+          - {value: heart_failure, label: Hospitalisation for heart failure}
+          - {value: other, label: Other event}
+        comparator: exact
+        show_if: {event_confirmed: "yes"}
+      - id: seriousness
+        label: Seriousness
+        type: enum
+        required: true
+        options:
+          - {value: serious, label: Serious}
+          - {value: non_serious, label: Not serious}
+        comparator: exact
+        show_if: {event_confirmed: "yes"}
+      - id: onset_date
+        label: Onset date
+        type: date
+        required: true
+        help: The adjudicated onset date. Two answers agree within one day.
+        comparator: {date_tolerance_days: 1}
+        show_if: {event_confirmed: "yes"}
+  - title: Relatedness
+    fields:
+      - id: related_to_study_drug
+        label: Related to the study drug?
+        type: enum
+        required: true
+        options:
+          - {value: related, label: Related}
+          - {value: not_related, label: Not related}
+          - {value: unable_to_assess, label: Unable to assess}
+        comparator: exact
+      - id: related_to_device
+        label: Related to the study device?
+        type: enum
+        required: true
+        options:
+          - {value: related, label: Related}
+          - {value: not_related, label: Not related}
+          - {value: not_applicable, label: Not applicable (no device)}
+        comparator: exact
+  - title: Rationale
+    fields:
+      - id: rationale
+        label: Rationale
+        type: long_text
+        required: true
+        help: Why you answered as you did, citing the dossier pages. Not compared.
+        comparator: none

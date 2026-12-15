@@ -14,7 +14,7 @@ from adjud.flow3 import current_round
 from adjud.paths import DataPaths
 from adjud.runner import Runner
 from adjud.workflow import State
-from tests.test_flow3 import SITE, answers, finish, pdf, through_qc
+from tests.test_flow3 import SITE, answers, finish, pdf, publish_form, through_qc
 from tests.test_ui import ROOT, html_text, run
 from tools.reset_demo import DEMO_AES, reset
 
@@ -30,6 +30,7 @@ def reviewing(tmp_path, monkeypatch):
     monkeypatch.setenv("ADJUD_DATA_DIR", str(data))
     paths = DataPaths(data)
     reset(paths, preload=True, only=DEMO_AES)
+    publish_form(paths)
     runner = Runner(paths)
     runner.run_once()
     store = runner.pipeline.store

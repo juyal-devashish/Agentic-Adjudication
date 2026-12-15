@@ -1,19 +1,21 @@
-"""Adjudication forms (spec §11.4, ADJ-01, ADJ-06; plan P-43).
+"""Adjudication forms as Flow 3 uses them (spec §11.4, ADJ-01, ADJ-06; plan P-43, P-66).
 
-A form is a versioned YAML file in `data/config/<STUDY>/forms/`. Each field has a
-comparator that decides whether two answers agree: `exact`, `{date_tolerance_days: n}`
-or `none` (free text, never compared). `show_if` hides a field unless another field has
-a given value; a hidden field has no answer.
+The questions come only from the study's published adjudication form, built in the form
+builder (adjud/ae_form.py, adjud/form_store.py); `Form.of` turns a published version into
+this flat shape, and a copy is stored in the case when a round starts, so the version is
+fixed for the round. Each field has a comparator that decides whether two answers agree:
+`exact`, `{date_tolerance_days: n}` or `none` (free text, never compared). `show_if` hides
+a field unless another field has a given value; a hidden field has no answer.
 """
 
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from pydantic import BaseModel, field_validator
+
+from adjud.ae_form import AeFormDef
 
 
 class FormRefused(Exception):
@@ -30,6 +32,7 @@ class FormField(BaseModel):
     comparator: str | dict[str, int] = "exact"
     required: bool = True
     show_if: dict[str, str] | None = None
+    help: str = ""
 
     @field_validator("options", mode="before")
     @classmethod
@@ -76,11 +79,24 @@ class Form(BaseModel):
     fields: list[FormField]
 
     @classmethod
-    def load(cls, config_dir: Path, study: str, name: str) -> Form:
-        return cls(**yaml.safe_load((config_dir / study / "forms" / f"{name}.yaml").read_text()))
+    def of(cls, published: AeFormDef, version: int) -> Form:
+        """A published adjudication form, as the round stores and compares it."""
+        if published.kind != "adjudication":
+            raise FormRefused(f"{published.form_id} is not an adjudication form")
+        return cls(form_id=published.form_id, version=version, title=published.title,
+                   fields=[FormField(id=f.id, label=f.label, help=f.help,
+                                     type="text" if f.type == "long_text" else f.type,
+                                     options=f.options, comparator=f.compares,
+                                     required=f.required, show_if=f.show_if)
+                           for f in published.fields])  # fmt: skip
 
     def field(self, field_id: str) -> FormField:
         return next(f for f in self.fields if f.id == field_id)
+
+    @property
+    def note_ids(self) -> list[str]:
+        """The fields never compared, such as a rationale: notes the committee may read."""
+        return [f.id for f in self.fields if not f.compared]
 
     @property
     def compared_ids(self) -> list[str]:

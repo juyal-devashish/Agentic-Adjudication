@@ -1,0 +1,41 @@
+# Synthetic template (plan P-43, moved here by P-66): the myocardial infarction form the
+# demo used before adjudication forms were built in the form builder. Comparators
+# (ADJ-06): exact, date_tolerance_days, none (free text, never compared). `show_if` shows
+# a field only when an earlier choice has that value.
+form_id: mi_adjudication
+kind: adjudication
+title: Myocardial infarction adjudication
+description: Whether a myocardial infarction is confirmed, its type, date and relatedness to the study drug.
+sections:
+  - title: Assessment
+    fields:
+      - id: event_confirmed
+        label: Is the event confirmed as a myocardial infarction?
+        type: enum
+        required: true
+        options: {"yes": "Yes", "no": "No", "insufficient_data": "Insufficient data"}
+        comparator: exact
+      - id: mi_type
+        label: MI type (Fourth Universal Definition)
+        type: enum
+        required: true
+        options: {type_1: "Type 1", type_2: "Type 2", type_3: "Type 3", type_4: "Type 4", type_5: "Type 5"}
+        comparator: exact
+        show_if: {event_confirmed: "yes"}
+      - id: event_date
+        label: Date of the event
+        type: date
+        required: true
+        comparator: {date_tolerance_days: 1}
+        show_if: {event_confirmed: "yes"}
+      - id: related_to_study_drug
+        label: Related to the study drug?
+        type: enum
+        required: true
+        options: {related: "Related", not_related: "Not related", unable_to_assess: "Unable to assess"}
+        comparator: exact
+      - id: rationale
+        label: Rationale
+        type: text
+        required: true
+        comparator: none

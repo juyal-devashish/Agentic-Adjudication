@@ -1,4 +1,5 @@
-"""Answer sets for the Flow 3 demo (plan P-52). Synthetic data only.
+"""Answer sets for the Flow 3 demo (plan P-52), for the synthetic adjudication form the
+demo reset publishes (`adjudication_generic`, P-66). Synthetic data only.
 
     uv run python -m tools.make_flow3_fixtures --out data/demo_uploads/flow3
     uv run python -m tools.make_flow3_fixtures --apply disputed --case DEMO01-0003
@@ -8,10 +9,14 @@ committee's decisions, and the route the case should take:
 
     agree       both reviews give the same answers (dates within the 1-day tolerance)
                 → outcome straight away
-    disputed    the reviews disagree on the MI type and on relatedness; Adjudicator 3
-                matches one review on the MI type, not on relatedness → committee
-    related     both reviews agree the MI is related to the study drug → outcome, and
-                the pharmacovigilance mailbox is told (P-50)
+    disputed    the reviews disagree on the event classification and on relatedness to
+                the study drug; Adjudicator 3 matches one review on the classification,
+                not on relatedness → committee
+    related     both reviews agree the event is related to the study drug → outcome,
+                and the pharmacovigilance mailbox is told (P-50)
+
+If the Database Programmer publishes a different adjudication form, these answers no
+longer fit it and `--apply` says which answer is missing.
 
 In the running demo (scripts/slack-demo.sh), sign with the demo's own data folder:
 
@@ -32,8 +37,9 @@ from pathlib import Path
 
 import yaml
 
-BASE = {"event_confirmed": "yes", "mi_type": "type_1", "event_date": "2026-03-14",
-        "related_to_study_drug": "not_related"}  # fmt: skip
+BASE = {"event_confirmed": "yes", "event_classification": "myocardial_infarction",
+        "seriousness": "serious", "onset_date": "2026-03-14",
+        "related_to_study_drug": "not_related", "related_to_device": "not_applicable"}  # fmt: skip
 
 SCENARIOS = {
     "agree": {
@@ -41,12 +47,12 @@ SCENARIOS = {
         "adjudicator_1": {**BASE, "rationale": "Troponin rise with ST elevation; occluded RCA."},
         "adjudicator_2": {
             **BASE,
-            "event_date": "2026-03-15",
-            "rationale": "Spontaneous MI, type 1.",
+            "onset_date": "2026-03-15",
+            "rationale": "Spontaneous myocardial infarction.",
         },  # fmt: skip
     },
     "disputed": {
-        "route": "disputed → Adjudicator 3 resolves the MI type → committee on relatedness",
+        "route": "disputed → Adjudicator 3 resolves the classification → committee on relatedness",
         "adjudicator_1": {
             **BASE,
             "related_to_study_drug": "related",
@@ -54,10 +60,13 @@ SCENARIOS = {
         },  # fmt: skip
         "adjudicator_2": {
             **BASE,
-            "mi_type": "type_2",
-            "rationale": "Supply-demand mismatch during anaemia.",
+            "event_classification": "other",
+            "rationale": "Demand ischaemia during anaemia, not a myocardial infarction.",
         },  # fmt: skip
-        "adjudicator_3": {"mi_type": "type_1", "related_to_study_drug": "unable_to_assess"},
+        "adjudicator_3": {
+            "event_classification": "myocardial_infarction",
+            "related_to_study_drug": "unable_to_assess",
+        },  # fmt: skip
         "committee": {"related_to_study_drug": "not_related"},
     },
     "related": {
@@ -70,7 +79,7 @@ SCENARIOS = {
         "adjudicator_2": {
             **BASE,
             "related_to_study_drug": "related",
-            "rationale": "Temporal link to the study drug; type 1 MI.",
+            "rationale": "Temporal link to the study drug; myocardial infarction.",
         },  # fmt: skip
     },
 }
@@ -111,9 +120,9 @@ def apply(case_id: str, scenario: str) -> list[str]:
         answers = data.get(f"adjudicator_{slot}")
         if answers is None:
             continue
-        if "event_date" in answers:  # the same offset from the case's own onset
-            shift = date.fromisoformat(answers["event_date"]) - date(2026, 3, 14)
-            answers = {**answers, "event_date": (onset + shift).isoformat()}
+        if "onset_date" in answers:  # the same offset from the case's own onset
+            shift = date.fromisoformat(answers["onset_date"]) - date(2026, 3, 14)
+            answers = {**answers, "onset_date": (onset + shift).isoformat()}
         flow3.sign_review(case_id, user, "demo", answers)
         signed.append(f"Adjudicator {slot}: {flow3.users()[user]['name']}")
     return signed

@@ -146,10 +146,14 @@ def test_fields_fill_from_their_source_and_say_what_could_not_be_used():
 
 
 def test_the_library_loads_and_its_codelists_take_the_kits_codes():
-    templates = {t.form_id: t for t in library(DataPaths(ROOT / "data"))}
+    every = {t.form_id: t for t in library(DataPaths(ROOT / "data"))}
+    templates = {t.form_id: t for t in library(DataPaths(ROOT / "data"), "ae")}
     assert set(templates) == {"ae_generic", "cv_event", "device_event"}
+    assert {k: t.kind for k, t in every.items() if k not in templates} == {
+        "adjudication_generic": "adjudication", "mi_adjudication": "adjudication",
+        "safety_assessment_generic": "safety_assessment"}  # P-66  # fmt: skip
     catalogue = SOURCES | {f"ae.{c}" for c in ("pt_code", "end_date", "severity")}
-    for t in templates.values():
+    for t in every.values():
         assert t.problems(catalogue) == [], t.form_id
     generic = templates["ae_generic"]
     kit = {"ae.relatedness_investigator": "UNLIKELY", "ae.seriousness_criteria": "DEATH",
@@ -197,7 +201,8 @@ def test_every_change_is_in_the_hash_chained_log_and_tampering_is_found(demo):
         ADMIN, "scratch", form(field(id="TERM", label="Term"), form_id="scratch").model_dump()
     )
     fs.publish(ADMIN, "scratch", "First version", SOURCES)
-    entries = fs.entries()
+    # the demo reset's own forms (P-66) come first in the study's log
+    entries = [e for e in fs.entries() if e["data"]["form_id"] == "scratch"]
     assert [e["type"] for e in entries] == ["form.created", "form.draft_saved", "form.published"]
     assert all(e["actor"] == ADMIN and e["at"] and e["hash"] for e in entries)
     assert entries[0]["data"]["based_on"] is None and entries[2]["reason"] == "First version"

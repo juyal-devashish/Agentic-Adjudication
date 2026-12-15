@@ -74,7 +74,7 @@ narrative:                   # plan step 17; checked by code in the narrative ga
 edc_pull:                    # "Pull data from EDC" demo stand-in (plan step 21)
   exclude_ae_id_prefixes: ["H-"]   # history kept in the mock EDC for earlier-event lookups
 adjudication:                # Flows 3 and 4 (plan P-41 to P-53)
-  form: mi_v1                # forms/<form>.yaml; fixed for the round
+  # The questions: the study's published adjudication form, built under Forms (P-66)
   quorum: 3                  # committee attendees needed before the Chair can sign
   # P-65: the Data Manager assigns each case's adjudicators by hand; true lets the Safety
   # Specialist assign them too.

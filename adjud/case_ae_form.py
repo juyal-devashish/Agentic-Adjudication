@@ -70,7 +70,7 @@ def case_form(store: FileCaseStore, forms: FormStore, case_id: str,
         body = store.get_json(case_id, last["form"]["path"])
         form, form_id, number = AeFormDef(**body["form"]), last["form_id"], last["version"]
     else:
-        current = forms.in_use()
+        current = forms.in_use("ae")
         if current is None:
             return None
         meta, body = current
