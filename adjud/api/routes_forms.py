@@ -1,6 +1,7 @@
-"""AE forms in the web app (plan P-62, docs/form-builder.md): the Study Administrator's
-builder and library, and a case's AE form, filled from its data, that the Data Manager
-submits and the Safety Specialist and CEC Coordinator read."""
+"""AE forms in the web app (plan P-62, docs/form-builder.md): the builder and library of the
+study set-up roles (the Study Administrator and the Database Programmer, P-65), and a case's
+AE form, filled from its data, that the Data Manager submits and the Safety Specialist and
+CEC Coordinator read."""
 
 from __future__ import annotations
 
@@ -11,16 +12,16 @@ import yaml
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from adjud import wording
+from adjud import roles, wording
 from adjud.ae_form import TYPE_WORDS, AeFormDef, sources
-from adjud.api.access import CaseId, SessionPerson, Svc, role
+from adjud.api.access import CaseId, SessionPerson, Svc, permission, role
 from adjud.case_ae_form import AeFormInvalid, case_form, data_of, submit
 from adjud.form_store import FormStore, library
 from adjud.intake import OPTIONAL_COLUMNS, REQUIRED_COLUMNS
 
 router = APIRouter(prefix="/api")
 
-Admin = Annotated[SessionPerson, Depends(role("study_admin"))]
+Admin = Annotated[SessionPerson, Depends(permission(roles.BUILD_FORMS))]
 Filler = Annotated[SessionPerson, Depends(role("data_manager"))]
 Reader = Annotated[
     SessionPerson, Depends(role("data_manager", "safety_specialist", "cec_coordinator"))

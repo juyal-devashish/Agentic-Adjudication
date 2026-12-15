@@ -82,9 +82,13 @@ ROLE_NAMES = {  # in demo order; the first is where the app opens (on AE import)
     "cec_coordinator": "CEC Coordinator",  # Flows 3 and 4 (P-41)
     "adjudicator": "Adjudicator",
 }
-# The web app also has the Study Administrator, who builds the AE forms and sees no case
-# (P-62). Not in ROLE_NAMES: the Streamlit screens have no page for it.
-WEB_ROLE_NAMES = {**ROLE_NAMES, "study_admin": "Study Administrator"}
+# The web app also has the study set-up roles, who build the AE forms and see no case (P-62;
+# their access is in adjud/roles.py, P-65). Not in ROLE_NAMES: Streamlit has no page for them.
+WEB_ROLE_NAMES = {
+    **ROLE_NAMES,
+    "study_admin": "Study Administrator",
+    "database_programmer": "Database Programmer",
+}
 
 
 def names_role(name: str, role_words: str) -> bool:

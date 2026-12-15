@@ -11,6 +11,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
 
+from adjud import roles
 from adjud.api.services import Services
 from adjud.wording import WEB_ROLE_NAMES as ROLE_NAMES
 
@@ -54,6 +55,20 @@ def role(*allowed: str) -> Callable[..., SessionPerson]:
     return check
 
 
+def permission(name: str) -> Callable[..., SessionPerson]:
+    """A dependency: the signed-in person, refused unless their role has this permission
+    (adjud/roles.py, P-65)."""
+
+    def check(me: Me) -> SessionPerson:
+        if not roles.may(me["role"], name):
+            who = " or ".join(ROLE_NAMES.get(r, r) for r in roles.PERMISSIONS
+                              if roles.may(r, name))  # fmt: skip
+            raise HTTPException(403, f"This step is for the {who}.")
+        return me
+
+    return check
+
+
 def public(u: dict[str, Any], svc: Services) -> dict[str, Any]:
     """A person as the app shows them: no password hash, no Slack ids."""
     return {
@@ -64,6 +79,7 @@ def public(u: dict[str, Any], svc: Services) -> dict[str, Any]:
         "site": u.get("site"),
         "site_name": svc.site_name(u["site"]) if u.get("site") else None,
         "chair": bool(u.get("chair")),
+        "permissions": roles.permissions(u["role"]),
     }
 
 

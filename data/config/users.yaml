@@ -38,6 +38,13 @@ users:
     role: study_admin
     email: study.admin@techobserver.com
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
+  # P-65: the Database Programmer builds the study's forms and sets the study up. Same access
+  # as the Study Administrator until the team splits them (adjud/roles.py).
+  - id: dbp.omar
+    name: Database Programmer
+    role: database_programmer
+    email: database.programmer@techobserver.com
+    password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
   # Flows 3 and 4 (plan P-41): the CEC Coordinator is Tech Observer staff; the adjudicators
   # are external clinicians at hospitals that are not study sites (`affiliated_sites` lists
   # any site an adjudicator must never be assigned, ASN-03). One of them chairs the committee.

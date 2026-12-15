@@ -23,6 +23,7 @@ from urllib.parse import urlencode
 
 import yaml
 
+from adjud import roles
 from adjud.chain import ChainedLog
 from adjud.documents import documents_of
 from adjud.edc_pull import pull
@@ -274,7 +275,7 @@ class Workspace:
             return [cs for cs in states if cs.case_id in mine]
         if person["role"] == "site":
             return [cs for cs in states if _site_of(cs.subject) == str(person.get("site"))]
-        if person["role"] == "study_admin":  # builds forms; no clinical content (P-62)
+        if not roles.sees_cases(person["role"]):  # study set-up: no clinical content (P-62)
             return []
         return states
 
