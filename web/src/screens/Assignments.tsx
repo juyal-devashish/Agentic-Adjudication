@@ -61,7 +61,16 @@ export function Assignments({ caseId, session, refresh }: TabProps) {
           for adjudication.
         </Empty>
       );
-    return <AssignByHand caseId={caseId} choice={d.choice} reload={reload} />;
+    return (
+      <>
+        {message && (
+          <Alert color={message.ok ? "green" : "red"} variant="light" mb="md" withCloseButton onClose={() => setMessage(null)}>
+            {message.text}
+          </Alert>
+        )}
+        <AssignByHand caseId={caseId} choice={d.choice} reload={reload} onMessage={setMessage} />
+      </>
+    );
   }
   const chosen = slot ?? d.open_slots[0] ?? null;
 
@@ -183,10 +192,19 @@ export function Assignments({ caseId, session, refresh }: TabProps) {
 
 /** The Data Manager chooses the adjudicators, can take one off again, and starts the reviews.
  * Nobody is told, and no adjudicator sees the case, until the reviews start. */
-function AssignByHand({ caseId, choice, reload }: { caseId: string; choice: Choice; reload: () => void }) {
+function AssignByHand({
+  caseId,
+  choice,
+  reload,
+  onMessage: setMessage,
+}: {
+  caseId: string;
+  choice: Choice;
+  reload: () => void;
+  onMessage: (m: { ok: boolean; text: string } | null) => void;
+}) {
   const [adding, setAdding] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const left = choice.required - choice.chosen.length;
 
   async function call(what: string, path: string, body?: unknown) {
@@ -205,11 +223,6 @@ function AssignByHand({ caseId, choice, reload }: { caseId: string; choice: Choi
 
   return (
     <>
-      {message && (
-        <Alert color={message.ok ? "green" : "red"} variant="light" mb="md" withCloseButton onClose={() => setMessage(null)}>
-          {message.text}
-        </Alert>
-      )}
       <section>
         <h2>Assign adjudicators</h2>
         <p className="measure">

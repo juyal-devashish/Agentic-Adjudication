@@ -150,7 +150,7 @@ def test_the_data_manager_assigns_in_the_web_app_and_others_cannot(ready):
     assert {o["value"] for o in page["choice"]["eligible"]} == {A, B, C}
     assert page["choice"]["can_assign"] and page["choice"]["package_ready"]
     head = dm.get(f"/api/cases/{cid}").json()
-    assert head["tabs"][0]["key"] == "assignments"
+    assert "assignments" in [t["key"] for t in head["tabs"]]
     assert head["action"] == {"tab": "assignments", "label": "Assign adjudicators"}
 
     for who in (COORD, "ss.anna", "site101.coord", A):

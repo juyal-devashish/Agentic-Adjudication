@@ -167,9 +167,9 @@ def tabs_for(me: SessionPerson, state: State, svc: Services, cid: str) -> list[d
             out.append(("committee", "Committee"))
         out.append(("outcome", "Outcome"))
     if role in svc.flow3.assigners() and (rnd or state == State.READY_FOR_ADJUDICATION):
-        # P-65: assigning the adjudicators is their own work while the case waits for it
-        tab = ("assignments", "Assignments")
-        out = [tab, *out] if svc.flow3.waits_for_assignment(cid) else [*out, tab]
+        # P-65: the Data Manager assigns the adjudicators; the tab stays in one place so
+        # starting the reviews does not move it (their task opens it directly)
+        out.append(("assignments", "Assignments"))
     out.append(("record", "Case record"))
     return [{"key": k, "label": label} for k, label in out]
 
