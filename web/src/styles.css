@@ -963,3 +963,8 @@ ul.tight {
   margin: var(--space-1) 0 0;
   padding-left: 18px;
 }
+
+/* The case's AE form, read-only, on the adjudicator's review (P-66) */
+.ae-read h3 {
+  margin: 20px 0 8px;
+}

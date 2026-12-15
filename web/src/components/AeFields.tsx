@@ -22,9 +22,20 @@ export type AeField = {
   };
   source: string | null;
   cdisc: string | null;
+  // adjudication forms only (P-66): how two answers are compared, and when the field shows
+  comparator?: Comparator | null;
+  show_if?: Record<string, string> | null;
 };
+export type Comparator = "exact" | "none" | { date_tolerance_days: number };
+export type FormKind = "ae" | "adjudication" | "safety_assessment";
 export type AeSection = { title: string; fields: AeField[] };
-export type AeFormBody = { form_id: string; title: string; description: string; sections: AeSection[] };
+export type AeFormBody = {
+  form_id: string;
+  kind: FormKind;
+  title: string;
+  description: string;
+  sections: AeSection[];
+};
 export type Value = string | number | string[] | null;
 
 export const CHOICE_TYPES: AeFieldType[] = ["enum", "multi_enum"];
