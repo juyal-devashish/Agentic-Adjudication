@@ -1,4 +1,4 @@
-import { Checkbox, Group, Radio, Select, Stack, Textarea, TextInput } from "@mantine/core";
+import { Checkbox, Group, Radio, Select, Textarea, TextInput } from "@mantine/core";
 import type { ReactNode } from "react";
 
 // An AE form as the API sends it (adjud/ae_form.py, docs/form-builder.md). Nothing here
@@ -38,6 +38,11 @@ export function valueWords(field: AeField, value: Value): string {
   return CHOICE_TYPES.includes(field.type) ? label(String(value)) : String(value);
 }
 
+/** Fields that take a whole row of the form's grid; the rest pair up side by side. */
+export function isWide(field: AeField): boolean {
+  return field.type === "long_text" || field.type === "multi_enum";
+}
+
 /** One field of an AE form as the Data Manager fills it in. */
 export function AeFieldInput({
   field,
@@ -70,7 +75,6 @@ export function AeFieldInput({
           onChange={(e) => onChange(e.currentTarget.value)}
           autosize
           minRows={2}
-          className="measure"
         />
       );
     case "number":
@@ -80,11 +84,10 @@ export function AeFieldInput({
           inputMode="decimal"
           value={text}
           onChange={(e) => onChange(e.currentTarget.value)}
-          w={220}
         />
       );
     case "date":
-      return <TextInput {...common} type="date" value={text} onChange={(e) => onChange(e.currentTarget.value)} w={220} />;
+      return <TextInput {...common} type="date" value={text} onChange={(e) => onChange(e.currentTarget.value)} />;
     case "enum":
       if (field.options.length > 5)
         return (
@@ -94,7 +97,6 @@ export function AeFieldInput({
             value={text || null}
             onChange={(v) => onChange(v)}
             clearable={!field.required}
-            w={360}
           />
         );
       return (
@@ -109,16 +111,16 @@ export function AeFieldInput({
     case "multi_enum":
       return (
         <Checkbox.Group {...common} value={Array.isArray(value) ? value : []} onChange={(v) => onChange(v)}>
-          <Stack gap={6} mt={6}>
+          <Group gap="lg" mt={6} style={{ rowGap: 4 }}>
             {field.options.map((o) => (
               <Checkbox key={o.value} value={o.value} label={o.label} disabled={disabled} />
             ))}
-          </Stack>
+          </Group>
         </Checkbox.Group>
       );
     default:
       return (
-        <TextInput {...common} value={text} onChange={(e) => onChange(e.currentTarget.value)} className="measure" />
+        <TextInput {...common} value={text} onChange={(e) => onChange(e.currentTarget.value)} />
       );
   }
 }

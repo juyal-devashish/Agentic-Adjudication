@@ -196,6 +196,7 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
         facts.append({"label": "Flags", "value": wording.flag_words(cs.flags), "ink": "bad"})
     return {
         "id": cid,
+        "study": svc.study,
         "title": snap["ae_term"],
         "facts": facts,
         "rail": rail(cs.state, role),

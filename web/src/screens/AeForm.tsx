@@ -1,7 +1,7 @@
 import { Alert, Button, Group, Stack, Textarea } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { AeFieldInput, valueWords, type AeFormBody, type Value } from "../components/AeFields";
+import { AeFieldInput, isWide, valueWords, type AeFormBody, type Value } from "../components/AeFields";
 import { DataTable } from "../components/DataTable";
 import { Empty, ErrorNote, Loading, Quiet } from "../components/states";
 import { api, ApiError } from "../lib/api";
@@ -111,21 +111,22 @@ export function AeForm({ caseId, refresh }: TabProps) {
         <section key={si} className="section">
           <h3>{s.title}</h3>
           {edit ? (
-            <Stack gap="md">
+            <div className="field-grid">
               {s.fields.map((f) => (
-                <AeFieldInput
-                  key={f.id}
-                  field={f}
-                  value={values[f.id] ?? null}
-                  onChange={(v) => {
-                    setValues({ ...values, [f.id]: v });
-                    setErrors({ ...errors, [f.id]: "" });
-                  }}
-                  error={errors[f.id] || undefined}
-                  marker={marker(f.id)}
-                />
+                <div key={f.id} className={isWide(f) ? "wide" : undefined}>
+                  <AeFieldInput
+                    field={f}
+                    value={values[f.id] ?? null}
+                    onChange={(v) => {
+                      setValues({ ...values, [f.id]: v });
+                      setErrors({ ...errors, [f.id]: "" });
+                    }}
+                    error={errors[f.id] || undefined}
+                    marker={marker(f.id)}
+                  />
+                </div>
               ))}
-            </Stack>
+            </div>
           ) : (
             <dl className="answers">
               {s.fields.map((f) => (

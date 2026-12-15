@@ -80,6 +80,7 @@ export type Fact = { label: string; value: string; ink?: Ink; since?: string };
 
 export type CaseHead = {
   id: string;
+  study: string;
   title: string;
   facts: Fact[];
   rail: { steps: string[]; now: number; withdrawn: boolean };
