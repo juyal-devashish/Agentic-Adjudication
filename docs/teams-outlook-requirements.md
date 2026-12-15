@@ -37,6 +37,10 @@ I checked the Microsoft sources listed in section 6 on **15 Dec 2026**.
   - Put its URL in `EMAIL_FLOW_URL` and set `EMAIL_TRANSPORT=flow`.
   - Keep `EMAIL_REDIRECT_TO` set to your own address. The demo users' addresses in `users.yaml` are made up, and some use domains that may exist.
 
+**Who Teams can reach:** only people in the company's own tenant, such as the Safety Specialist, the CEC Coordinator and the Data Manager. Site staff, adjudicators at other hospitals and the pharmacovigilance mailbox can't get a card in a company chat, so they get e-mail. This matches CON-04 ("Teams for internal notices"). Today the Teams adapter tries everyone. A notice for an outside person ends as *Failed* after 3 tries, and its e-mail still goes out. Whether to leave such people out of Teams in config is open for a decision (section 8).
+
+**The demo channel is shared:** everyone in the test channel sees every card, including the Safety Specialist's link to the Quality Check. Keep the demo channel to the people running the demo. Production posts each card to its own person's chat.
+
 **For production:**
 - **E-mail:** Microsoft Graph `sendMail` from a shared mailbox such as `adjudication-notices@…`, with an app registration that can send only as that mailbox. Set `EMAIL_TRANSPORT=graph`, `GRAPH_SENDER`, and the three `MS_*` settings. This is the IT doc's "E-mail through Microsoft Graph".
 - **Teams notices:** the Workflows webhook, with these changes from the demo:
@@ -109,7 +113,12 @@ All values go in `.env` only; `.env.example` lists the names. They are never com
      5. Break the URL on purpose: the notice shows *Failed*, with the reason in the Record and in `data/outbox/delivery.jsonl`.
 4. **When IT has done section 3:** swap the trial's values for the company's in `.env`. No code changes.
 
-## 6. Sources
+## 6. Known limits
+
+- A Teams notice to several people (e.g. every user of one site) is one card each. If the post fails partway, the next try sends the whole notice again, so earlier people get a second card. The demo roles have one person each.
+- The extra fields `recipient`, `to`, `subject` and `text` have not yet been tried against a real Workflows trigger.
+
+## 7. Sources
 
 All checked on 15 Dec 2026.
 
@@ -134,7 +143,12 @@ All checked on 15 Dec 2026.
 - Outlook.com and modern authentication: https://support.microsoft.com/en-us/support/known-issues/modern-authentication-methods-now-needed-to-continue-syncing-outlook-email-in-non-microsoft-email-ap
 - Trials: https://learn.microsoft.com/microsoft-365/commerce/try-or-buy-microsoft-365. Developer Program: https://learn.microsoft.com/office/developer-program/microsoft-365-developer-program
 
-## 7. E-mail to Nirav, to forward to IT
+## 8. Open decisions
+
+- Should Teams notices go only to internal roles, with outside people on e-mail alone? Recommended: yes, set per role in config.
+- Should Claude write the notice text? Today code writes it; any AI-written text would first pass the PHI gate.
+
+## 9. E-mail to Nirav, to forward to IT
 
 > **Subject:** Adjudication tool: Teams and Outlook notices, what we need from IT
 >
