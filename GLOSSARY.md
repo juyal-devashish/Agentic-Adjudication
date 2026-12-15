@@ -66,8 +66,16 @@ _Avoid_: revision, correction
 A study's form holding a case's adverse event data (event term, onset, seriousness, outcome, causality and so on), filled from the EDC where its fields are mapped and completed by the Data Manager. Built by the Study Administrator or the Database Programmer; each published version is fixed. Not the adjudication form, which the Adjudicators answer.
 _Avoid_: CRF, eCRF (the EDC's own forms), case form
 
+**Adjudication Form**:
+A study's form holding the questions every Adjudicator answers on a case, each with its rule for when two answers agree. Built by the Study Administrator or the Database Programmer; a round keeps the version it started with.
+_Avoid_: MI form, review form, questionnaire
+
+**Safety Assessment Form**:
+A study's form for the safety assessment of an event (seriousness, expectedness, causality). Built like the other forms; who fills it in is not yet decided.
+_Avoid_: safety form, SAE form
+
 **Form Library**:
-The templates a study's AE Form can start from. Copying a template leaves it unchanged.
+The templates a study's AE Form, Adjudication Form or Safety Assessment Form can start from. Copying a template leaves it unchanged.
 _Avoid_: form catalogue, template store
 
 ## Adjudication
