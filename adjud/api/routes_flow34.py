@@ -21,6 +21,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from adjud import wording
+from adjud.ae_form import AeFormDef
 from adjud.api.access import CaseId, Me, SessionPerson, Svc, role
 from adjud.flow3 import REQUIRED, Round, current_round
 from adjud.flow4 import outcomes
@@ -85,7 +86,7 @@ def _field_json(f: FormField, context: dict[str, Any] | None = None) -> dict[str
     for key in [k for k in show_if if context is not None and k in context]:
         if context[key] != show_if.pop(key):
             return None
-    return {"id": f.id, "label": f.label, "type": f.type, "required": f.required,
+    return {"id": f.id, "label": f.label, "help": f.help, "type": f.type, "required": f.required,
             "options": [{"value": v, "label": label} for v, label in f.options],
             "show_if": show_if or None}  # fmt: skip
 
@@ -124,6 +125,24 @@ def dossier_page(cid: CaseId, n: int, _me: PackageReader, svc: Svc) -> Response:
 # -- my review (adjudicator) ------------------------------------------------------------------
 
 
+def _ae_form_view(svc: Svc, cid: str, rnd: Round) -> dict[str, Any]:
+    """The case's AE form, read-only, as it stood when this pass's reviews opened (P-66):
+    each field's label and value, nothing about who entered what."""
+    ref = rnd.ae_form
+    if ref is None:
+        return {"available": False,
+                "text": "The Data Manager had not submitted this case's AE form when the "
+                        "reviews opened."}  # fmt: skip
+    form = AeFormDef(**svc.store.get_json(cid, ref["form"]["path"])["form"])
+    values = svc.store.get_json(cid, ref["values"]["path"])["values"]
+    return {"available": True, "title": form.title, "version": ref["version"],
+            "submitted_at": ref["submitted_at"],
+            "sections": [{"title": s.title,
+                          "rows": [{"label": f.label, "value": f.words(values.get(f.id))}
+                                   for f in s.fields]}
+                         for s in form.sections]}  # fmt: skip
+
+
 @router.get("/cases/{case_id}/review")
 def review(cid: CaseId, me: Adjudicator, svc: Svc) -> dict[str, Any]:
     rnd = current_round(svc.store, cid)
@@ -132,7 +151,9 @@ def review(cid: CaseId, me: Adjudicator, svc: Svc) -> dict[str, Any]:
     flow3 = svc.flow3
     form = flow3.form(cid)
     slot = flow3.slot_of(cid, me["id"])
-    out: dict[str, Any] = {"title": form.title, "package": _package(svc, cid, rnd)}
+    out: dict[str, Any] = {"title": form.title, "form": {"id": form.form_id,
+                           "version": form.version}, "package": _package(svc, cid, rnd),
+                           "ae_form": _ae_form_view(svc, cid, rnd)}  # fmt: skip
     if slot is None or slot in rnd.signed:
         mine = next((e for s, e in rnd.signed.items()
                      if e["actor"] == me["id"] and (slot is None or s == slot)), None) or next(
@@ -355,8 +376,9 @@ def committee(cid: CaseId, me: Member, svc: Svc) -> dict[str, Any]:
     rows = [{"Question": form.field(f).label,
              **{f"Adjudicator {s}": form.field(f).words(answers[s].get(f)) if f in answers[s]
                 else "" for s in slots}} for f in fields]  # fmt: skip
-    rationales = [{"slot": s, "text": a["rationale"]} for s, a in sorted(answers.items())
-                  if a.get("rationale")]  # fmt: skip
+    rationales = [{"slot": s, "question": form.field(f).label, "text": a[f]}
+                  for s, a in sorted(answers.items()) for f in form.note_ids
+                  if a.get(f)]  # fmt: skip
     meeting = rnd.meeting
     resumed = [e for e in store.events(cid) if e["type"] == "committee.resumed"]
     stale = bool(meeting is not None and resumed and resumed[-1]["seq"] > meeting["seq"])

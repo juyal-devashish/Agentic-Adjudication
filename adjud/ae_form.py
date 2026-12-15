@@ -1,11 +1,17 @@
-"""AE forms (plan P-62, docs/form-builder.md).
+"""Study forms built in the form builder (plan P-62, P-66; docs/form-builder.md,
+docs/adjudication-forms.md).
 
-A study's AE form holds a case's adverse event data. The Study Administrator builds it, in
-sections of fields; each field has a variable name (`id`), a type, a codelist for choices,
-a closed set of checks, and optionally a `source`: the value the case already holds that
-fills it (the AE snapshot, the related EDC data or the case itself). Nothing here names a
-study's fields: they come from the form, and the sources from the import template and the
-study's `related_data.yaml` (CON-09).
+A form has a kind: the **AE form** holds a case's adverse event data; the **adjudication
+form** holds the questions every adjudicator answers in Flow 3; the **safety assessment
+form** is built and published, and where it is filled in is still open (P-66). The Study
+Administrator or the Database Programmer builds each, in sections of fields; each field has
+a variable name (`id`), a type, a codelist for choices, a closed set of checks, and, on an
+AE form, optionally a `source`: the value the case already holds that fills it (the AE
+snapshot, the related EDC data or the case itself). An adjudication form's fields instead
+say how two adjudicators' answers are compared (`comparator`) and when a field is shown
+(`show_if`); they are never filled from the case's data, which would be a suggested
+answer (ADJ-03). Nothing here names a study's fields: they come from the form, and the
+sources from the import template and the study's `related_data.yaml` (CON-09).
 """
 
 from __future__ import annotations
@@ -29,6 +35,15 @@ TYPE_WORDS = {
     "multi_enum": "Several choices",
 }
 MULTI_SEPARATOR = ";"  # how the EDC sends several choices in one value
+FormKind = Literal["ae", "adjudication", "safety_assessment"]
+KIND_WORDS = {
+    "ae": "AE form",
+    "adjudication": "Adjudication form",
+    "safety_assessment": "Safety assessment form",
+}
+# What an adjudication form can ask: answers that code can compare (adjud/forms.py)
+ADJUDICATION_TYPES = ("enum", "date", "text", "long_text")
+Comparator = Literal["exact", "none"] | dict[str, int]
 
 
 class Validation(BaseModel):
@@ -57,6 +72,10 @@ class AeField(BaseModel):
     validation: Validation = Validation()
     source: str | None = None  # e.g. "ae.onset_date"; see sources()
     cdisc: str | None = None  # metadata, e.g. "AE.AESTDTC"
+    # Adjudication forms only: how two answers are compared ("exact", "none" for answers
+    # never compared, or {"date_tolerance_days": n}); None takes the type's default.
+    comparator: Comparator | None = None
+    show_if: dict[str, str] | None = None  # {earlier choice field: value}: shown only then
 
     @field_validator("options", mode="before")
     @classmethod
@@ -67,10 +86,22 @@ class AeField(BaseModel):
             return [(o["value"], o["label"]) if isinstance(o, dict) else o for o in v]
         return v
 
-    @field_validator("source", "cdisc", mode="before")
+    @field_validator("source", "cdisc", "comparator", mode="before")
     @classmethod
     def _blank_is_none(cls, v: Any) -> Any:
         return v.strip() or None if isinstance(v, str) else v
+
+    @field_validator("show_if", mode="before")
+    @classmethod
+    def _no_empty_condition(cls, v: Any) -> Any:
+        return v or None
+
+    @property
+    def compares(self) -> Comparator:
+        """The comparator in effect: free text is not compared unless the form says so."""
+        if self.comparator is not None:
+            return self.comparator
+        return "none" if self.type in ("text", "long_text") else "exact"
 
     @property
     def values(self) -> list[str]:
@@ -99,6 +130,7 @@ class AeFormDef(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     form_id: str
+    kind: FormKind = "ae"
     title: str
     description: str = ""
     sections: list[Section] = []
@@ -110,9 +142,11 @@ class AeFormDef(BaseModel):
     def field(self, field_id: str) -> AeField:
         return next(f for f in self.fields if f.id == field_id)
 
-    def problems(self, sources: set[str]) -> list[str]:
+    def problems(self, sources: set[str], related: dict[str, str] | None = None) -> list[str]:
         """What stops this form being published, in sentences a person can act on. Empty
-        when it can be published. `sources` are the values a field may be filled from."""
+        when it can be published. `sources` are the values a field may be filled from;
+        `related` is the study's "related?" answer that tells pharmacovigilance (study.yaml
+        `adjudication.related`), which an adjudication form must be able to give."""
         out: list[str] = []
         if not FORM_ID.match(self.form_id):
             out.append("The form's ID must start with a letter and use only lower-case "
@@ -152,6 +186,48 @@ class AeFormDef(BaseModel):
                 out.append(f"{name}: the longest length must be at least 1.")
             if f.source and f.source not in sources:
                 out.append(f"{name}: the case data '{f.source}' does not exist in this study.")
+        out += self._adjudication_problems(related) if self.kind == "adjudication" else [
+            f"'{f.label or f.id}': only an adjudication form compares answers or hides "
+            "a field by another's answer." for f in self.fields
+            if f.comparator is not None or f.show_if]  # fmt: skip
+        return out
+
+    def _adjudication_problems(self, related: dict[str, str] | None) -> list[str]:
+        """What an adjudication form must also meet: code compares two people's answers to
+        it field by field (ADJ-06), and nothing in it is filled in for them (ADJ-03)."""
+        out: list[str] = []
+        earlier: dict[str, AeField] = {}
+        for f in self.fields:
+            name = f"'{f.label or f.id}'"
+            if f.type not in ADJUDICATION_TYPES:
+                out.append(f"{name}: an adjudication form asks for one choice, a date or "
+                           "text.")  # fmt: skip
+            if f.source:
+                out.append(f"{name}: an adjudication form is never filled from the case's "
+                           "data (no suggested answers).")  # fmt: skip
+            if f.validation != Validation():
+                out.append(f"{name}: an adjudication form has no checks beyond Required.")
+            c = f.comparator
+            if isinstance(c, dict):
+                days = c.get("date_tolerance_days")
+                if set(c) != {"date_tolerance_days"} or not isinstance(days, int) or days < 0:
+                    out.append(f"{name}: a date tolerance is a whole number of days, 0 or "
+                               "more.")  # fmt: skip
+                elif f.type != "date":
+                    out.append(f"{name}: only a date can agree within a number of days.")
+            for key, value in (f.show_if or {}).items():
+                cond = earlier.get(key)
+                if cond is None or cond.type != "enum":
+                    out.append(f"{name}: it can be shown only by the answer to a choice "
+                               "field above it.")  # fmt: skip
+                elif value not in cond.values:
+                    out.append(f"{name}: '{value}' is not a choice of '{cond.label}'.")
+            earlier[f.id] = f
+        if self.fields and all(f.compares == "none" for f in self.fields):
+            out.append("Compare at least one field: the adjudicators' answers are compared "
+                       "field by field.")  # fmt: skip
+        if related:
+            out += related_problems(self.fields, related)
         return out
 
     def check(self, answers: dict[str, Any], today: date) -> tuple[dict[str, Any], dict[str, str]]:
@@ -165,6 +241,17 @@ class AeFormDef(BaseModel):
             if error:
                 errors[f.id] = error
         return values, errors
+
+
+def related_problems(fields: list[Any], related: dict[str, str]) -> list[str]:
+    """Whether an adjudication form can give the study's "related?" answer (study.yaml
+    `adjudication.related`): without it no outcome would ever tell pharmacovigilance."""
+    f = next((f for f in fields if f.id == related.get("field")), None)
+    value = related.get("value")
+    if f is None or f.type != "enum" or value not in f.values:
+        return [f"The study tells pharmacovigilance when '{related.get('field')}' is answered "
+                f"'{value}': the form needs that choice field with that choice."]  # fmt: skip
+    return []
 
 
 def _empty(value: Any) -> bool:

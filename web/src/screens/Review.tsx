@@ -6,12 +6,13 @@ import { DataTable } from "../components/DataTable";
 import { SignDialog } from "../components/SignDialog";
 import { Empty, ErrorNote, Loading, Quiet } from "../components/states";
 import { api } from "../lib/api";
-import { plural } from "../lib/words";
+import { plural, timeWords } from "../lib/words";
 import type { TabProps } from "./CaseScreen";
 
 export type FormField = {
   id: string;
   label: string;
+  help?: string;
   type: "enum" | "date" | "text";
   required: boolean;
   options: { value: string; label: string }[];
@@ -24,19 +25,28 @@ export type Package = {
   dossier_pages: number;
   narrative: string;
 };
-type ReviewData =
-  | { mode: "none"; text: string; title?: string; package?: Package }
-  | { mode: "signed"; text: string; title: string; package: Package; answers: { Question: string; Answer: string }[] }
+/** The case's AE form as it stood when the reviews opened: labels and values only (P-66). */
+export type AeFormView =
+  | { available: false; text: string }
   | {
+      available: true;
+      title: string;
+      version: number;
+      submitted_at: string;
+      sections: { title: string; rows: { label: string; value: string }[] }[];
+    };
+type Shared = { title: string; form: { id: string; version: number }; package: Package; ae_form: AeFormView };
+type ReviewData =
+  | ({ mode: "none"; text: string } & Partial<Shared>)
+  | ({ mode: "signed"; text: string; answers: { Question: string; Answer: string }[] } & Shared)
+  | ({
       mode: "open";
       text: string;
-      title: string;
-      package: Package;
       slot: string;
       fields: FormField[];
       draft: Record<string, string>;
       can_ask_more: boolean;
-    };
+    } & Shared);
 
 export function shownFields(fields: FormField[], answers: Record<string, string>): FormField[] {
   return fields.filter((f) => Object.entries(f.show_if ?? {}).every(([k, v]) => answers[k] === v));
@@ -55,9 +65,10 @@ export function FieldInput({
   label?: string;
 }) {
   const text = label ?? field.label;
+  const help = field.help || undefined;
   if (field.type === "enum")
     return (
-      <Radio.Group label={text} value={value ?? null} onChange={onChange} withAsterisk={field.required}>
+      <Radio.Group label={text} description={help} value={value ?? null} onChange={onChange} withAsterisk={field.required}>
         <Group gap="lg" mt={6}>
           {field.options.map((o) => (
             <Radio key={o.value} value={o.value} label={o.label} />
@@ -70,6 +81,7 @@ export function FieldInput({
       <TextInput
         type="date"
         label={text}
+        description={help}
         value={value ?? ""}
         onChange={(e) => onChange(e.currentTarget.value)}
         withAsterisk={field.required}
@@ -79,6 +91,7 @@ export function FieldInput({
   return (
     <Textarea
       label={text}
+      description={help}
       value={value ?? ""}
       onChange={(e) => onChange(e.currentTarget.value)}
       autosize
@@ -125,8 +138,41 @@ export function PackageView({ caseId, pkg }: { caseId: string; pkg: Package }) {
   );
 }
 
-/** The adjudicator's blind review: the package, then the form, Save draft and Sign my
- * review. Other reviews are never shown here. */
+/** The case's AE form, read-only, as the Data Manager submitted it before the reviews opened. */
+export function AeFormRead({ view }: { view: AeFormView }) {
+  return (
+    <section>
+      <h2>AE form</h2>
+      {!view.available ? (
+        <Quiet>{view.text}</Quiet>
+      ) : (
+        <>
+          <Quiet>
+            {view.title}, version {view.version}, as the Data Manager submitted it on {timeWords(view.submitted_at)}.
+            Read-only.
+          </Quiet>
+          {view.sections.map((s) => (
+            <div key={s.title} className="ae-read">
+              <h3>{s.title}</h3>
+              <dl className="answers">
+                {s.rows.map((r) => (
+                  <div key={r.label}>
+                    <dt>{r.label}</dt>
+                    <dd>{r.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The adjudicator's blind review: the case's AE form (read-only), the package, then the
+ * study's adjudication form, Save draft and Sign my review. Other reviews are never shown
+ * here. */
 export function Review({ caseId, session, refresh }: TabProps) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: [caseId, "review"], queryFn: () => api<ReviewData>(`/cases/${caseId}/review`) });
@@ -170,9 +216,19 @@ export function Review({ caseId, session, refresh }: TabProps) {
 
   return (
     <>
-      {d.package && <PackageView caseId={caseId} pkg={d.package} />}
+      {d.ae_form && <AeFormRead view={d.ae_form} />}
+      {d.package && (
+        <div className="section">
+          <PackageView caseId={caseId} pkg={d.package} />
+        </div>
+      )}
       <section className={d.package ? "section" : undefined}>
         <h2>{d.title ?? "Review"}</h2>
+        {d.form && (
+          <Quiet>
+            The study's adjudication form {d.form.id}, version {d.form.version}, fixed for this round.
+          </Quiet>
+        )}
         {message && (
           <Alert color={message.ok ? "green" : "red"} variant="light" mb="md" withCloseButton onClose={() => setMessage(null)}>
             {message.text}

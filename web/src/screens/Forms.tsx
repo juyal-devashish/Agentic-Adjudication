@@ -1,14 +1,17 @@
-import { Alert, Button, Group, Modal, Stack, TextInput, Title } from "@mantine/core";
+import { Alert, Button, Group, Modal, Select, Stack, TextInput, Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import type { FormKind } from "../components/AeFields";
 import { Empty, ErrorNote, Loading, Quiet } from "../components/states";
 import { api, type Session } from "../lib/api";
 import { dateWords, plural } from "../lib/words";
 
-type Template = { id: string; title: string; description: string; sections: number; fields: number };
+type Template = { id: string; kind: FormKind; title: string; description: string; sections: number; fields: number };
 type StudyForm = {
   form_id: string;
+  kind: FormKind;
+  kind_words: string;
   title: string;
   based_on: string | null;
   fields: number;
@@ -20,9 +23,10 @@ type StudyForm = {
 };
 type Home = {
   study: string;
+  kinds: { value: FormKind; label: string }[];
   library: Template[];
   forms: StudyForm[];
-  in_use: { form_id: string; version: number } | null;
+  in_use: Record<FormKind, { form_id: string; version: number } | null>;
 };
 
 /** A form ID from a title: "AE form for DEMO01" -> "ae_form_for_demo01". */
@@ -35,7 +39,8 @@ function idFrom(title: string): string {
   return /^[a-z]/.test(id) ? id : `form_${id}`.slice(0, 40);
 }
 
-/** The Study Administrator's AE forms: the study's forms and the library to start from (P-62). */
+/** The study's forms, of every kind (AE, adjudication, safety assessment), and the library to
+ * start from (P-62, P-66). For the Study Administrator and the Database Programmer. */
 export function Forms(_props: { session: Session }) {
   const navigate = useNavigate();
   const home = useQuery({ queryKey: ["forms"], queryFn: () => api<Home>("/forms") });
@@ -44,6 +49,7 @@ export function Forms(_props: { session: Session }) {
   const [formId, setFormId] = useState("");
   const [idTouched, setIdTouched] = useState(false);
   const [error, setError] = useState("");
+  const [kind, setKind] = useState<FormKind>("ae");
 
   function open(template: Template | null) {
     const t = template ? `${template.title} (${home.data?.study ?? "study"})` : "";
@@ -52,37 +58,46 @@ export function Forms(_props: { session: Session }) {
     setFormId(t ? idFrom(t) : "");
     setIdTouched(false);
     setError("");
+    setKind("ae");
   }
 
   async function create() {
     try {
-      await api("/forms", { body: { form_id: formId, title, template: start?.template?.id ?? null } });
+      await api("/forms", { body: { form_id: formId, title, template: start?.template?.id ?? null, kind } });
       navigate(`/forms/${formId}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
 
-  if (home.isLoading) return <Loading what="the AE forms" />;
+  if (home.isLoading) return <Loading what="the study's forms" />;
   if (home.isError) return <ErrorNote error={home.error} retry={() => home.refetch()} />;
   const d = home.data!;
-  const inUse = d.forms.find((f) => f.form_id === d.in_use?.form_id);
+  const kindWords = (k: FormKind) => d.kinds.find((x) => x.value === k)?.label ?? k;
 
   return (
     <>
       <Title order={1} className="page-title">
-        AE forms
+        Study forms
       </Title>
       <p className="lede">
-        The form that holds each case's adverse event data in study {d.study}. Fields mapped to the EDC are filled in
-        when a case is opened; the Data Manager completes the rest.
+        The forms of study {d.study}. The AE form holds each case's adverse event data, filled from the EDC where a
+        field is mapped. The adjudication form holds the questions every adjudicator answers; code compares their
+        answers field by field. The safety assessment form is built here as well.
       </p>
       <div className="next">
-        <span>
-          {inUse
-            ? `${d.study} cases use ${inUse.title}, version ${d.in_use!.version}.`
-            : `${d.study} has no published AE form yet. Start one from the library or from scratch, then publish it.`}
-        </span>
+        <ul className="plain" style={{ margin: 0, paddingLeft: 0, listStyle: "none" }}>
+          {d.kinds.map((k) => {
+            const used = d.in_use[k.value];
+            const f = used && d.forms.find((x) => x.form_id === used.form_id);
+            return (
+              <li key={k.value}>
+                <strong>{k.label}:</strong>{" "}
+                {f ? `${f.title}, version ${used!.version}` : "none published yet"}
+              </li>
+            );
+          })}
+        </ul>
         <Button variant="outline" onClick={() => open(null)}>
           Start from scratch
         </Button>
@@ -98,6 +113,7 @@ export function Forms(_props: { session: Session }) {
               <thead>
                 <tr>
                   <th>Form</th>
+                  <th>Kind</th>
                   <th>Fields</th>
                   <th>Published</th>
                   <th>Draft</th>
@@ -112,6 +128,7 @@ export function Forms(_props: { session: Session }) {
                       <strong>{f.title}</strong>
                       <div className="quiet">{f.form_id}</div>
                     </td>
+                    <td>{f.kind_words}</td>
                     <td>{f.fields}</td>
                     <td>
                       {f.latest ? `Version ${f.latest}` : "Not yet"}
@@ -146,6 +163,7 @@ export function Forms(_props: { session: Session }) {
           {d.library.map((t) => (
             <div key={t.id} className="library-item">
               <h3>{t.title}</h3>
+              <p className="quiet">{kindWords(t.kind)}</p>
               <p>{t.description}</p>
               <p className="quiet">
                 {plural(t.sections, "section")}, {plural(t.fields, "field")}
@@ -162,9 +180,19 @@ export function Forms(_props: { session: Session }) {
         title={start?.template ? `Start from ${start.template.title}` : "Start from scratch"}
       >
         <Stack>
+          {!start?.template && (
+            <Select
+              label="Kind of form"
+              data={d.kinds}
+              value={kind}
+              allowDeselect={false}
+              onChange={(v) => v && setKind(v as FormKind)}
+              description="It cannot change later"
+            />
+          )}
           <TextInput
             label="Title"
-            description="What the Data Manager sees at the top of the form"
+            description="What people see at the top of the form"
             value={title}
             onChange={(e) => {
               setTitle(e.currentTarget.value);

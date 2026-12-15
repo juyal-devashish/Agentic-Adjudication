@@ -24,7 +24,7 @@ type Data =
   | {
       waiting: true;
       open_fields: Record<string, string>[];
-      rationales: { slot: string; text: string }[];
+      rationales: { slot: string; question: string; text: string }[];
       resumed: boolean;
       chair: string;
       quorum: number;
@@ -73,8 +73,11 @@ export function Committee({ caseId, session, refresh }: TabProps) {
             <Collapse in={showRationales}>
               <Stack gap="xs" className="measure" mt="xs">
                 {d.rationales.map((r) => (
-                  <Text key={r.slot} size="sm">
-                    <strong>Adjudicator {r.slot}:</strong> {r.text}
+                  <Text key={`${r.slot}-${r.question}`} size="sm">
+                    <strong>
+                      Adjudicator {r.slot}, {r.question}:
+                    </strong>{" "}
+                    {r.text}
                   </Text>
                 ))}
               </Stack>

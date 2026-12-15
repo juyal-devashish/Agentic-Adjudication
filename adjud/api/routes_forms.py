@@ -1,7 +1,8 @@
-"""AE forms in the web app (plan P-62, docs/form-builder.md): the builder and library of the
-study set-up roles (the Study Administrator and the Database Programmer, P-65), and a case's
-AE form, filled from its data, that the Data Manager submits and the Safety Specialist and
-CEC Coordinator read."""
+"""Study forms in the web app (plan P-62, P-66; docs/form-builder.md): the builder and
+library of the study set-up roles (the Study Administrator and the Database Programmer,
+P-65), for every kind of form (AE, adjudication, safety assessment); and a case's AE form,
+filled from its data, that the Data Manager submits and the Safety Specialist and CEC
+Coordinator read. Adjudicators read the AE form inside their review (routes_flow34)."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from adjud import roles, wording
-from adjud.ae_form import TYPE_WORDS, AeFormDef, sources
+from adjud.ae_form import ADJUDICATION_TYPES, KIND_WORDS, TYPE_WORDS, AeFormDef, FormKind, sources
 from adjud.api.access import CaseId, SessionPerson, Svc, permission, role
 from adjud.case_ae_form import AeFormInvalid, case_form, data_of, submit
 from adjud.form_store import FormStore, library
@@ -51,6 +52,11 @@ def source_set(svc: Svc) -> set[str]:
     return {s["value"] for s in catalogue(svc)}
 
 
+def related(svc: Svc) -> dict[str, str] | None:
+    """The answer that tells pharmacovigilance (study.yaml `adjudication.related`)."""
+    return svc.flow3.cfg.get("related") or None
+
+
 def form_json(form: AeFormDef) -> dict[str, Any]:
     body = form.model_dump()
     for section in body["sections"]:
@@ -67,38 +73,57 @@ def name_of(svc: Svc, user_id: str) -> str:
 # -- the library and the study's forms (Study Administrator) ----------------------------------
 
 
+def in_use_by_kind(fs: FormStore) -> dict[str, dict[str, Any] | None]:
+    """The study's form of each kind: the version of that kind published most recently."""
+    out: dict[str, dict[str, Any] | None] = {}
+    for kind in KIND_WORDS:
+        current = fs.in_use(kind)  # type: ignore[arg-type]
+        out[kind] = (
+            {"form_id": current[0].form_id, "version": current[0].version} if current else None
+        )
+    return out
+
+
+def in_use_version(fs: FormStore, kind: FormKind, form_id: str) -> int | None:
+    current = fs.in_use(kind)
+    return current[0].version if current and current[0].form_id == form_id else None
+
+
 @router.get("/forms")
 def forms_home(_me: Admin, svc: Svc) -> dict[str, Any]:
     fs = store(svc)
-    current = fs.in_use()
-    in_use = (current[0].form_id, current[0].version) if current else None
     out = []
     for f in fs.forms().values():
-        draft = fs.read(f.draft["path"])
-        published = fs.read(f.latest.path)["form"] if f.latest else None
+        draft = fs.body(f.draft["path"])
+        published = fs.published_body(f.latest) if f.latest else None
         out.append({
-            "form_id": f.form_id, "title": f.title, "based_on": f.based_on,
+            "form_id": f.form_id, "kind": f.kind, "kind_words": KIND_WORDS[f.kind],
+            "title": f.title, "based_on": f.based_on,
             "fields": len(AeFormDef(**draft).fields),
             "versions": len(f.versions),
             "latest": f.latest.version if f.latest else None,
             "unpublished_changes": published != draft,
-            "in_use": in_use[1] if in_use and in_use[0] == f.form_id else None,
+            "in_use": in_use_version(fs, f.kind, f.form_id),
             "changed_at": f.draft_at,
         })  # fmt: skip
     return {
         "study": svc.study,
-        "library": [{"id": t.form_id, "title": t.title, "description": t.description,
-                     "sections": len(t.sections), "fields": len(t.fields)}
+        "kinds": [{"value": k, "label": v} for k, v in KIND_WORDS.items()],
+        "library": [{"id": t.form_id, "kind": t.kind, "title": t.title,
+                     "description": t.description, "sections": len(t.sections),
+                     "fields": len(t.fields)}
                     for t in library(svc.paths)],
         "forms": out,
-        "in_use": {"form_id": in_use[0], "version": in_use[1]} if in_use else None,
+        "in_use": in_use_by_kind(fs),
     }  # fmt: skip
 
 
 @router.get("/forms/catalogue")
 def form_catalogue(_me: Admin, svc: Svc) -> dict[str, Any]:
-    """The field types and the case data a field can be filled from."""
+    """The field types (all, and those an adjudication form can ask) and the case data a
+    field can be filled from."""
     return {"types": [{"value": k, "label": v} for k, v in TYPE_WORDS.items()],
+            "adjudication_types": list(ADJUDICATION_TYPES),
             "sources": catalogue(svc)}  # fmt: skip
 
 
@@ -114,11 +139,12 @@ class NewForm(BaseModel):
     form_id: str
     title: str = ""
     template: str | None = None
+    kind: FormKind = "ae"  # from scratch; a template brings its own
 
 
 @router.post("/forms")
 def create_form(body: NewForm, me: Admin, svc: Svc) -> dict[str, Any]:
-    f = store(svc).create(me["id"], body.form_id, body.title, body.template)
+    f = store(svc).create(me["id"], body.form_id, body.title, body.template, body.kind)
     return {"form_id": f.form_id, "text": f"{f.title} created"}
 
 
@@ -149,15 +175,16 @@ def form_detail(form_id: str, _me: Admin, svc: Svc) -> dict[str, Any]:
     fs = store(svc)
     f = fs.form(form_id)
     draft = fs.draft(form_id)
-    current = fs.in_use()
     return {
         "form_id": form_id,
+        "kind": f.kind,
+        "kind_words": KIND_WORDS[f.kind],
         "draft": form_json(draft),
-        "problems": draft.problems(source_set(svc)),
+        "problems": draft.problems(source_set(svc), related(svc)),
         "versions": [{"version": v.version, "at": v.at, "by": name_of(svc, v.by),
                       "reason": v.reason} for v in reversed(f.versions)],
-        "in_use": current[0].version if current and current[0].form_id == form_id else None,
-        "unpublished_changes": not f.latest or fs.read(f.latest.path)["form"] != draft.model_dump(),
+        "in_use": in_use_version(fs, f.kind, form_id),
+        "unpublished_changes": not f.latest or fs.published_body(f.latest) != draft.model_dump(),
         "history": _history(svc, fs, form_id),
     }  # fmt: skip
 
@@ -175,7 +202,7 @@ class Draft(BaseModel):
 @router.put("/forms/{form_id}/draft")
 def save_draft(form_id: str, body: Draft, me: Admin, svc: Svc) -> dict[str, Any]:
     form = store(svc).save_draft(me["id"], form_id, body.form)
-    return {"text": "Draft saved", "problems": form.problems(source_set(svc))}
+    return {"text": "Draft saved", "problems": form.problems(source_set(svc), related(svc))}
 
 
 class Publish(BaseModel):
@@ -184,9 +211,15 @@ class Publish(BaseModel):
 
 @router.post("/forms/{form_id}/publish")
 def publish(form_id: str, body: Publish, me: Admin, svc: Svc) -> dict[str, Any]:
-    v = store(svc).publish(me["id"], form_id, body.reason, source_set(svc))
-    return {"version": v.version,
-            "text": f"Version {v.version} published. {svc.study} cases now use it."}  # fmt: skip
+    fs = store(svc)
+    v = fs.publish(me["id"], form_id, body.reason, source_set(svc), related(svc))
+    uses = {
+        "ae": f"{svc.study} cases now use it.",
+        "adjudication": f"Adjudication rounds that start from now on in {svc.study} use it; "
+        "reviews already under way keep their round's version.",
+        "safety_assessment": f"It is now the safety assessment form of {svc.study}.",
+    }[fs.form(form_id).kind]
+    return {"version": v.version, "text": f"Version {v.version} published. {uses}"}
 
 
 # -- a case's AE form ---------------------------------------------------------------------------

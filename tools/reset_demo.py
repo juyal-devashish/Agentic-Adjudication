@@ -22,6 +22,11 @@ new or changed there, but keeps any file changed in the demo folder (`sync_confi
 
 data/demo_uploads/ gets copies of the kit's import files (inbox_files/) and source
 documents (one folder per case key), ready to drag into the UI during the demo.
+
+The study's adjudication form and safety assessment form are published from the library's
+synthetic templates (P-66), logged as the reset's, so adjudication can start; the AE form
+is left for the Study Administrator to build during the demo. The Database Programmer can
+change either form and publish a new version.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ import json
 import shutil
 from pathlib import Path
 
+from adjud.form_store import FormStore
 from adjud.paths import DataPaths
 from tools import make_flow2_fixtures, make_flow3_fixtures
 
@@ -48,7 +54,7 @@ RUNTIME = (
     "demo_uploads",
     "uploads",
     "exports",  # outcome files for the EDC (Flow 4)
-    "forms",  # each study's AE forms and their log (P-62)
+    "forms",  # each study's forms and their log (P-62, P-66)
 )  # data/ai/usage.jsonl is kept: AI spend is tracked across demo resets
 KIT = Path(__file__).resolve().parents[1] / "data" / "flow1-testkit"
 CONFIG = KIT.parent / "config"  # committed study config, copied into a demo folder
@@ -56,6 +62,19 @@ COPIED = ".copied.json"  # in a demo folder's config/: each file's hash as copie
 # The short demo: a clean case (AE-001), an unsure agent on a poor scan (AE-005), missing
 # documents (AE-006), and a record that is not eligible because it is not serious (AE-008).
 DEMO_AES = ("AE-001", "AE-005", "AE-006", "AE-008")
+STUDY = "DEMO01"
+SEEDER = "system:demo_reset"
+# (study form ID, library template): published by every reset until the real forms arrive
+SEED_FORMS = (("adjudication", "adjudication_generic"),
+              ("safety_assessment", "safety_assessment_generic"))  # fmt: skip
+
+
+def seed_forms(paths: DataPaths) -> None:
+    forms = FormStore(paths, STUDY)
+    for form_id, template_id in SEED_FORMS:
+        forms.create(SEEDER, form_id, "", template_id)
+        forms.publish(SEEDER, form_id, "Synthetic template until the study's own form "
+                      "arrives (demo reset)", set())  # fmt: skip
 
 
 def _rows_for(src: Path, only: tuple[str, ...], *, history: bool) -> str:
@@ -141,6 +160,7 @@ def reset(paths: DataPaths, *, preload: bool = False, only: tuple[str, ...] | No
                 shutil.copytree(folder, staging / "documents" / folder.name)
     make_flow2_fixtures.make(staging / "flow2")  # Flow 2 QC scenarios (plan step 14)
     make_flow3_fixtures.make(staging / "flow3")  # Flow 3 answer sets (plan P-52)
+    seed_forms(paths)
     if preload:
         shutil.copy(staging / "inbox_files" / initial.name if only else initial, paths.inbox)
 

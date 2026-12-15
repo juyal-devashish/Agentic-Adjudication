@@ -1,0 +1,59 @@
+# Synthetic template (plan P-66, docs/adjudication-forms.md): a generic safety assessment
+# form, until Nirav sends the real one. It can be built and published; who fills it in,
+# and when, is still to be confirmed (docs/adjudication-forms.md, assumptions).
+form_id: safety_assessment_generic
+kind: safety_assessment
+title: Safety assessment
+description: "The safety assessment of the event: seriousness, expectedness and causality."
+sections:
+  - title: Assessment
+    fields:
+      - id: serious
+        label: Is the event serious?
+        type: enum
+        required: true
+        options:
+          - {value: "Y", label: "Yes"}
+          - {value: "N", label: "No"}
+      - id: seriousness_criteria
+        label: Seriousness criteria
+        type: multi_enum
+        help: Every criterion that applies, if the event is serious.
+        options:
+          - {value: death, label: Results in death}
+          - {value: life_threatening, label: Life-threatening}
+          - {value: hospitalisation, label: Requires or prolongs hospitalisation}
+          - {value: disability, label: Persistent or significant disability}
+          - {value: congenital_anomaly, label: Congenital anomaly}
+          - {value: important_medical_event, label: Other important medical event}
+      - id: expectedness
+        label: Expectedness (against the reference safety information)
+        type: enum
+        required: true
+        options:
+          - {value: expected, label: Expected}
+          - {value: unexpected, label: Unexpected}
+      - id: causality_drug
+        label: Causality to the study drug
+        type: enum
+        required: true
+        options:
+          - {value: related, label: Related}
+          - {value: not_related, label: Not related}
+          - {value: unable_to_assess, label: Unable to assess}
+      - id: causality_device
+        label: Causality to the study device
+        type: enum
+        options:
+          - {value: related, label: Related}
+          - {value: not_related, label: Not related}
+          - {value: not_applicable, label: Not applicable (no device)}
+      - id: assessment_date
+        label: Date of the assessment
+        type: date
+        required: true
+        validation: {not_in_future: true}
+      - id: comment
+        label: Comment
+        type: long_text
+        validation: {max_length: 2000}

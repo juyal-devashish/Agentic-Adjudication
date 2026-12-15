@@ -56,9 +56,24 @@ For Nirav Darji, 15 Dec 2026. At the 14 December review you asked for three chan
 - The access of the two roles is defined in one place, so splitting them later is a single change.
 
 **Not built yet**
-- Building adjudication forms and safety assessment forms in the app.
 - Setting up a study's flow, site users and settings in the app. Today these are configuration files that a developer edits.
+
+*Since P-66 (15 Dec 2026), both roles also build the adjudication form and the safety assessment form; see section 4.*
 
 **To decide**
 - How the two roles split.
 - Which of these set-up screens are needed for the working model.
+
+## 4. Adjudication and safety assessment forms from the form builder (P-66)
+
+**What the requirements say.**
+- ADJ-01: the form version is fixed for each round.
+- ADJ-03: while an adjudicator reviews, the system shows the booklet and the signed narrative, with no AI summary and no suggested answers.
+- CFG-01: form definitions are part of the study's versioned configuration, changed with a second approver and an effective date.
+
+**What the demo does now.**
+- The adjudicators' questions come only from the study's adjudication form, built and published in the form builder by the Database Programmer or the Study Administrator. It is no longer a configuration file. ADJ-01 is unchanged: a round keeps the version it started with.
+- Adjudicators also read the case's AE form, read-only, as the Data Manager submitted it before the reviews opened. This goes beyond ADJ-03's "booklet and signed narrative". AI still suggests nothing, and no adjudication answer is pre-filled.
+- Publishing is one person with a reason, as for the AE form. CFG-01's second approver and effective date are not built.
+
+**To decide:** the assumptions in [adjudication-forms.md](adjudication-forms.md), section 3, in particular whether some AE form fields (such as the investigator's causality) should be hidden from adjudicators.

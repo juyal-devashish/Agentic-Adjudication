@@ -33,6 +33,17 @@ def pdf(text: str) -> bytes:
         return doc.tobytes()
 
 
+def publish_form(paths, template: str = "mi_adjudication", form_id: str = "mi") -> None:
+    """The Database Programmer publishes an adjudication form from the library (P-66). Most
+    tests here answer the MI form; the demo reset has already published the generic one,
+    and the one published last is the study's."""
+    from adjud.form_store import FormStore
+
+    forms = FormStore(paths, "DEMO01")
+    forms.create("dbp.omar", form_id, "", template)
+    forms.publish("dbp.omar", form_id, "The tests answer this form", set())
+
+
 def answers(**kw) -> dict:
     base = {"event_confirmed": "yes", "mi_type": "type_1", "event_date": "2026-03-14",
             "related_to_study_drug": "not_related",
@@ -71,8 +82,9 @@ def through_qc(runner, store, cid, chosen=FIRST) -> None:
         runner.run_case_steps()  # the same reviewers again
 
 
-@pytest.fixture
-def uploaded(tmp_path, clock):
+def upload_first_case(tmp_path, clock, mi: bool = True):
+    """The demo reset (which publishes the generic adjudication form), the MI form published
+    on top if `mi`, the import, and the first case's documents uploaded."""
     from adjud.paths import DataPaths
     from tools.reset_demo import reset
 
@@ -81,6 +93,8 @@ def uploaded(tmp_path, clock):
     (data / "config").symlink_to(ROOT / "data" / "config")
     paths = DataPaths(data)
     reset(paths, preload=True)
+    if mi:
+        publish_form(paths)
     runner = Runner(paths, clock=clock)
     runner.run_once()
     store = runner.pipeline.store
@@ -91,8 +105,22 @@ def uploaded(tmp_path, clock):
 
 
 @pytest.fixture
+def uploaded(tmp_path, clock):
+    return upload_first_case(tmp_path, clock)
+
+
+@pytest.fixture
 def assigned(uploaded):
     runner, store, cid = uploaded
+    through_qc(runner, store, cid)
+    assert store.state(cid).state == State.ADJ_REVIEW
+    return runner, store, cid
+
+
+@pytest.fixture
+def demo_assigned(tmp_path, clock):
+    """As `assigned`, on the generic adjudication form the demo reset publishes (P-66)."""
+    runner, store, cid = upload_first_case(tmp_path, clock, mi=False)
     through_qc(runner, store, cid)
     assert store.state(cid).state == State.ADJ_REVIEW
     return runner, store, cid
@@ -140,7 +168,9 @@ def test_agreement_goes_straight_to_outcome_export_and_close(assigned):
                 if f"user:{a1}" in p.read_text())  # fmt: skip
     assert note["link"] == f"/adjudicate?role=adjudicator&user={a1}&case={cid}"
     form = store.get_json(cid, current_round(store, cid).form["path"])
-    assert form["form_id"] == "MI" and form["version"] == 1  # fixed for the round (ADJ-01)
+    assert form["form_id"] == "mi" and form["version"] == 1  # fixed for the round (ADJ-01)
+    # the copy is the study's published adjudication form, nothing else (P-66)
+    assert form == runner.flow3.study_form().model_dump(mode="json")
     assert [v for v, _ in form["fields"][0]["options"]] == ["yes", "no", "insufficient_data"]
 
     f3.save_draft(cid, a1, {"event_confirmed": "yes"})
@@ -599,18 +629,19 @@ def test_readjudication_opens_a_new_round_and_supersedes_the_old_outcome(assigne
     assert not any(r.changed for r in rebuild_all(store.paths, write=False))
 
 
-def test_the_demo_answer_sets_take_their_routes(assigned, monkeypatch):
+def test_the_demo_answer_sets_take_their_routes(demo_assigned, monkeypatch):
     """tools/make_flow3_fixtures.py (P-52): `disputed` goes through Adjudicator 3 to the
-    committee, signed as the assigned demo adjudicators; reset stages the files."""
+    committee, signed as the assigned demo adjudicators; reset stages the files. The
+    answers fit the generic form the reset publishes (P-66)."""
     from tools import make_flow3_fixtures as fx
 
-    runner, store, cid = assigned
+    runner, store, cid = demo_assigned
     monkeypatch.setenv("ADJUD_DATA_DIR", str(store.paths.root))
     assert (store.paths.root / "demo_uploads" / "flow3" / "disputed.yaml").exists()
     assert len(fx.apply(cid, "disputed")) == 2
     runner.run_case_steps()
     assert state(store, cid) == State.ADJ3_REVIEW
-    assert current_round(store, cid).disputed == ["mi_type", "related_to_study_drug"]
+    assert current_round(store, cid).disputed == ["event_classification", "related_to_study_drug"]
     assert len(fx.apply(cid, "disputed")) == 1  # Adjudicator 3
     runner.run_case_steps()
     assert state(store, cid) == State.CEC_MEETING

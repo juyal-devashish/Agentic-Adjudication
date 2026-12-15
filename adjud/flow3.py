@@ -1,7 +1,9 @@
 """Flow 3: adjudication (spec §6.5, §6.6; plan P-41 to P-49).
 
 People adjudicate; the Data Manager assigns a case's first round (P-65); code compares and
-routes. No AI takes part (P-49).
+routes. No AI takes part (P-49). The questions come only from the study's published
+adjudication form, built in the form builder (P-66); a copy is fixed in the case for the
+round (ADJ-01), with the case's AE form as the Data Manager last submitted it.
 
 Automatic steps, run by the runner:
     start_round     READY_FOR_ADJUDICATION → ADJ_REVIEW after more data or for a
@@ -45,7 +47,10 @@ from typing import Any
 
 import yaml
 
+from adjud.ae_form import AeFormDef, related_problems
+from adjud.case_ae_form import submissions as ae_form_submissions
 from adjud.events import EventDraft, sha256_bytes
+from adjud.form_store import FormStore
 from adjud.forms import Form, FormRefused
 from adjud.notify import Outbox
 from adjud.signatures import SignatureRefused, load_users, sign
@@ -92,6 +97,7 @@ class Round:
     unresolved: list[str] = field(default_factory=list)
     agreed: dict[str, Any] = field(default_factory=dict)  # settled values this pass
     meeting: dict[str, Any] | None = None  # the latest meeting.recorded event
+    ae_form: dict[str, Any] | None = None  # the AE form this pass's reviewers read (P-66)
 
 
 def current_round(store: FileCaseStore, case_id: str) -> Round | None:
@@ -108,7 +114,8 @@ def round_of(events: list[dict[str, Any]]) -> Round | None:
     number = first["round"]
     passes = sum(events[i]["data"]["round"] == number for i in starts)
     rnd = Round(number=number, passes=passes, form=first["form"], manifest=first["manifest"],
-                holders=dict(first["adjudicators"]), signed={})  # fmt: skip
+                holders=dict(first["adjudicators"]), signed={},
+                ae_form=first.get("ae_form"))  # fmt: skip
     for e in events[starts[-1] + 1 :]:
         d = e["data"]
         if e["type"] == "adjudication.reassigned":
@@ -219,11 +226,41 @@ class Flow3:
 
     def form(self, case_id: str | None = None) -> Form:
         """The round's own copy of the form (fixed for the round, ADJ-01), or the study's
-        current form before the first assignment."""
+        published adjudication form before the first assignment."""
         rnd = current_round(self.store, case_id) if case_id else None
         if rnd is not None:
             return Form(**self.store.get_json(case_id, rnd.form["path"]))
-        return Form.load(self.config_dir, self.study, self.cfg.get("form", "mi_v1"))
+        return self.study_form()
+
+    def study_form(self) -> Form:
+        """The study's adjudication form: the version published most recently in the form
+        builder (P-66). The only source of the adjudicators' questions."""
+        current = FormStore(self.store.paths, self.study, clock=self.store.clock).in_use(
+            "adjudication"
+        )
+        if current is None:
+            raise Flow3Refused(
+                f"study {self.study} has no published adjudication form yet: the Database "
+                "Programmer builds and publishes it under Study forms"
+            )
+        meta, body = current
+        form = AeFormDef(**body["form"])
+        related = self.cfg.get("related")
+        missing = related_problems(form.fields, related) if related else []
+        if missing:
+            raise Flow3Refused(f"the adjudication form {meta.form_id} version {meta.version} "
+                               f"cannot be used: {missing[0]}")  # fmt: skip
+        return Form.of(form, meta.version)
+
+    def ae_form_ref(self, case_id: str) -> dict[str, Any] | None:
+        """The case's AE form as the Data Manager last submitted it: the bound version's
+        copy and the values, by path and SHA-256. None if it was never submitted."""
+        subs = ae_form_submissions(self.store, case_id)
+        if not subs:
+            return None
+        d = subs[-1]["data"]
+        return {"form_id": d["form_id"], "version": d["version"], "form": d["form"],
+                "values": d["values"], "submitted_at": subs[-1]["at"]}  # fmt: skip
 
     def users(self) -> dict[str, dict[str, Any]]:
         return load_users(self.config_dir)
@@ -340,14 +377,18 @@ class Flow3:
         if rnd is not None and rnd.number == number:
             form_ref, passes = rnd.form, rnd.passes + 1
         else:
-            form = Form.load(self.config_dir, self.study, self.cfg.get("form", "mi_v1"))
+            form = self.study_form()
             rel = f"adjudication/round{number}/form_{form.form_id}_v{form.version}.json"
             sha = self.store.put_json_once(case_id, rel, form.model_dump(mode="json"))
             form_ref = {"path": rel, "sha256": sha, "id": form.form_id, "version": form.version}
             passes = 1
-        self._event(case_id, "adjudication.assigned", actor,
-                    {"round": number, "pass": passes, "form": form_ref, "manifest": manifest,
-                     "adjudicators": holders}, expect)  # fmt: skip
+        data = {"round": number, "pass": passes, "form": form_ref, "manifest": manifest,
+                "adjudicators": holders}  # fmt: skip
+        ae_form = self.ae_form_ref(case_id)  # what every reviewer of this pass reads
+        if ae_form is not None:
+            data["ae_form"] = ae_form
+        self._event(case_id, "adjudication.assigned", actor, data, expect)
+
         for slot in SLOTS:
             self._notify(case_id, f"user:{holders[slot]}", "adjudication_assigned", actor)
 
@@ -434,6 +475,7 @@ class Flow3:
             raise Flow3Refused(f"choose {REQUIRED} adjudicators first; {len(chosen)} chosen")
         for who in chosen:  # users.yaml may have changed since they were chosen
             self._eligible(case_id, who)
+        self.study_form()  # no published adjudication form: refuse before writing anything
 
         def same(prior: list[dict[str, Any]]) -> None:
             self._check_assignable(prior)
@@ -608,7 +650,8 @@ class Flow3:
             raise
         self._event(case_id, "adj3.signed" if slot == "3" else "adjudication.signed", user_id,
                     {"round": rnd.number, "pass": rnd.passes, "slot": slot,
-                     "answers": {"path": rel, "sha256": sha}},
+                     "answers": {"path": rel, "sha256": sha},
+                     "form": {k: rnd.form[k] for k in ("id", "version")}},
                     signature=signature, expect=still_open)  # fmt: skip
 
     def request_more_data(self, case_id: str, user_id: str, password: str, text: str) -> None:

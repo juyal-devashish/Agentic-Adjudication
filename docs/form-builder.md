@@ -73,7 +73,7 @@ How values are filled:
 
 ## 5. The case side
 
-- The Data Manager opens the case's **AE form** tab: the study's current form, filled from the case's data. They complete or correct it and **Submit**. The Safety Specialist and the CEC Coordinator see it read-only. Sites and adjudicators get no tab (assumption A6).
+- The Data Manager opens the case's **AE form** tab: the study's current form, filled from the case's data. They complete or correct it and **Submit**. The Safety Specialist and the CEC Coordinator see it read-only. Sites get no tab (assumption A6). Adjudicators read it, read-only, on their review, as it stood when the reviews opened (P-66).
 - Submit validates every field (required, codelist, type, limits) and answers with each problem next to its field.
 - **Binding (CFG-02, P-43):** at the first submission, a copy of the form version is stored in the case (`forms/ae_form_<form>_v<n>.json`) and referenced by path and SHA-256 from the event. From then on the case uses that version, even after a newer one is published. A case not yet submitted shows the current version (assumption A4: binding at case creation would need a change to intake).
 - **Stale guard:** the submission names the version it was shown; if that is not the case's version any more, it is refused with a message to reload.
@@ -106,9 +106,9 @@ Enforced in the API (`role(...)` and the case gate, as every other screen). The 
 3. **Variable names:** what convention (SDTM 8 characters, upper case, the EDC's own names)? We allow 1 to 32 letters, digits and underscores, starting with a letter.
 4. **When a case gets its version:** at its first submission (as built), or when the case is created?
 5. **One form per study** (as built), or one per event type (e.g. MI, stroke, device)?
-6. **Sites and adjudicators:** should they see the AE form? Adjudicators would see the investigator's causality, which may bias a blinded review.
+6. **Sites and adjudicators:** should they see the AE form? Adjudicators would see the investigator's causality, which may bias a blinded review. *Since P-66, adjudicators read the AE form read-only on their review, as Nirav asked; the open points are in [adjudication-forms.md](adjudication-forms.md) §3.*
 7. **Approval:** CFG-01 asks for a second approver and an effective date before a configuration change applies. Here publishing is one person with a reason.
 8. **Field types and checks:** are text, long text, number, date, one choice and several choices enough? Do the samples need conditional fields (`show_if`, as the adjudication form has), units, repeating rows (several conmeds), date cross-checks (end after onset) or patterns?
 9. **Mapping:** do the samples map to CDISC SDTM (as the templates suggest), to the EDC's own field names, or to both? Which EDC fields beyond the import template should be sources?
 10. **Library:** should a study's published form be saved back to the library as a new template? Should the library be versioned and approved itself?
-11. **Adjudication forms:** should the builder also make the Flow 3 adjudication forms (today `data/config/<STUDY>/forms/`, with comparators)?
+11. **Adjudication forms:** should the builder also make the Flow 3 adjudication forms (today `data/config/<STUDY>/forms/`, with comparators)? *Yes (P-66): the builder makes AE, adjudication and safety assessment forms; see [adjudication-forms.md](adjudication-forms.md).*

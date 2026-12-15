@@ -67,11 +67,12 @@ st.dataframe(
     hide_index=True,
     width="stretch",
 )
-notes = [(s, a.get("rationale")) for s, a in sorted(answers.items()) if a.get("rationale")]
+notes = [(s, form.field(f).label, a[f]) for s, a in sorted(answers.items())
+         for f in form.note_ids if a.get(f)]  # fmt: skip
 if notes:
     with st.expander("Rationales"):
-        for s, text in notes:
-            st.markdown(f"**Adjudicator {s}:** {text}")
+        for s, question, text in notes:
+            st.markdown(f"**Adjudicator {s}, {question}:** {text}")
 
 meeting = rnd.meeting
 resumed = [e for e in store.events(cid) if e["type"] == "committee.resumed"]
