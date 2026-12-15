@@ -214,27 +214,30 @@ def data(tmp_path, monkeypatch) -> DataPaths:
 
 
 def test_the_runner_switches_channels_from_notify_channels(data, monkeypatch):
-    assert Runner(data).slack is None and Runner(data).mailer is None  # unset: as before
+    def channels() -> set[str]:
+        return set(Runner(data).notifier.channels)
+
+    assert channels() == {"console"}  # unset: the console only (P-63); Slack never by default
     monkeypatch.setenv("SMTP_HOST", "mailpit")
-    assert Runner(data).mailer is not None and Runner(data).slack is None
+    assert channels() == {"console", "email"}  # unset with SMTP: e-mail too, as before
     monkeypatch.setenv("NOTIFY_CHANNELS", "outbox,slack")  # listed, not configured: off
-    assert Runner(data).slack is None and Runner(data).mailer is None
+    assert channels() == set()
     monkeypatch.setenv("SLACK_BOT_TOKEN", TOKEN)
     monkeypatch.setenv("NOTIFY_CHANNELS", "outbox,smtp,slack")
-    r = Runner(data)
-    assert r.mailer is not None and r.slack is not None
+    assert channels() == {"email", "slack"}
 
 
 def test_a_slack_crash_never_reaches_the_email_or_the_runner(data, monkeypatch):
     monkeypatch.setenv("SLACK_BOT_TOKEN", TOKEN)
-    monkeypatch.setenv("NOTIFY_CHANNELS", "slack")
+    monkeypatch.setenv("NOTIFY_CHANNELS", "slack,console")
     r = Runner(data)
 
     def boom():
         raise RuntimeError("unexpected")
 
-    monkeypatch.setattr(r.slack, "deliver_pending", boom)
-    r.send_slack()  # logged, not raised
+    monkeypatch.setattr(r.notifier.channels["slack"], "deliver_pending", boom)
+    r.send_notices()  # logged, not raised
+    assert "console" in r.notifier.deliver_pending()  # the other Channel still delivers
 
 
 def test_the_case_record_shows_slack_attempts(data, monkeypatch):
@@ -278,13 +281,13 @@ def test_parity_is_clean_only_when_every_notification_was_sent_once(pipe):  # no
 
 
 def test_a_restart_keeps_the_time_slack_was_switched_on(pipe):  # noqa: F811
-    from adjud.runner import slack_since
+    from adjud.notifier import since
 
     log = DeliveryLog(pipe.store, pipe.clock)
-    first = slack_since(log, pipe.clock)  # nothing tried yet: now
+    first = since(log, SLACK, pipe.clock)  # nothing tried yet: now
     a, _ = queue_two(pipe)
     log.record(a, SLACK, ACTOR, "failed", [], "timeout")
-    assert slack_since(log, pipe.clock) == a["created_at"] >= first
+    assert since(log, SLACK, pipe.clock) == a["created_at"] >= first
 
 
 def test_each_dm_says_what_the_recipient_does_next(pipe):  # noqa: F811

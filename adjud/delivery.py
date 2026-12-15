@@ -1,10 +1,12 @@
 """Delivery Attempts per Channel (plan P-54, ADR 0002).
 
 The outbox (`outbox/*.json`, written by `adjud.notify.Outbox`) is the record of every
-Notification. A Channel delivers them to people: e-mail (`adjud.mailer`), Slack on trial
-(`adjud.slack`), Teams later. Each try at one Notification through one Channel is a
-Delivery Attempt, one line in `outbox/delivery.jsonl` (append-only) and, for a case, a
-`notification.sent` / `notification.failed` event, both carrying the Channel's name.
+Notification. A Channel delivers them to people: the console (`adjud.console_channel`),
+e-mail (`adjud.mailer`, over SMTP, Graph or a flow), Teams (`adjud.microsoft`) and Slack on
+trial (`adjud.slack_app.dm`); `adjud.notifier` chooses them from config (P-63). Each try
+at one Notification through one Channel is a Delivery Attempt, one line in
+`outbox/delivery.jsonl` (append-only) and, for a case, a `notification.sent` /
+`notification.failed` event, both carrying the Channel's name.
 Lines written before Channels existed have no `channel` and count as e-mail.
 
 Attempts are counted per Notification *and* Channel, so one Channel never uses up or
@@ -12,8 +14,8 @@ ends another's tries. A Notification is tried at most `MAX_ATTEMPTS` times per C
 once per runner tick.
 
 `NOTIFY_CHANNELS` (environment) lists the Channels to deliver through, e.g.
-`smtp,slack`. Unset: as before P-54, e-mail when SMTP_HOST is set. `outbox` may be
-listed; it changes nothing, as the outbox is always written.
+`teams,email`. Unset: the console, plus e-mail when SMTP_HOST is set (`adjud.notifier`).
+`outbox` may be listed; it changes nothing, as the outbox is always written.
 """
 
 from __future__ import annotations
@@ -35,12 +37,12 @@ log = logging.getLogger("adjud.delivery")
 MAX_ATTEMPTS = 3
 EMAIL = "email"
 SLACK = "slack"
-KNOWN_CHANNELS = {"outbox", "smtp", "email", SLACK}
+KNOWN_CHANNELS = {"outbox", "smtp", "email", "console", "teams", SLACK}
 
 
 def channels_from_env(env: Mapping[str, str] | None = None) -> set[str] | None:
     """The Channels named in NOTIFY_CHANNELS (`smtp` and `email` both mean e-mail), or
-    None when it is unset: then behaviour is as before P-54."""
+    None when it is unset: then `adjud.notifier` uses its default."""
     env = os.environ if env is None else env
     raw = env.get("NOTIFY_CHANNELS", "").strip()
     if not raw:
@@ -91,7 +93,8 @@ class Channel(Protocol):
     name: str
 
     def send(self, note: dict[str, Any], people: list[dict[str, Any]]) -> None:
-        """Deliver, or raise ChannelError with the reason."""
+        """Deliver, or raise ChannelError with the reason. A Channel may also have
+        `close()`, called after each tick (e.g. to end an SMTP session)."""
         ...
 
 
@@ -178,9 +181,8 @@ class DeliveryLog:
 
 @dataclass
 class Deliverer:
-    """Delivers pending Notifications through one Channel, one Notification at a time.
-    Used by every Channel except e-mail, which keeps its own loop because one SMTP
-    session serves a whole tick."""
+    """Delivers pending Notifications through one Channel, one Notification at a time,
+    then closes the Channel (one SMTP session serves a whole tick)."""
 
     store: FileCaseStore
     config_dir: Path
@@ -194,9 +196,17 @@ class Deliverer:
 
     def deliver_pending(self) -> dict[str, int]:
         notes = self.log.pending(self.channel.name, self.since)
-        counts = {"sent": 0, "failed": 0}
         if not notes:
-            return counts
+            return {"sent": 0, "failed": 0}
+        try:
+            return self._deliver(notes)
+        finally:
+            close = getattr(self.channel, "close", None)
+            if callable(close):
+                close()
+
+    def _deliver(self, notes: list[dict[str, Any]]) -> dict[str, int]:
+        counts = {"sent": 0, "failed": 0}
         users = directory(self.config_dir, notes[0].get("study", ""))
         down: str | None = None
         for n in notes:
