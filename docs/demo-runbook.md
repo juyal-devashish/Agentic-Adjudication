@@ -14,7 +14,8 @@ Names only; copy `.env.example` to `.env` and fill in the values.
 | `ANTHROPIC_WORKSPACE_ID` | Leave it out unless the key needs a workspace named on every request |
 | `ADJUD_AI_MODE` | `live` (calls Claude) or `replay` (recorded answers, no API calls) |
 | `ADJUD_AGENT_MODE` | `live`, so the Slack Agent answers with Claude |
-| `NOTIFY_CHANNELS` | `outbox,smtp,slack` |
+| `NOTIFY_CHANNELS` | `outbox,smtp,slack` while the Slack trial lasts. Without Slack: `console,smtp`, or `teams,email,console` once Teams is set up ([teams-outlook-requirements.md](teams-outlook-requirements.md)). Every notice is then also in `data/outbox/console.log` |
+| `TEAMS_WEBHOOK_URL`, `EMAIL_TRANSPORT`, `EMAIL_FLOW_URL`, `EMAIL_REDIRECT_TO` | Teams and Outlook (P-63); section 4 of the requirements. Keep `EMAIL_REDIRECT_TO` on your own address for any real mail |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | In Docker: `mailpit`, `1025`. Without Docker: `localhost` |
 | `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN` | The demo workspace's tokens (`xoxb-…`, `xapp-…`) |
 
