@@ -1,19 +1,23 @@
 import { useRef, useState, type PointerEvent } from "react";
 
 type Rect = [number, number, number, number];
+export type Mark = { key: string; n: number; rect: Rect; active: boolean; remove: boolean };
 
 /** A redacted page as an image. When `drawable`, the reader drags a box over something to
- * black out; the box is reported as fractions of the page, as the workflow takes it. */
+ * black out; the box is reported as fractions of the page, as the workflow takes it. `marks`
+ * outline numbered redactions, matching the numbered list beside the page. */
 export function PageView({
   src,
   alt,
   drawable,
   onBox,
+  marks = [],
 }: {
   src: string;
   alt: string;
   drawable: boolean;
   onBox: (rect: Rect | null) => void;
+  marks?: Mark[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [start, setStart] = useState<[number, number] | null>(null);
@@ -56,6 +60,21 @@ export function PageView({
       onPointerUp={up}
     >
       <img src={src} alt={alt} draggable={false} onLoad={() => setBox(null)} />
+      {marks.map((m) => (
+        <div
+          key={m.key}
+          className={`mark${m.active ? " active" : ""}${m.remove ? " remove" : ""}`}
+          aria-hidden="true"
+          style={{
+            left: `${m.rect[0] * 100}%`,
+            top: `${m.rect[1] * 100}%`,
+            width: `${(m.rect[2] - m.rect[0]) * 100}%`,
+            height: `${(m.rect[3] - m.rect[1]) * 100}%`,
+          }}
+        >
+          {m.active && <span>{m.n}</span>}
+        </div>
+      ))}
       {box && (
         <div
           className="drag-box"

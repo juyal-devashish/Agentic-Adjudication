@@ -1,31 +1,33 @@
 import {
   Alert,
   Button,
-  Checkbox,
   Collapse,
-  Grid,
   Group,
   Loader,
   Modal,
   Pagination,
+  SegmentedControl,
   Select,
   Stack,
   Text,
+  Textarea,
   TextInput,
+  UnstyledButton,
 } from "@mantine/core";
 import { Dropzone } from "@mantine/dropzone";
 import { useDisclosure } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { PageView } from "../components/PageView";
 import { SignDialog } from "../components/SignDialog";
-import { Empty, ErrorNote, Loading, Quiet, StatusWord } from "../components/states";
+import { Empty, ErrorNote, Loading, Quiet } from "../components/states";
 import { api, type Ink } from "../lib/api";
 import { plural } from "../lib/words";
 import type { TabProps } from "./CaseScreen";
 
-type FileRow = {
+export type FileRow = {
   name: string;
   type: string | null;
   type_label: string | null;
@@ -39,7 +41,7 @@ type FileRow = {
   reviewable: boolean;
   sheet: boolean;
 };
-type Docs = {
+export type Docs = {
   is_site: boolean;
   deidentifying: boolean;
   can_upload: boolean;
@@ -83,7 +85,8 @@ export function Documents({ caseId, session, refresh }: TabProps) {
     queryFn: () => api<Docs>(`/cases/${caseId}/documents`),
     refetchInterval: (q) => (q.state.data?.deidentifying ? 2_000 : false),
   });
-  const [picked, setPicked] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const picked = params.get("file");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [showUpload, { toggle: toggleUpload }] = useDisclosure(false);
   const [signing, { open: openSign, close: closeSign }] = useDisclosure(false);
@@ -212,22 +215,8 @@ export function Documents({ caseId, session, refresh }: TabProps) {
         </Group>
       )}
 
-      <section className={d.can_upload && !d.tuck_upload ? "section" : undefined}>
-        <h2>Files</h2>
-        {d.files.length === 0 ? (
-          <Empty>{d.can_upload ? "No documents yet. Add them above." : "No documents yet."}</Empty>
-        ) : (
-          <DataTable
-            empty=""
-            rows={d.files.map((f) => ({
-              File: f.name,
-              Type: f.type_label ?? (f.rejected ? "" : "Not recognised yet"),
-              Status: <StatusWord word={f.status} ink={f.ink} />,
-              "Identifiers removed": f.findings ?? "",
-              "Still found": f.residuals ?? "",
-            }))}
-          />
-        )}
+      <section>
+        {d.files.length === 0 && !d.can_upload && <Empty>No documents yet.</Empty>}
         {d.files
           .filter((f) => f.rejected)
           .map((f) => (
@@ -268,14 +257,11 @@ export function Documents({ caseId, session, refresh }: TabProps) {
       </section>
 
       {current && (
-        <section className="section">
-          <h2>Review</h2>
+        <section className={d.can_upload && !d.tuck_upload ? "section" : undefined}>
           <FileReview
             key={current.name}
             caseId={caseId}
-            files={reviewable}
             current={current}
-            onPick={setPicked}
             docs={d}
             busy={busy}
             act={act}
@@ -332,19 +318,30 @@ export function Documents({ caseId, session, refresh }: TabProps) {
   );
 }
 
+type Place = { page: number | null; line: number | null; sheet: string | null; cell: string | null; boxes: number[][] };
+type Item = { id: string; category: string; kind: string; masked: string; text: string | null; where: string; places: Place[] };
+type Shown = { id: string; category: string; kind: string; masked: string; text: string | null; reason: string };
+type Redactions = { items: Item[]; shown: Shown[]; can_decide: boolean };
+type Decision = "keep" | "remove" | "redact";
+
+const KEEP_OR_REMOVE = [
+  { value: "keep", label: "Keep redacted" },
+  { value: "remove", label: "Remove redaction" },
+];
+const SHOWN_OR_REDACT = [
+  { value: "shown", label: "Keep shown" },
+  { value: "redact", label: "Redact again" },
+];
+
 function FileReview({
   caseId,
-  files,
   current,
-  onPick,
   docs,
   busy,
   act,
 }: {
   caseId: string;
-  files: FileRow[];
   current: FileRow;
-  onPick: (name: string) => void;
   docs: Docs;
   busy: boolean;
   act: (fn: () => Promise<unknown>, done?: string) => Promise<void>;
@@ -355,6 +352,12 @@ function FileReview({
     queryKey: [caseId, "review", name, current.findings, current.status],
     queryFn: () => api<Review>(`/cases/${caseId}/documents/${enc}/review`),
   });
+  // The original text behind each redaction: the site only (the API refuses everyone else).
+  const redactions = useQuery({
+    queryKey: [caseId, "redactions", name, current.findings, current.status],
+    queryFn: () => api<Redactions>(`/cases/${caseId}/documents/${enc}/redactions`),
+    enabled: docs.is_site,
+  });
   const sheets = useQuery({
     queryKey: [caseId, "sheets", name, current.findings],
     queryFn: () => api<Sheets>(`/cases/${caseId}/documents/${enc}/sheets`),
@@ -362,48 +365,115 @@ function FileReview({
   });
   const [page, setPage] = useState(1);
   const [box, setBox] = useState<[number, number, number, number] | null>(null);
-  const [kept, setKept] = useState<Set<string>>(new Set());
+  const [active, setActive] = useState<string | null>(null);
+  const [choice, setChoice] = useState<Record<string, Decision>>({});
   const [reason, setReason] = useState("");
   const [term, setTerm] = useState("");
   const [confirmRemove, { open: openRemove, close: closeRemove }] = useDisclosure(false);
   const can = docs.can_change;
 
+  const items = redactions.data?.items ?? [];
+  const decide = redactions.data?.can_decide ?? false;
+  const marks = items.flatMap((it, i) =>
+    it.places
+      .filter((p) => p.page === page)
+      .flatMap((p, j) =>
+        p.boxes.map((rect, k) => ({
+          key: `${it.id}-${j}-${k}`,
+          n: i + 1,
+          rect: rect as [number, number, number, number],
+          active: it.id === active,
+          remove: choice[it.id] === "remove",
+        })),
+      ),
+  );
+  const removing = items.filter((it) => choice[it.id] === "remove").length;
+  const redacting = Object.values(choice).filter((c) => c === "redact").length;
+
+  function locate(it: Item) {
+    setActive(it.id);
+    const first = it.places.find((p) => p.page !== null);
+    if (first?.page && first.page !== page) {
+      setPage(first.page);
+      setBox(null);
+    }
+  }
+
+  async function save() {
+    const decisions: Record<string, Decision> = {};
+    items.forEach((it) => (decisions[it.id] = choice[it.id] ?? "keep"));
+    redactions.data?.shown.forEach((s) => {
+      if (choice[s.id] === "redact") decisions[s.id] = "redact";
+    });
+    await act(() =>
+      api(`/cases/${caseId}/documents/${enc}/redactions`, { body: { decisions, reason: reason.trim() || null } }),
+    );
+    setChoice({});
+    setReason("");
+  }
+
+  const typeNote = SET_BY[current.set_by] ?? "No title recognised; the quality check will identify it.";
+
   return (
     <>
-      <Group align="flex-end" gap="lg" mb="md" wrap="wrap">
+      <div className="review-head">
+        <h2>{name}</h2>
         <Select
-          label="File to review"
-          data={files.map((f) => f.name)}
-          value={name}
-          onChange={(v) => v && onPick(v)}
-          allowDeselect={false}
-          w={320}
+          aria-label="Document type"
+          data={docs.types}
+          value={current.type}
+          placeholder="Type not recognised yet"
+          disabled={!can || busy}
+          onChange={(v) => v && act(() => api(`/cases/${caseId}/documents/${enc}/type`, { body: { type: v } }))}
+          w={240}
+          size="xs"
         />
-        <div>
-          <Select
-            label="Document type"
-            data={docs.types}
-            value={current.type}
-            placeholder="Not recognised yet"
-            disabled={!can || busy}
-            onChange={(v) =>
-              v && act(() => api(`/cases/${caseId}/documents/${enc}/type`, { body: { type: v } }))
-            }
-            w={260}
-          />
-          <Text size="xs" c="gray.6" mt={4}>
-            {SET_BY[current.set_by] ?? "No title recognised; the quality check will identify it."}
-          </Text>
-        </div>
-      </Group>
+        <span className="quiet">{typeNote}</span>
+        {docs.can_remove && (
+          <Button variant="subtle" color="red" size="xs" ml="auto" onClick={openRemove}>
+            Remove file
+          </Button>
+        )}
+      </div>
+      {docs.can_remove && (
+        <Modal opened={confirmRemove} onClose={closeRemove} title={<strong>Remove {name}?</strong>}>
+          <Text mb="md">The file and its redacted copy leave the case. You can upload it again later.</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={closeRemove}>
+              Cancel
+            </Button>
+            <Button
+              color="red"
+              onClick={() => {
+                closeRemove();
+                void act(() => api(`/cases/${caseId}/documents/${enc}/remove`, { body: { reason: "removed by site" } }));
+              }}
+            >
+              Remove {name}
+            </Button>
+          </Group>
+        </Modal>
+      )}
       {review.isPending && <Loading what={name} />}
       {review.isError && <ErrorNote error={review.error} retry={() => review.refetch()} />}
+      {review.data && review.data.residuals.length > 0 && (
+        <Alert color="red" variant="light" title="Still found after removal" mb="md">
+          {review.data.sheet ? "Add the missing term below" : "Drag a box over it on the page"}, or replace the file.
+          <ul className="tight">
+            {review.data.residuals.map((r, i) => (
+              <li key={i}>
+                {r.kind}: {r.text} ({r.where})
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      )}
       {review.data && (
-        <Grid gutter="xl">
-          <Grid.Col span={{ base: 12, md: 7 }}>
+        <div className={review.data.sheet ? "review-grid single" : "review-grid"}>
+          <div>
             {review.data.sheet ? (
               sheets.data?.sheets.map((s) => (
-                <div key={s.title}>
+                <div key={s.title} className="sheet-preview">
                   <Quiet>
                     Sheet {s.title}
                     {s.hidden ? " (hidden in the original)" : ""}
@@ -416,166 +486,228 @@ function FileReview({
               ))
             ) : (
               <>
-                <Text size="sm" mb={6}>
-                  {name}, page {page} of {review.data.pages}, as it will be sent.
-                  {can && " To black out something we missed, such as a handwritten name or a stamp, drag a box over it."}
-                </Text>
+                <Group justify="space-between" mb={6} gap="xs">
+                  <Text size="sm">
+                    Page {page} of {review.data.pages}, as it will be sent.{" "}
+                    <a
+                      className="text-link"
+                      href={`/api/cases/${caseId}/documents/${enc}/page/${page}?v=${current.findings}-${current.residuals}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open full size
+                    </a>
+                  </Text>
+                  {review.data.pages > 1 && (
+                    <Pagination
+                      total={review.data.pages}
+                      value={page}
+                      onChange={(p) => {
+                        setPage(p);
+                        setBox(null);
+                      }}
+                      size="xs"
+                    />
+                  )}
+                </Group>
                 <PageView
                   src={`/api/cases/${caseId}/documents/${enc}/page/${page}?v=${current.findings}-${current.residuals}`}
                   alt={`${name}, page ${page}, redacted`}
                   drawable={can}
                   onBox={setBox}
+                  marks={marks}
                 />
-                {review.data.pages > 1 && (
-                  <Pagination total={review.data.pages} value={page} onChange={(p) => { setPage(p); setBox(null); }} mt="sm" size="sm" />
+                {can && (
+                  <Text size="xs" c="gray.7" mt={6}>
+                    To black out something that was missed, such as a handwritten name or a stamp, drag a box over it.
+                  </Text>
+                )}
+                {box && can && (
+                  <Button
+                    mt="xs"
+                    size="xs"
+                    loading={busy}
+                    onClick={() =>
+                      act(() =>
+                        api(`/cases/${caseId}/redactions`, { body: { boxes: [{ file: name, page, rect: box }] } }),
+                      ).then(() => setBox(null))
+                    }
+                  >
+                    Black out the selected area on page {page}
+                  </Button>
                 )}
               </>
             )}
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 5 }}>
-            <Stack gap="md">
-              {review.data.residuals.length > 0 && (
-                <Alert color="red" variant="light" title="Still found after removal">
-                  {review.data.sheet ? "Add the missing term below" : "Drag a box over it"}, or replace the file.
-                  <ul>
-                    {review.data.residuals.map((r, i) => (
-                      <li key={i}>
-                        {r.kind}: {r.text} ({r.where})
-                      </li>
-                    ))}
-                  </ul>
-                </Alert>
-              )}
-              {box && can && (
+          </div>
+          <div>
+            {docs.is_site ? (
+              <>
+                <h3 className="review-sub">
+                  Redacted text{" "}
+                  {redactions.data && <span className="quiet">{plural(items.length, "different text")}</span>}
+                </h3>
+                {redactions.isPending && <Loading what="the redactions" />}
+                {redactions.isError && <ErrorNote error={redactions.error} retry={() => redactions.refetch()} />}
+                {redactions.data && (
+                  <>
+                    <p className="quiet">
+                      {decide
+                        ? "Each item is hidden in the file as sent. Remove a redaction only when the text is not an identifier, for example a drug name read as a person's name."
+                        : "The redactions can be changed only while the site reviews the redacted pages."}
+                    </p>
+                    {items.length === 0 && <Empty>Nothing was found to redact in this file.</Empty>}
+                    <ol className="redaction-list">
+                      {items.map((it, i) => (
+                        <li
+                          key={it.id}
+                          className={`${it.id === active ? "active" : ""}${choice[it.id] === "remove" ? " remove" : ""}`}
+                          onMouseEnter={() => setActive(it.id)}
+                        >
+                          <UnstyledButton
+                            className="redaction-text"
+                            onClick={() => locate(it)}
+                            aria-label={`Item ${i + 1}: ${it.kind}, ${it.where}. Show it on the page`}
+                          >
+                            <span className="redaction-n">{i + 1}</span>
+                            <span>
+                              {it.text ?? <em className="quiet">Text could not be read again ({it.masked})</em>}
+                              <span className="redaction-meta">
+                                {it.kind}, {it.where}
+                              </span>
+                            </span>
+                          </UnstyledButton>
+                          {decide && (
+                            <SegmentedControl
+                              size="xs"
+                              data={KEEP_OR_REMOVE}
+                              value={choice[it.id] ?? "keep"}
+                              onChange={(v) => setChoice({ ...choice, [it.id]: v as Decision })}
+                              disabled={busy}
+                              aria-label={`Item ${i + 1}`}
+                              color={choice[it.id] === "remove" ? "red" : undefined}
+                            />
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                    {redactions.data.shown.length > 0 && (
+                      <>
+                        <h3 className="review-sub">Shown at the site's request</h3>
+                        <ul className="redaction-list">
+                          {redactions.data.shown.map((sh) => (
+                            <li key={sh.id} className={choice[sh.id] === "redact" ? "remove" : undefined}>
+                              <span className="redaction-text">
+                                <span>
+                                  {sh.text ?? <em className="quiet">{sh.masked}</em>}
+                                  <span className="redaction-meta">
+                                    {sh.kind}. Reason given: {sh.reason || "none"}
+                                  </span>
+                                </span>
+                              </span>
+                              {decide && (
+                                <SegmentedControl
+                                  size="xs"
+                                  data={SHOWN_OR_REDACT}
+                                  value={choice[sh.id] === "redact" ? "redact" : "shown"}
+                                  onChange={(v) => {
+                                    const next = { ...choice };
+                                    if (v === "redact") next[sh.id] = "redact";
+                                    else delete next[sh.id];
+                                    setChoice(next);
+                                  }}
+                                  disabled={busy}
+                                  aria-label={`Shown text ${sh.kind}`}
+                                />
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                    {decide && (items.length > 0 || redactions.data.shown.length > 0) && (
+                      <Stack gap="xs" mt="sm">
+                        {removing > 0 && (
+                          <Textarea
+                            label={`Why can ${removing === 1 ? "this text" : `these ${removing} texts`} be shown?`}
+                            description="Recorded in the case record with your decisions."
+                            autosize
+                            minRows={2}
+                            required
+                            value={reason}
+                            onChange={(e) => setReason(e.currentTarget.value)}
+                          />
+                        )}
+                        <Group gap="sm">
+                          <Button size="sm" loading={busy} disabled={removing > 0 && !reason.trim()} onClick={save}>
+                            Save decisions
+                          </Button>
+                          {(removing > 0 || redacting > 0) && (
+                            <Text size="xs" c="gray.7">
+                              {[
+                                removing ? `${removing} to remove` : "",
+                                redacting ? `${redacting} to redact again` : "",
+                              ]
+                                .filter(Boolean)
+                                .join(", ")}
+                              . Identifiers are then removed again.
+                            </Text>
+                          )}
+                        </Group>
+                      </Stack>
+                    )}
+                  </>
+                )}
+              </>
+            ) : (
+              review.data && (
+                <>
+                  <h3 className="review-sub">
+                    Redacted text <span className="quiet">{plural(review.data.findings.length, "different text")}</span>
+                  </h3>
+                  <p className="quiet">Only the site sees the redacted text.</p>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Redacted</th>
+                        <th>Type</th>
+                        <th>Where</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {review.data.findings.map((f) => (
+                        <tr key={f.id}>
+                          <td>{f.text}</td>
+                          <td>{f.kind}</td>
+                          <td>{f.where}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )
+            )}
+            {can && review.data?.sheet && (
+              <Group align="flex-end" mt="md">
+                <TextInput
+                  label="Black out more text in every file"
+                  placeholder="For example a nickname or a local ID"
+                  value={term}
+                  onChange={(e) => setTerm(e.currentTarget.value)}
+                  style={{ flex: 1 }}
+                />
                 <Button
-                  loading={busy}
+                  variant="default"
+                  disabled={!term.trim()}
                   onClick={() =>
-                    act(
-                      () => api(`/cases/${caseId}/redactions`, { body: { boxes: [{ file: name, page, rect: box }] } }),
-                    ).then(() => setBox(null))
+                    act(() => api(`/cases/${caseId}/redactions`, { body: { add_terms: [term] } })).then(() => setTerm(""))
                   }
                 >
-                  Black out the selected area on page {page}
+                  Black out this text
                 </Button>
-              )}
-              <Text size="sm" className="measure">
-                {plural(review.data.findings.length, "different identifier")} removed.
-                {can && " Keep one only if it is not an identifier, for example a drug name taken for a person's name."}
-              </Text>
-              <div style={{ maxHeight: 360, overflowY: "auto" }}>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      {can && <th>Keep</th>}
-                      <th>Text</th>
-                      <th>Kind</th>
-                      <th>Where</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {review.data.findings.map((f) => (
-                      <tr key={f.id}>
-                        {can && (
-                          <td>
-                            <Checkbox
-                              aria-label={`Keep ${f.text}`}
-                              checked={kept.has(f.id)}
-                              onChange={(e) => {
-                                const next = new Set(kept);
-                                if (e.currentTarget.checked) next.add(f.id);
-                                else next.delete(f.id);
-                                setKept(next);
-                              }}
-                            />
-                          </td>
-                        )}
-                        <td>{f.text}</td>
-                        <td>{f.kind}</td>
-                        <td style={{ whiteSpace: "nowrap" }}>{f.where}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {can && (
-                <>
-                  <TextInput
-                    label="Why should the ticked text stay visible?"
-                    value={reason}
-                    onChange={(e) => setReason(e.currentTarget.value)}
-                  />
-                  <div>
-                    <Button
-                      variant="default"
-                      loading={busy}
-                      disabled={kept.size === 0}
-                      onClick={() =>
-                        act(() =>
-                          api(`/cases/${caseId}/redactions`, {
-                            body: {
-                              reason,
-                              keep: review.data!.findings
-                                .filter((f) => kept.has(f.id))
-                                .map((f) => ({ file: name, id: f.id, masked: f.text, category: f.category })),
-                            },
-                          }),
-                        ).then(() => setKept(new Set()))
-                      }
-                    >
-                      Keep ticked text
-                    </Button>
-                  </div>
-                </>
-              )}
-              {can && review.data.sheet && (
-                <Group align="flex-end">
-                  <TextInput
-                    label="Black out more text on every page of every file"
-                    placeholder="For example a nickname or a local ID"
-                    value={term}
-                    onChange={(e) => setTerm(e.currentTarget.value)}
-                    style={{ flex: 1 }}
-                  />
-                  <Button
-                    variant="default"
-                    disabled={!term.trim()}
-                    onClick={() =>
-                      act(() => api(`/cases/${caseId}/redactions`, { body: { add_terms: [term] } })).then(() => setTerm(""))
-                    }
-                  >
-                    Black out this text
-                  </Button>
-                </Group>
-              )}
-              {docs.can_remove && (
-                <div>
-                  <Button variant="subtle" color="red" onClick={openRemove}>
-                    Remove {name}
-                  </Button>
-                  <Modal opened={confirmRemove} onClose={closeRemove} title={<strong>Remove {name}?</strong>}>
-                    <Text mb="md">You can upload it again later.</Text>
-                    <Group justify="flex-end">
-                      <Button variant="subtle" color="gray.8" onClick={closeRemove}>
-                        Cancel
-                      </Button>
-                      <Button
-                        color="red"
-                        onClick={() => {
-                          closeRemove();
-                          void act(() =>
-                            api(`/cases/${caseId}/documents/${enc}/remove`, { body: { reason: "removed by site" } }),
-                          );
-                        }}
-                      >
-                        Remove {name}
-                      </Button>
-                    </Group>
-                  </Modal>
-                </div>
-              )}
-            </Stack>
-          </Grid.Col>
-        </Grid>
+              </Group>
+            )}
+          </div>
+        </div>
       )}
     </>
   );
