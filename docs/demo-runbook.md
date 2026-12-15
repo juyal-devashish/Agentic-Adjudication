@@ -71,6 +71,7 @@ More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-w
 
 ## 5. Known rough edges (11 Dec 2026)
 
+- **Removing a redaction can make the check find neighbouring text** (15 Dec 2026). Once *St Aldric General Hospital* is shown in the clinic letter, the check after removal flags the line next to it, *Cardiology Outpatients*, as a place, and *Sign and submit* stays blocked until it is blacked out or the hospital name is redacted again. That is the existing from-scratch verification working; pick a non-identifier (such as a drug name read as a name) to demonstrate *Remove redaction*.
 - **The web app was walked by a script in a browser, not yet by a person** (11 Dec 2026, replay AI, the Docker image): every step above from the import to the re-adjudication, every signature in the browser, with no page errors. Every link in that run's e-mails opened the right screen for its addressee. Click through once before presenting.
 - **Demo sign-in, not real logins.** Anyone can choose anyone; the real tool will use single sign-on (Entra ID). The app refuses to start with `APP_ENV=production`.
 - **Not run on 11 Dec:** uploading the files in the Slack thread, the Agent editing the narrative, and *why is one record not a case?*. They passed in earlier runs and in the tests.
