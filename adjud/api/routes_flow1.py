@@ -9,7 +9,7 @@ from __future__ import annotations
 import io
 import json
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import pymupdf
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -17,7 +17,7 @@ from fastapi.responses import Response
 from openpyxl import load_workbook
 from pydantic import BaseModel
 
-from adjud import wording
+from adjud import redaction_review, wording
 from adjud.api.access import CaseId, SessionPerson, Svc, role
 from adjud.documents import documents_of, upload
 from adjud.edc_pull import pull
@@ -416,6 +416,38 @@ def redactions(cid: CaseId, body: RedactionChange, me: Site, svc: Svc) -> dict[s
                       keep=[k.model_dump() for k in body.keep], add_terms=body.add_terms,
                       boxes=[b.model_dump() for b in body.boxes])  # fmt: skip
     return {"text": "Removing identifiers again. This takes a few seconds."}
+
+
+class Decisions(BaseModel):
+    decisions: dict[str, Literal["keep", "remove", "redact"]]
+    reason: str | None = None
+
+
+@router.get("/cases/{case_id}/documents/{name}/redactions")
+def redaction_items(cid: CaseId, name: str, _me: Site, svc: Svc) -> dict[str, Any]:
+    """Every identifier found in the file, with its text, type and place, and the texts
+    shown at the site's request. The site only: no other role ever gets the text (P-64)."""
+    if name not in documents_of(svc.store, cid).files:
+        raise HTTPException(404, f"There is no document {name} in this case.")
+    found = redaction_review.items(svc.store, cid, name)  # ReviewRefused: 409 (app.py)
+    return {
+        "items": [dict(i.json(), kind=wording.category_words(i.category)) for i in found],
+        "shown": [dict(s, kind=wording.category_words(s["category"]))
+                  for s in redaction_review.shown(svc.store, cid, name)],
+        "can_decide": svc.store.state(cid).state == State.AWAITING_SITE_CONFIRMATION,
+    }  # fmt: skip
+
+
+@router.post("/cases/{case_id}/documents/{name}/redactions")
+def decide_redactions(cid: CaseId, name: str, body: Decisions, me: Site,
+                      svc: Svc) -> dict[str, str]:  # fmt: skip
+    """The site's decision on each item: keep it redacted, show it, or redact it again."""
+    counts = redaction_review.record_decisions(svc.store, cid, me["id"], name, body.decisions,
+                                               body.reason)  # fmt: skip
+    if counts["remove"] or counts["redact"]:
+        return {"text": "Decisions saved. Removing identifiers again; this takes a few seconds."}
+    n = counts["keep"]
+    return {"text": f"Decisions saved: {n} {'item stays' if n == 1 else 'items stay'} redacted."}
 
 
 class Removal(BaseModel):
