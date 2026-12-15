@@ -1,21 +1,20 @@
-"""E-mail delivery of queued notifications (plan step 10, P-29). Bare minimum on purpose.
+"""E-mail delivery of queued notifications (plan step 10, P-29), through one Channel.
 
 The outbox (`outbox/*.json`, written by `adjud.notify.Outbox`) stays the record of what
-was queued. When SMTP is configured, the runner calls `Mailer.deliver_pending()` every
-tick: each notification is e-mailed to the people behind its recipient (`site:101` → that
-site's users, `role:safety_specialist` → everyone with that role), and the result is a Delivery
-Attempt through the `email` Channel (`adjud.delivery`): a `notification.sent` or
-`notification.failed` event plus one line in `outbox/delivery.jsonl`. A notification is
-tried at most `MAX_ATTEMPTS` times, once per tick, so a broken server never causes a
-storm of retries. Other Channels' attempts (e.g. Slack, P-54) never count here.
+was queued. `EmailChannel` is the `email` Channel (`adjud.delivery`): it e-mails each
+notification to the people behind its recipient (`site:101` → that site's users,
+`role:safety_specialist` → everyone with that role) through a transport: SMTP (here),
+Microsoft Graph or a Power Automate flow (`adjud.microsoft`). The text comes from
+`adjud.message`, the same for every transport: case ID, task and link, no clinical content.
 
-Configuration, from the environment only (never written to data/ or the repository):
+SMTP settings, from the environment only (never written to data/ or the repository):
 
     SMTP_HOST, SMTP_PORT (587 = STARTTLS, 465 = TLS, other = plain, e.g. Mailpit 1025),
     SMTP_USER, SMTP_PASSWORD, SMTP_FROM, APP_BASE_URL (default http://localhost:8501),
-    SMTP_REDIRECT_TO   demo: send every message to this one address (the presenter)
+    EMAIL_REDIRECT_TO (or the older SMTP_REDIRECT_TO)   test: every message to this address
 
-Messages carry no clinical content: case ID, task and link only.
+`Mailer` is the e-mail Channel over SMTP with its Deliverer, as the runner used it before
+the Channels were unified.
 """
 
 from __future__ import annotations
@@ -29,14 +28,33 @@ from email.utils import formataddr
 from pathlib import Path
 from typing import Any, Protocol
 
-import yaml
-
-from adjud.delivery import EMAIL, MAX_ATTEMPTS, DeliveryLog, directory, people
+from adjud.delivery import EMAIL, MAX_ATTEMPTS, ChannelError, Deliverer, people
 from adjud.events import Clock, utc_now
+from adjud.message import Message, organisation
+from adjud.message import compose as compose_message
 from adjud.store import FileCaseStore
 
 ACTOR = "system:mailer"
-__all__ = ["MAX_ATTEMPTS", "Mailer", "SmtpSettings", "compose", "connect", "recipients"]
+DEFAULT_BASE_URL = "http://localhost:8501"
+__all__ = [
+    "MAX_ATTEMPTS",
+    "EmailChannel",
+    "Mailer",
+    "SmtpSettings",
+    "SmtpTransport",
+    "compose",
+    "connect",
+    "recipients",
+]
+
+
+def base_url_from_env(env: Mapping[str, str]) -> str:
+    return (env.get("APP_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+
+
+def redirect_from_env(env: Mapping[str, str]) -> str | None:
+    """Test setting: every e-mail to this one address, whatever the transport."""
+    return env.get("EMAIL_REDIRECT_TO") or env.get("SMTP_REDIRECT_TO") or None
 
 
 @dataclass(frozen=True)
@@ -46,12 +64,12 @@ class SmtpSettings:
     sender: str
     user: str | None = None
     password: str | None = None
-    base_url: str = "http://localhost:8501"
+    base_url: str = DEFAULT_BASE_URL
     redirect_to: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SmtpSettings | None:
-        """None when SMTP_HOST is not set: notifications then stay in the outbox only."""
+        """None when SMTP_HOST is not set."""
         env = os.environ if env is None else env
         host = env.get("SMTP_HOST", "").strip()
         if not host:
@@ -62,8 +80,8 @@ class SmtpSettings:
             sender=env.get("SMTP_FROM") or env.get("SMTP_USER") or "adjudication@localhost",
             user=env.get("SMTP_USER") or None,
             password=env.get("SMTP_PASSWORD") or None,
-            base_url=(env.get("APP_BASE_URL") or "http://localhost:8501").rstrip("/"),
-            redirect_to=env.get("SMTP_REDIRECT_TO") or None,
+            base_url=base_url_from_env(env),
+            redirect_to=redirect_from_env(env),
         )
 
 
@@ -90,44 +108,92 @@ def recipients(to: str, users: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [u for u in people(to, users) if u.get("email")]
 
 
+def email_message(message: Message, to: str, sender: str) -> EmailMessage:
+    msg = EmailMessage()
+    msg["Subject"] = message.subject
+    msg["From"] = sender
+    msg["To"] = to
+    msg.set_content(message.text())
+    return msg
+
+
 def compose(
     note: dict[str, Any], user: dict[str, Any], s: SmtpSettings, organisation: str = ""
 ) -> EmailMessage:
-    """A short letter: who it is for, the task, the case and a link. No clinical content."""
-    msg = EmailMessage()
-    case = note.get("case_id")
-    msg["Subject"] = f"[{note['study']}] {note['subject']}" + (f": case {case}" if case else "")
-    msg["From"] = s.sender
-    msg["To"] = s.redirect_to or formataddr((user["name"], user["email"]))
-    link = f"{s.base_url}{note['link']}" if note.get("link") else s.base_url
-    zip_hint = note["template"] in ("documents_requested", "query_opened", "upload_rejected")
-    lines = [
-        f"Dear {user['name']},",
-        "",
-        f"Case {case}: {note['subject'][:1].lower()}{note['subject'][1:]}."
-        if case
-        else f"{note['subject']}.",
-        "",
-        f"Open the case: {link}" if case else f"Open the app: {link}",
-        *(
-            ["You can also put all documents for this case in one ZIP file in its upload folder."]
-            if zip_hint
-            else []
-        ),
-        "",
-        "This message contains no patient or clinical information.",
-        "",
-        "Kind regards,",
-        f"{organisation} Clinical Adjudication".strip(),
-        "",
-        "Demonstration with synthetic data only.",
-    ]
-    msg.set_content("\n".join(lines))
-    return msg
+    """The e-mail for one user. No clinical content (adjud.message)."""
+    to = s.redirect_to or formataddr((user["name"], user["email"]))
+    return email_message(compose_message(note, user, s.base_url, organisation), to, s.sender)
+
+
+class MailTransport(Protocol):
+    """Sends one finished message to one address, or raises ChannelError."""
+
+    def send(self, message: Message, address: str, name: str | None) -> None: ...
+    def close(self) -> None: ...
+
+
+@dataclass
+class SmtpTransport:
+    """One SMTP session per runner tick, opened at the first message."""
+
+    settings: SmtpSettings
+    connect: Callable[[SmtpSettings], SmtpClient] = connect
+    client: SmtpClient | None = None
+
+    def send(self, message: Message, address: str, name: str | None) -> None:
+        if self.client is None:
+            try:
+                self.client = self.connect(self.settings)
+            except (OSError, smtplib.SMTPException) as exc:
+                raise ChannelError(
+                    f"cannot connect: {type(exc).__name__}", unreachable=True
+                ) from None
+        to = address if name is None else formataddr((name, address))
+        try:
+            self.client.send_message(email_message(message, to, self.settings.sender))
+        except (OSError, smtplib.SMTPException) as exc:
+            raise ChannelError(type(exc).__name__) from None
+
+    def close(self) -> None:
+        if self.client is not None:
+            try:
+                self.client.quit()
+            except (OSError, smtplib.SMTPException):
+                pass
+            self.client = None
+
+
+@dataclass
+class EmailChannel:
+    """The `email` Channel: one e-mail per person with an address, through `transport`."""
+
+    transport: MailTransport
+    config_dir: Path
+    base_url: str = DEFAULT_BASE_URL
+    redirect_to: str | None = None
+    name: str = EMAIL
+
+    def send(self, note: dict[str, Any], people: list[dict[str, Any]]) -> None:
+        reachable = [p for p in people if p.get("email")]
+        if not reachable:
+            raise ChannelError("no recipient with an e-mail address")
+        signer = organisation(self.config_dir, note.get("study", ""))
+        for p in reachable:
+            message = compose_message(note, p, self.base_url, signer)
+            if self.redirect_to:  # test: the message still names its person
+                self.transport.send(message, self.redirect_to, None)
+            else:
+                self.transport.send(message, p["email"], p.get("name") or p["id"])
+
+    def close(self) -> None:
+        self.transport.close()
 
 
 @dataclass
 class Mailer:
+    """The e-mail Channel over SMTP, delivering what is pending (as the runner did before
+    P-63 unified the Channels)."""
+
     store: FileCaseStore
     config_dir: Path
     settings: SmtpSettings
@@ -135,7 +201,14 @@ class Mailer:
     clock: Clock = field(default=utc_now)
 
     def __post_init__(self) -> None:
-        self.log = DeliveryLog(self.store, self.clock)
+        channel = EmailChannel(
+            SmtpTransport(self.settings, self.connect),
+            self.config_dir,
+            self.settings.base_url,
+            self.settings.redirect_to,
+        )
+        self.deliverer = Deliverer(self.store, self.config_dir, channel, ACTOR, clock=self.clock)
+        self.log = self.deliverer.log
 
     @property
     def delivery_log(self) -> Path:
@@ -148,51 +221,5 @@ class Mailer:
     def pending(self) -> list[dict[str, Any]]:
         return self.log.pending(EMAIL)
 
-    def _organisation(self, study: str) -> str:
-        """Who signs the e-mails: `organisation` in the study's study.yaml, if set."""
-        path = self.config_dir / study / "study.yaml"
-        return (
-            (yaml.safe_load(path.read_text()) or {}).get("organisation", "")
-            if (study and path.exists())
-            else ""
-        )
-
     def deliver_pending(self) -> dict[str, int]:
-        notes = self.pending()
-        counts = {"sent": 0, "failed": 0}
-        if not notes:
-            return counts
-        users = directory(self.config_dir, notes[0].get("study", ""))
-        organisation = self._organisation(notes[0].get("study", ""))
-        try:
-            client = self.connect(self.settings)
-        except (OSError, smtplib.SMTPException) as exc:  # server down: every note failed once
-            for n in notes:
-                self._record(n, "failed", [], f"cannot connect: {type(exc).__name__}")
-            counts["failed"] = len(notes)
-            return counts
-        try:
-            for n in notes:
-                people = recipients(n["to"], users)
-                if not people:
-                    self._record(n, "failed", [], "no recipient with an e-mail address")
-                    counts["failed"] += 1
-                    continue
-                try:
-                    for u in people:
-                        client.send_message(compose(n, u, self.settings, organisation))
-                except (OSError, smtplib.SMTPException) as exc:
-                    self._record(n, "failed", [u["id"] for u in people], type(exc).__name__)
-                    counts["failed"] += 1
-                else:
-                    self._record(n, "sent", [u["id"] for u in people], None)
-                    counts["sent"] += 1
-        finally:
-            try:
-                client.quit()
-            except (OSError, smtplib.SMTPException):
-                pass
-        return counts
-
-    def _record(self, note: dict[str, Any], status: str, to: list[str], error: str | None) -> None:
-        self.log.record(note, EMAIL, ACTOR, status, to, error)
+        return self.deliverer.deliver_pending()

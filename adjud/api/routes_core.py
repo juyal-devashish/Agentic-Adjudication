@@ -303,7 +303,7 @@ def recipient(to: str, svc: Services) -> str:
 
 @router.get("/cases/{case_id}/notifications")
 def notifications(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
-    """The case's e-mail and Slack notices this person may see (timeline.visible_note).
+    """The case's e-mail, Teams and Slack notices this person may see (timeline.visible_note).
     They carry no clinical content: the case number, the task and a link."""
     import json
 
@@ -322,6 +322,7 @@ def notifications(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
     return {"notes": [
         {"at": n["created_at"], "to": recipient(n["to"], svc), "subject": n["subject"],
          "email": words.get(status.get(("email", n["id"]), ""), "Not sent"),
-         "slack": words.get(status.get(("slack", n["id"]), ""), "Not posted")}
+         "slack": words.get(status.get(("slack", n["id"]), ""), "Not posted"),
+         "teams": words.get(status.get(("teams", n["id"]), ""), "Not posted")}
         for n in notes if n.get("case_id") == cid and visible_note(n, me)
     ]}  # fmt: skip

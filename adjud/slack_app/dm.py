@@ -38,6 +38,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from adjud.delivery import SLACK, ChannelError
 from adjud.flow2 import QUERY_CODES, qc_drafts
+from adjud.message import NARRATIVE_PAGES, NARRATIVE_ROLE, page_of
 from adjud.slack_app.blocks import notice
 from adjud.slack_app.core import ROLE_WORDS, Directory, Workspace
 from adjud.wording import names_role
@@ -132,6 +133,8 @@ class SlackDmChannel:
             if target in reached:  # sent on an earlier try that failed for someone else
                 continue
             link = as_person(url, group[0]) if target in in_channel and url else url
+            if link and not narrative_allowed(note, group):  # P-63: narrative links, SS only
+                link = self.settings.base_url
             text, blocks = notice(note, for_whom(note["to"], group, self.directory), link,
                                   self._next(note, group[0]), detail)  # fmt: skip
             response = self._post(channel=target, text=text, blocks=blocks)
@@ -191,6 +194,13 @@ class SlackDmChannel:
             raise ChannelError(f"cannot connect: {type(exc).__name__}", unreachable=True) from exc
         except Exception as exc:  # anything else: recorded by type only, never its message
             raise ChannelError(f"error: {type(exc).__name__}") from None
+
+
+def narrative_allowed(note: dict[str, Any], people: list[dict[str, Any]]) -> bool:
+    """A link to a page with the Narrative goes only to Safety Specialists (adjud.message)."""
+    if page_of(note.get("link")) not in NARRATIVE_PAGES:
+        return True
+    return all(p.get("role") == NARRATIVE_ROLE for p in people)
 
 
 def as_person(url: str, person: dict[str, Any]) -> str:

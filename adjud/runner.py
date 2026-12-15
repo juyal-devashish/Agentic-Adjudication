@@ -20,30 +20,19 @@ from typing import Any
 
 import yaml
 
-from adjud.delivery import EMAIL, SLACK, Deliverer, DeliveryLog, channels_from_env
+from adjud.delivery import SLACK
 from adjud.documents import DeidBusy, DocumentProcessor
-from adjud.events import Clock, format_time, utc_now
+from adjud.events import Clock, utc_now
 from adjud.flow2 import Flow2
 from adjud.flow3 import Flow3
 from adjud.flow4 import Flow4
 from adjud.handoff import pending_handoffs, write_handoff
 from adjud.intake import IntakePipeline
-from adjud.mailer import Mailer, SmtpSettings
+from adjud.notifier import Notifier
 from adjud.paths import DataPaths
-from adjud.slack_app.core import Directory, Workspace
-from adjud.slack_app.dm import ACTOR as SLACK_ACTOR
-from adjud.slack_app.dm import NoticeDetail, SlackDmChannel, SlackSettings
 from adjud.upload_folder import UploadFolders
 
 log = logging.getLogger("adjud.runner")
-
-
-def slack_since(delivery: DeliveryLog, clock: Clock) -> str:
-    """When Slack was switched on: the first Notification it tried, if any (so a runner
-    restart does not skip what was queued meanwhile); otherwise now."""
-    notes = {n["id"]: n["created_at"] for n in delivery.notes()}
-    tried = [notes[i] for i in delivery.attempts(SLACK) if i in notes]
-    return min(tried) if tried else format_time(clock())
 
 
 @dataclass
@@ -65,58 +54,14 @@ class Runner:
         self.flow3 = Flow3(self.pipeline.store, self.paths.config, self.study)
         self.flow4 = Flow4(self.pipeline.store, self.paths.config, self.study)
         self.uploads = UploadFolders(self.pipeline.store, self.documents.outbox, self.clock)
-        channels = channels_from_env()  # None: as before P-54, e-mail when SMTP is set
-        smtp = SmtpSettings.from_env()
-        if channels is not None and EMAIL in channels and smtp is None:
-            log.warning("NOTIFY_CHANNELS lists smtp, but SMTP_HOST is not set: e-mail off")
-        if channels is not None and EMAIL not in channels:
-            smtp = None
-        self.mailer = (
-            Mailer(self.pipeline.store, self.paths.config, smtp, clock=self.clock) if smtp else None
-        )
-        self.slack: Deliverer | None = None
-        if channels is not None and SLACK in channels:
-            settings = SlackSettings.from_env()
-            if settings is None:
-                log.warning("NOTIFY_CHANNELS lists slack, but SLACK_BOT_TOKEN is not set: off")
-            else:  # Slack posts what is queued from when it was first switched on (P-54)
-                workspace = Workspace(self.paths, self.study, clock=self.clock)
-                self.slack = Deliverer(
-                    self.pipeline.store,
-                    self.paths.config,
-                    SlackDmChannel(
-                        Directory(self.paths.config, self.paths.root / "slack", self.study),
-                        settings,
-                        settings.client(),
-                        next_step=workspace.next_step,
-                        detail=NoticeDetail(workspace),  # the Site Query, the narrative; PHI-gated
-                    ),
-                    SLACK_ACTOR,
-                    since=slack_since(DeliveryLog(self.pipeline.store), self.clock),
-                    clock=self.clock,
-                )
-                log.info("Slack on: notifications queued from now on are sent as DMs too")
+        self.notifier = Notifier(self.paths, self.pipeline.store, self.study, self.clock)
+        if SLACK in self.notifier.channels:
+            log.info("Slack on: notifications queued from now on are sent as DMs too")
 
-    def send_mail(self) -> None:
-        """E-mail queued notifications when SMTP is configured (plan P-29)."""
-        if self.mailer is None:
-            return
-        counts = self.mailer.deliver_pending()
-        if counts["sent"] or counts["failed"]:
-            log.info("e-mail: %d sent, %d failed", counts["sent"], counts["failed"])
-
-    def send_slack(self) -> None:
-        """Post queued notifications to Slack when it is switched on (P-54). Runs after
-        e-mail, and nothing that goes wrong here reaches the e-mail or the workflow."""
-        if self.slack is None:
-            return
-        try:
-            counts = self.slack.deliver_pending()
-        except Exception:
-            log.exception("Slack delivery failed this tick; e-mail and cases are unaffected")
-            return
-        if counts["sent"] or counts["failed"]:
-            log.info("Slack: %d sent, %d failed", counts["sent"], counts["failed"])
+    def send_notices(self) -> None:
+        """Deliver queued notifications through every Channel chosen by config (P-63).
+        Nothing that goes wrong in one Channel reaches another, a case or the loop."""
+        self.notifier.deliver_pending()
 
     def announce_waiting_files(self) -> bool:
         """Tell the data manager, once per file, that AE records wait in the import queue
@@ -247,8 +192,7 @@ class Runner:
         self.announce_waiting_files()
         self.take_uploads()
         self.run_case_steps()
-        self.send_mail()
-        self.send_slack()
+        self.send_notices()
 
     def tick(self, now: float) -> None:
         """One loop iteration at monotonic time `now`. The inbox is checked every
@@ -265,8 +209,7 @@ class Runner:
             self.last_inbox = now
         self.take_uploads()
         self.run_case_steps()
-        self.send_mail()
-        self.send_slack()
+        self.send_notices()
 
     def run_forever(self) -> None:
         while True:

@@ -9,11 +9,12 @@ from adjud.delivery import EMAIL, SLACK, DeliveryLog, channels_from_env
 from tests.test_mailer import FakeSmtp, mailer, pipe  # noqa: F401  (fixture)
 
 
-def test_notify_channels_unset_means_as_before():
+def test_notify_channels_unset_means_the_default():
     assert channels_from_env({}) is None
     assert channels_from_env({"NOTIFY_CHANNELS": " "}) is None
     assert channels_from_env({"NOTIFY_CHANNELS": "outbox,smtp,slack"}) == {EMAIL, SLACK}
-    assert channels_from_env({"NOTIFY_CHANNELS": "outbox, Teams"}) == set()
+    assert channels_from_env({"NOTIFY_CHANNELS": "outbox, Teams"}) == {"teams"}  # P-63
+    assert channels_from_env({"NOTIFY_CHANNELS": "outbox, pager"}) == set()  # unknown
 
 
 def test_slack_attempts_never_count_for_email(pipe):  # noqa: F811

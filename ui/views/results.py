@@ -433,12 +433,16 @@ mine = [n for n in notes if n.get("case_id") == cid and visible_note(n)]
 # notification id -> last status, per Channel (lines without one are e-mail; P-54)
 emailed: dict[str, str] = {}
 slacked: dict[str, str] = {}
+teamed: dict[str, str] = {}
 delivery = paths().outbox / "delivery.jsonl"
+by_channel = {"email": emailed, "slack": slacked, "teams": teamed}  # the console is local
 if delivery.exists():
     for line in delivery.read_text().splitlines():
         if line.strip():
             d = json.loads(line)
-            (slacked if d.get("channel") == "slack" else emailed)[d["id"]] = d["status"]
+            seen = by_channel.get(d.get("channel") or "email")
+            if seen is not None:
+                seen[d["id"]] = d["status"]
 STATUS_WORDS = {"sent": "Sent", "failed": "Failed"}
 if mine:
     st.write("Messages carry no clinical content: only the case number, the task and a link.")
@@ -453,6 +457,11 @@ if mine:
                     **(
                         {"Slack": STATUS_WORDS.get(slacked.get(n["id"], ""), "Not posted")}
                         if slacked
+                        else {}
+                    ),
+                    **(
+                        {"Teams": STATUS_WORDS.get(teamed.get(n["id"], ""), "Not posted")}
+                        if teamed
                         else {}
                     ),
                 }
