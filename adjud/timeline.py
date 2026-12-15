@@ -46,6 +46,7 @@ EVENT_WORDS = {
     "deid.completed": "Identifier removal finished",
     "deid.failed": "No file could be processed",
     "redactions.changed": "Site corrected the redactions",
+    "redactions.reviewed": "Site reviewed the redactions of a file",
     "document.deleted": "Document removed",
     "submission.signed": "Signed and submitted",
     "handoff.flow2_ready": "Package ready for adjudication",

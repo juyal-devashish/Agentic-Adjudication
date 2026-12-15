@@ -42,7 +42,7 @@ export function Shell({ session, children }: { session: Session; children: React
   return (
     <AppShell
       header={{ height: 80 }}
-      navbar={{ width: 236, breakpoint: "sm", collapsed: { mobile: !opened } }}
+      navbar={{ width: 208, breakpoint: "sm", collapsed: { mobile: !opened } }}
       padding={0}
     >
       <AppShell.Header withBorder={false}>

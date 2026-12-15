@@ -26,11 +26,11 @@ Status inks, used only as text and thin marks: verified `#23704F`, needs attenti
 
 ### Type
 
-One family: **Public Sans**, the US Web Design System typeface drawn for government forms, self-hosted (OFL). Headings 700 with slight negative tracking, body 400. Scale from *The Elements of Typographic Style*: 14 / 16 / 21 / 24 / 36 px. Tabular figures for dates, counts and hashes, instead of a monospace face. Running text blocks at most 72 characters wide.
+One family: **Public Sans**, the US Web Design System typeface drawn for government forms, self-hosted (OFL). Headings 700 with slight negative tracking, body 400. Scale (P-64, compact for a tool used all day): body 14 px, small text 13 and 12 px, headings 24 / 18 / 16 / 14 px, spacing in 4 px steps (4, 8, 12, 16, 20, 24). Defined once in `web/src/theme.ts` and mirrored as `--text-*` and `--space-*` in `web/src/styles.css`; screens use those, not their own sizes. Tabular figures for dates, counts and hashes, instead of a monospace face. Running text blocks at most 72 characters wide.
 
 ### Layout
 
-The case is a folder on a desk. The sidebar is the folder tab (who you are, which case). The main area is the case sheet, left-aligned, max ~1180 px:
+The case is a folder on a desk. The sidebar is the folder tab (who you are, which case). The main area is the case sheet, left-aligned, max ~1400 px, with no horizontal scrolling at 1366x768. A case's heading is its ID, with its status and study beside it after thin rules. Roles that may read files get a files panel on the right of every case tab:
 
 ```text
 ┌ folder (sidebar) ─┐ ┌ case sheet ─────────────────────────────────────────────┐

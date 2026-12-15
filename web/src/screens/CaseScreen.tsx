@@ -1,17 +1,20 @@
 import { Tabs } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CaseCover } from "../components/CaseCover";
+import { FilesPanel } from "../components/FilesPanel";
 import { ErrorNote, Loading } from "../components/states";
 import { api, ApiError, type CaseHead, type Session } from "../lib/api";
 import { TAB_SCREENS } from "./tabs";
 
 export type TabProps = { caseId: string; session: Session; head: CaseHead; refresh: () => void };
 
-/** One case: its cover sheet, then the tabs this person may open, their own step first. */
+/** One case: its cover sheet, then the tabs this person may open, their own step first, and
+ * beside them the case's files for the roles that may read them. */
 export function CaseScreen({ session }: { session: Session }) {
   const { caseId = "", tab } = useParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const q = useQuery({
@@ -41,11 +44,14 @@ export function CaseScreen({ session }: { session: Session }) {
   const current = tab && keys.includes(tab) ? tab : (head.action?.tab ?? keys[0]);
   if (tab && !keys.includes(tab)) return <Navigate to={`/cases/${caseId}/${current}`} replace />;
   const Screen = TAB_SCREENS[current];
+  const withFiles = keys.includes("documents");
 
   return (
     <>
       <CaseCover head={head} tab={current} onAction={(t) => navigate(`/cases/${caseId}/${t}`)} />
+      <div className={withFiles ? "case-body with-files" : "case-body"}>
       <Tabs
+        className="case-main"
         value={current}
         onChange={(t) => t && navigate(`/cases/${caseId}/${t}`)}
         mt="lg"
@@ -62,6 +68,14 @@ export function CaseScreen({ session }: { session: Session }) {
           {Screen ? <Screen caseId={caseId} session={session} head={head} refresh={refresh} /> : null}
         </Tabs.Panel>
       </Tabs>
+      {withFiles && (
+        <FilesPanel
+          caseId={caseId}
+          current={current === "documents" ? params.get("file") : null}
+          onOpen={(name) => navigate(`/cases/${caseId}/documents?file=${encodeURIComponent(name)}`)}
+        />
+      )}
+      </div>
     </>
   );
 }

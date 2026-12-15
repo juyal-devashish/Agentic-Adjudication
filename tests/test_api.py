@@ -99,6 +99,7 @@ def test_flows_3_and_4_are_blinded_in_the_json_a_site_gets(reviewing):  # noqa: 
         assert word not in raw
     head = site.get(f"/api/cases/{cid}").json()
     assert head["facts"][0]["value"] == "With adjudication"
+    assert head["study"] == "DEMO01"
     assert head["rail"]["steps"][head["rail"]["now"]] == "Adjudication"
 
 

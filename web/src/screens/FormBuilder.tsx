@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   AeFieldInput,
+  isWide,
   CHOICE_TYPES,
   VARIABLE,
   type AeField,
@@ -545,21 +546,22 @@ function Preview({ body, sources }: { body: AeFormBody; sources: Catalogue["sour
       {body.sections.map((s, si) => (
         <section key={si} className="section">
           <h3>{s.title}</h3>
-          <Stack gap="md">
+          <div className="field-grid">
             {s.fields.map((f, fi) => (
-              <AeFieldInput
-                key={`${fi}-${f.id}`}
-                field={f}
-                value={values[f.id] ?? null}
-                onChange={(v) => setValues({ ...values, [f.id]: v })}
-                marker={
-                  f.source ? (
-                    <span className="origin">filled from {sources.find((x) => x.value === f.source)?.label ?? f.source}</span>
-                  ) : null
-                }
-              />
+              <div key={`${fi}-${f.id}`} className={isWide(f) ? "wide" : undefined}>
+                <AeFieldInput
+                  field={f}
+                  value={values[f.id] ?? null}
+                  onChange={(v) => setValues({ ...values, [f.id]: v })}
+                  marker={
+                    f.source ? (
+                      <span className="origin">filled from {sources.find((x) => x.value === f.source)?.label ?? f.source}</span>
+                    ) : null
+                  }
+                />
+              </div>
             ))}
-          </Stack>
+          </div>
         </section>
       ))}
     </div>

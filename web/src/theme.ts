@@ -32,17 +32,21 @@ export const theme = createTheme({
   white: "#ffffff",
   variantColorResolver,
   fontFamily: "'Public Sans', system-ui, sans-serif",
+  // One compact scale for a tool used all day (docs/ui-design-plan.md, "Scale"): 14px body,
+  // 4px spacing steps. styles.css mirrors it as --text-* and --space-*.
   headings: {
     fontFamily: "'Public Sans', system-ui, sans-serif",
     fontWeight: "700",
     sizes: {
-      h1: { fontSize: "2.25rem", lineHeight: "1.15" },
-      h2: { fontSize: "1.5rem", lineHeight: "1.25" },
-      h3: { fontSize: "1.3125rem", lineHeight: "1.3" },
-      h4: { fontSize: "1rem", lineHeight: "1.4" },
+      h1: { fontSize: "1.5rem", lineHeight: "1.2" },
+      h2: { fontSize: "1.125rem", lineHeight: "1.3" },
+      h3: { fontSize: "1rem", lineHeight: "1.35" },
+      h4: { fontSize: "0.875rem", lineHeight: "1.4" },
     },
   },
-  fontSizes: { xs: "0.8125rem", sm: "0.875rem", md: "1rem", lg: "1.3125rem", xl: "1.5rem" },
+  fontSizes: { xs: "0.75rem", sm: "0.8125rem", md: "0.875rem", lg: "1rem", xl: "1.125rem" },
+  spacing: { xs: "0.25rem", sm: "0.5rem", md: "0.75rem", lg: "1rem", xl: "1.5rem" },
+  lineHeights: { xs: "1.4", sm: "1.45", md: "1.5", lg: "1.5", xl: "1.4" },
   defaultRadius: 4,
   radius: { xs: "2px", sm: "4px", md: "6px", lg: "8px", xl: "12px" },
   cursorType: "pointer",
@@ -50,7 +54,9 @@ export const theme = createTheme({
   components: {
     Button: { defaultProps: { radius: 4 }, styles: { root: { fontWeight: 700 } } },
     Modal: { defaultProps: { radius: 6, centered: true, overlayProps: { backgroundOpacity: 0.55, color: "#141b2d" } } },
-    Table: { defaultProps: { verticalSpacing: 8, horizontalSpacing: 12 } },
+    Table: { defaultProps: { verticalSpacing: 6, horizontalSpacing: 10 } },
+    Input: { defaultProps: { size: "sm" } },
+    InputWrapper: { styles: { label: { fontWeight: 600, marginBottom: 2 } } },
     Pagination: { defaultProps: { autoContrast: true } },
   },
 });
