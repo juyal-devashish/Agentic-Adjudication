@@ -47,14 +47,16 @@ SITE = {"id": "site101.coord", "name": "Site user 101", "role": "site",
 class FakeMicrosoft:
     """Records every request; answers with `status` (or raises `error`) per URL prefix."""
 
-    def __init__(self, status: int = 202, error: Exception | None = None, body=None):
+    def __init__(self, status: int = 202, error: Exception | None = None, body=None,
+                 token: dict | None = None):  # fmt: skip
         self.requests: list[httpx.Request] = []
         self.status, self.error, self.body = status, error, body
+        self.token = {"access_token": "TOKEN-1", "expires_in": 3600} if token is None else token
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if "login.microsoftonline.com" in str(request.url):
-            return httpx.Response(200, json={"access_token": "TOKEN-1", "expires_in": 3600})
+            return httpx.Response(200, json=self.token)
         if self.error is not None:
             raise self.error
         return httpx.Response(self.status, json=self.body)
@@ -196,6 +198,29 @@ def test_a_flow_for_the_tenant_only_gets_an_entra_token(pipe):  # noqa: F811
     posts = [r for r in fake.requests if "login." not in str(r.url)]
     assert all(r.headers["Authorization"] == "Bearer TOKEN-1" for r in posts)
     assert "CLIENT-SECRET" not in recorded(pipe)
+
+
+def test_a_badly_pasted_url_is_a_recorded_failure_not_a_crash(pipe):  # noqa: F811
+    fake = FakeMicrosoft()
+    channel = TeamsWebhookChannel(TeamsSettings("http://[::1", BASE), CONFIG, fake.client())
+    for _ in range(MAX_ATTEMPTS + 1):
+        deliver(pipe, channel)
+    errors = {d["error"] for d in DeliveryLog(pipe.store).lines()}
+    assert errors == {"Teams error: InvalidURL"}  # three tries, then left alone
+    failed = [e for e in pipe.store.events("DEMO01-0001") if e["type"] == "notification.failed"]
+    assert len(failed) == MAX_ATTEMPTS and fake.requests == []
+
+
+def test_a_sign_in_answer_without_a_token_fails_the_tick_once(pipe):  # noqa: F811
+    fake = FakeMicrosoft(token={"error": "invalid_client"})
+    http = fake.client()
+    transport = GraphMailTransport("adjudication@example.org",
+                                   TokenSource(APP, GRAPH_SCOPE, http), http)  # fmt: skip
+    assert deliver(pipe, EmailChannel(transport, CONFIG, BASE)) == {"sent": 0, "failed": 11}
+    assert len(fake.tokens()) == 1 and fake.posts() == []  # one try, then the tick ends
+    assert {d["error"] for d in DeliveryLog(pipe.store).lines()} == {
+        "sign-in answer without a token"
+    }
 
 
 # --- e-mail -------------------------------------------------------------------------------

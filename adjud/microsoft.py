@@ -72,6 +72,8 @@ def post(
         raise ChannelError(
             f"{what} cannot connect: {type(exc).__name__}", unreachable=True
         ) from None
+    except Exception as exc:  # e.g. a badly pasted URL: recorded by type, never its text
+        raise ChannelError(f"{what} error: {type(exc).__name__}") from None
     if response.is_success:
         return response
     code = response.status_code
@@ -123,9 +125,14 @@ class TokenSource:
                     "grant_type": "client_credentials",
                 },
             )
-            body = response.json()
-            self._token = str(body["access_token"])
-            self._until = self.clock() + max(60, int(body.get("expires_in", 3600)) - 300)
+            try:
+                body = response.json()
+                token = str(body["access_token"])
+                expires = int(body.get("expires_in", 3600))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise ChannelError("sign-in answer without a token", unreachable=True) from None
+            self._token = token
+            self._until = self.clock() + max(60, expires - 300)
         return {"Authorization": f"Bearer {self._token}"}
 
 
