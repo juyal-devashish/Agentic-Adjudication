@@ -342,3 +342,20 @@ def _no_microsoft_settings(monkeypatch):
     names = "TEAMS_WEBHOOK_URL EMAIL_TRANSPORT EMAIL_FLOW_URL GRAPH_SENDER EMAIL_REDIRECT_TO"
     for var in (*names.split(), "MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET"):
         monkeypatch.delenv(var, raising=False)
+
+
+def test_the_timeline_names_each_channel():
+    from adjud.timeline import event_words
+
+    def words(kind: str, channel: str | None, error: str | None = None) -> str:
+        data = {"id": "n1", **({"channel": channel} if channel else {})}
+        return event_words({"type": kind, "data": {**data, **({"error": error} if error else {})}})
+
+    assert words("notification.sent", "email") == "Notification e-mailed"
+    assert words("notification.sent", None) == "Notification e-mailed"  # before Channels
+    assert words("notification.sent", "console") == "Notification written to the notice log"
+    assert words("notification.sent", "teams") == "Notification posted to Teams"
+    assert words("notification.failed", "teams", "Teams HTTP 404") == (
+        "Teams message failed: Teams HTTP 404"
+    )
+    assert words("notification.failed", "slack", "timeout") == "Slack message failed: timeout"

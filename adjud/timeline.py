@@ -88,6 +88,8 @@ ACTOR_WORDS = {
     "system:dossier": "Automatic: dossier",
     "system:mailer": "Automatic: e-mail",
     "system:slack": "Automatic: Slack",
+    "system:teams": "Automatic: Teams",
+    "system:console": "Automatic: notice log",
     "system:upload-folder": "Automatic: upload folder",
     "system:cec": "Automatic: adjudication workflow",
     "system:outcome": "Automatic: outcome and export",
@@ -95,12 +97,21 @@ ACTOR_WORDS = {
 }
 
 
+# A Delivery Attempt through a Channel other than e-mail (P-54, P-63): (sent, failed)
+CHANNEL_WORDS = {
+    "slack": ("Notification posted to Slack", "Slack message failed"),
+    "teams": ("Notification posted to Teams", "Teams message failed"),
+    "console": ("Notification written to the notice log", "Notice log entry failed"),
+}
+
+
 def event_words(e: dict[str, Any]) -> str:
-    """What an event means; a Slack Delivery Attempt (P-54) says so, with its reason."""
-    if e["type"].startswith("notification.") and e["data"].get("channel") == "slack":
+    """What an event means; a Delivery Attempt names its Channel, and a failure its reason."""
+    words = CHANNEL_WORDS.get(e["data"].get("channel", ""))
+    if e["type"] in ("notification.sent", "notification.failed") and words:
         if e["type"] == "notification.sent":
-            return "Notification posted to Slack"
-        return f"Slack message failed: {e['data'].get('error', 'unknown')}"
+            return words[0]
+        return f"{words[1]}: {e['data'].get('error', 'unknown')}"
     return EVENT_WORDS.get(e["type"], e["type"])
 
 
