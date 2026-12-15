@@ -3,10 +3,10 @@
 People adjudicate; code assigns, compares and routes. No AI takes part (P-49).
 
 Automatic steps, run by the runner:
-    start_round     READY_FOR_ADJUDICATION → ADJ_REVIEW: Adjudicators 1 and 2 assigned by
-                    round-robin, never from the case's site; the same people again after
-                    more data or for a re-adjudication. After more data the committee asked
-                    for, the case returns to the committee instead (Q-06).
+    start_round     READY_FOR_ADJUDICATION → ADJ_REVIEW after more data or for a
+                    re-adjudication: the same people again. After more data the committee
+                    asked for, the case returns to the committee instead (Q-06). The first
+                    round is assigned by hand (P-65).
     compare         both reviews signed → every compared field agrees: OUTCOME; otherwise
                     Adjudicator 3 gets the disputed fields only (ADJ3_REVIEW, blinded)
     resolve_adj3    Adjudicator 3 matches 1 or 2 on every disputed field: OUTCOME;
@@ -15,6 +15,12 @@ Automatic steps, run by the runner:
                     Flow 1 and the Quality Check again (D-06)
 
 Human actions:
+    add_adjudicators    the Data Manager (and the Safety Specialist where the study allows)
+                        chooses the adjudicators for a case's first round (P-65); nothing
+                        reaches them yet, so a choice can be removed again
+    remove_adjudicator  takes a chosen adjudicator off again, before the reviews start
+    start_reviews       READY_FOR_ADJUDICATION → ADJ_REVIEW once the required number is
+                        chosen: the reviews open and the adjudicators are notified
     sign_review         an assigned adjudicator signs their answers (Adjudicator 1, 2 or 3)
     save_draft          an unsigned draft, seen only by its author (ASN-07)
     reassign            the CEC Coordinator moves an open review to someone else, with a reason
@@ -52,6 +58,14 @@ CONSENSUS_MEANING = "Committee consensus"
 MEETING_CHANGED = "the meeting record changed since you opened it; review the new record"
 MORE_DATA_MEANING = "More data requested for adjudication — a query is sent to the site"
 SLOTS = ("1", "2")
+REQUIRED = len(SLOTS)  # adjudicators chosen by hand for a first round (P-65)
+CHOSEN = "adjudication.adjudicator_added"
+UNCHOSEN = "adjudication.adjudicator_removed"
+
+
+# The page a notice opens, where it is not the person's usual one
+PAGES = {"consensus_to_sign": "committee", "committee_needed": "committee",
+         "adjudicators_to_assign": "assignments"}  # fmt: skip
 
 
 class Flow3Refused(Exception):
@@ -115,6 +129,26 @@ def round_of(events: list[dict[str, Any]]) -> Round | None:
     return rnd
 
 
+def chosen_of(events: list[dict[str, Any]]) -> list[str]:
+    """The adjudicators chosen by hand for the first round, in the order chosen (P-65)."""
+    out: list[str] = []
+    for e in events:
+        who = e["data"].get("adjudicator")
+        if e["type"] == CHOSEN and who not in out:
+            out.append(who)
+        elif e["type"] == UNCHOSEN and who in out:
+            out.remove(who)
+    return out
+
+
+def assigner_roles(cfg: dict[str, Any]) -> tuple[str, ...]:
+    """Who assigns the first round's adjudicators (P-65): the Data Manager, and the Safety
+    Specialist where `adjudication.safety_specialist_assigns` is on in study.yaml."""
+    return ("data_manager",) + (
+        ("safety_specialist",) if cfg.get("safety_specialist_assigns") else ()
+    )
+
+
 def _slot(rnd: Round | None, state: State, user_id: str) -> str | None:
     if rnd is None:
         return None
@@ -127,6 +161,14 @@ def _slot(rnd: Round | None, state: State, user_id: str) -> str | None:
 
 def _open_slots(state: State) -> tuple[str, ...]:
     return SLOTS if state == State.ADJ_REVIEW else ("3",) if state == State.ADJ3_REVIEW else ()
+
+
+def _package_current(events: list[dict[str, Any]]) -> bool:
+    """The Flow 3 package was written after the latest Quality Check signature."""
+    types = [e["type"] for e in events]
+    signed = ("quality_check.signed", "narrative.signed", "narrative.approved")
+    approvals = [i for i, t in enumerate(types) if t in signed]
+    return bool(approvals) and "handoff.flow3_ready" in types[approvals[-1] :]
 
 
 COMMITTEE_EVENTS = ("adj3.unresolved", "comparison.to_committee", "committee.resumed")
@@ -205,7 +247,7 @@ class Flow3:
         if to.startswith("user:"):
             role = self.users()[to.removeprefix("user:")]["role"]
         # The Chair signs and the Coordinator records the meeting on the Committee page
-        page = "committee" if template in ("consensus_to_sign", "committee_needed") else None
+        page = PAGES.get(template)
         note = self.outbox.queue(case_id, to, template, role, page)
         self._event(case_id, "notification.queued", actor,
                     {"to": to, "template": template, "id": note["id"]})  # fmt: skip
@@ -221,18 +263,23 @@ class Flow3:
 
     # -- automatic steps -----------------------------------------------------------------
 
-    def pending_starts(self) -> list[str]:
+    def _ready(self) -> list[str]:
         """READY_FOR_ADJUDICATION cases whose Flow 3 package is current: written after the
         latest Quality Check signature (a re-adjudication reuses it)."""
         out = []
         for cs in self.store.list_case_states(State.READY_FOR_ADJUDICATION):
-            types = [e["type"] for e in self.store.events(cs.case_id)]
-            approvals = [i for i, t in enumerate(types)
-                         if t in ("quality_check.signed", "narrative.signed",
-                                  "narrative.approved")]  # fmt: skip
-            if approvals and "handoff.flow3_ready" in types[approvals[-1] :]:
+            if _package_current(self.store.events(cs.case_id)):
                 out.append(cs.case_id)
         return out
+
+    def pending_starts(self) -> list[str]:
+        """Ready cases the runner starts: more data or a re-adjudication, with the same
+        people. A case's first round waits for its adjudicators to be assigned by hand."""
+        return [c for c in self._ready() if current_round(self.store, c) is not None]
+
+    def awaiting_assignment(self) -> list[str]:
+        """Ready cases whose first round waits for the Data Manager to assign it (P-65)."""
+        return [c for c in self._ready() if current_round(self.store, c) is None]
 
     def _handoff(self, case_id: str) -> dict[str, str]:
         e = next(e for e in reversed(self.store.events(case_id))
@@ -240,8 +287,9 @@ class Flow3:
         return e["data"]["manifest"]
 
     def _round_robin(self, case_id: str) -> list[str]:
-        """The pool rotated by the number of first assignments made so far, study-wide
-        (ASN-01): deterministic, and the work is spread evenly."""
+        """The pool rotated by the number of first assignments made so far, study-wide:
+        deterministic, and the work is spread evenly. Since P-65 it only picks Adjudicator
+        3; Adjudicators 1 and 2 are assigned by hand."""
         pool = self.pool(case_id)
         if len(pool) < 2:
             raise Flow3Refused(f"{case_id}: fewer than two adjudicators may review it")
@@ -256,8 +304,8 @@ class Flow3:
         return pool[k:] + pool[:k]
 
     def start_round(self, case_id: str) -> str:
-        """Assign the reviews, or return the case to the committee (Q-06). Returns the
-        event type written."""
+        """Open the reviews again with the same people, or return the case to the committee
+        (Q-06). Returns the event type written. A first round is assigned by hand."""
         events = self.store.events(case_id)
         rnd = current_round(self.store, case_id)
         restarted = [e for e in events if e["type"] == "readjudication.started"]
@@ -273,11 +321,18 @@ class Flow3:
                         {"round": number, "manifest": manifest})  # fmt: skip
             self._notify(case_id, "role:cec_coordinator", "committee_needed", SYSTEM_CEC)
             return "committee.resumed"
-        if rnd is not None:  # more data (same round) or re-adjudication (next round): same people
-            holders = {s: rnd.holders[s] for s in SLOTS}
-        else:
-            order = self._round_robin(case_id)
-            holders = {"1": order[0], "2": order[1]}
+        if rnd is None:
+            raise Flow3Refused(f"{case_id}: a first round's adjudicators are assigned by hand")
+        # more data (same round) or re-adjudication (next round): the same people
+        holders = {s: rnd.holders[s] for s in SLOTS}
+        self._open(case_id, SYSTEM_CEC, number, rnd, manifest, holders)
+        return "adjudication.assigned"
+
+    def _open(self, case_id: str, actor: str, number: int, rnd: Round | None,
+              manifest: dict[str, str], holders: dict[str, str],
+              expect: Callable[[list[dict[str, Any]]], None] | None = None) -> None:  # fmt: skip
+        """Write `adjudication.assigned` (the round's form fixed, ADJ-01) and notify the
+        adjudicators."""
         if rnd is not None and rnd.number == number:
             form_ref, passes = rnd.form, rnd.passes + 1
         else:
@@ -286,12 +341,104 @@ class Flow3:
             sha = self.store.put_json_once(case_id, rel, form.model_dump(mode="json"))
             form_ref = {"path": rel, "sha256": sha, "id": form.form_id, "version": form.version}
             passes = 1
-        self._event(case_id, "adjudication.assigned", SYSTEM_CEC,
+        self._event(case_id, "adjudication.assigned", actor,
                     {"round": number, "pass": passes, "form": form_ref, "manifest": manifest,
-                     "adjudicators": holders})  # fmt: skip
+                     "adjudicators": holders}, expect)  # fmt: skip
         for slot in SLOTS:
-            self._notify(case_id, f"user:{holders[slot]}", "adjudication_assigned", SYSTEM_CEC)
-        return "adjudication.assigned"
+            self._notify(case_id, f"user:{holders[slot]}", "adjudication_assigned", actor)
+
+    # -- assignment by hand (P-65) --------------------------------------------------------------
+
+    def assigners(self) -> tuple[str, ...]:
+        return assigner_roles(self.cfg)
+
+    def _assigner(self, user_id: str) -> dict[str, Any]:
+        user = self.users().get(user_id)
+        if user is None or user["role"] not in self.assigners():
+            who = " or the ".join(r.replace("_", " ") for r in self.assigners())
+            raise SignatureRefused(f"only the {who} can assign adjudicators")
+        return user
+
+    def waits_for_assignment(self, case_id: str) -> bool:
+        """The case is ready and its first round's adjudicators are not assigned yet."""
+        return (self._state(case_id) == State.READY_FOR_ADJUDICATION
+                and current_round(self.store, case_id) is None)  # fmt: skip
+
+    def package_ready(self, case_id: str) -> bool:
+        return _package_current(self.store.events(case_id))
+
+    def chosen(self, case_id: str) -> list[str]:
+        return chosen_of(self.store.events(case_id))
+
+    def _check_assignable(self, prior: list[dict[str, Any]]) -> None:
+        if replay(prior).state != State.READY_FOR_ADJUDICATION or round_of(prior) is not None:
+            raise Flow3Refused("the case is not waiting for its adjudicators")
+
+    def _eligible(self, case_id: str, user_id: str) -> None:
+        """An adjudicator, independent of the case's site (ASN-03, ACC-06)."""
+        user = self.users().get(user_id)
+        if user is None or user["role"] != "adjudicator":
+            raise Flow3Refused(f"{user_id} is not one of the study's adjudicators")
+        if user_id not in self.pool(case_id):
+            raise Flow3Refused(f"{user['name']} works at the case's site and may not review it")
+
+    def add_adjudicators(self, case_id: str, user_id: str, adjudicators: list[str]) -> None:
+        """Choose adjudicators for the first round, one audited event each. Nobody is told
+        and nobody sees the case until `start_reviews`."""
+        self._assigner(user_id)
+        self._check_assignable(self.store.events(case_id))
+        if not adjudicators:
+            raise Flow3Refused("choose at least one adjudicator")
+        for who in adjudicators:
+            self._eligible(case_id, who)
+        before = self.chosen(case_id)
+        if len(set(adjudicators)) != len(adjudicators) or set(adjudicators) & set(before):
+            raise Flow3Refused("each adjudicator can be chosen once (ASN-04)")
+        if len(before) + len(adjudicators) > REQUIRED:
+            raise Flow3Refused(f"a case has {REQUIRED} adjudicators; {len(before)} already chosen")
+        for who in adjudicators:
+            want = chosen_of(self.store.events(case_id))
+
+            def unchanged(prior: list[dict[str, Any]], want: list[str] = want) -> None:
+                self._check_assignable(prior)
+                if chosen_of(prior) != want:
+                    raise Flow3Refused("the choice changed meanwhile; check it and try again")
+
+            self._event(case_id, CHOSEN, user_id, {"adjudicator": who}, unchanged)
+
+    def remove_adjudicator(self, case_id: str, user_id: str, adjudicator: str) -> None:
+        """Take a chosen adjudicator off before the reviews start (audited)."""
+        self._assigner(user_id)
+
+        def still_chosen(prior: list[dict[str, Any]]) -> None:
+            self._check_assignable(prior)
+            if adjudicator not in chosen_of(prior):
+                raise Flow3Refused("that adjudicator is not chosen for this case")
+
+        still_chosen(self.store.events(case_id))
+        self._event(case_id, UNCHOSEN, user_id, {"adjudicator": adjudicator}, still_chosen)
+
+    def start_reviews(self, case_id: str, user_id: str) -> None:
+        """Open the first round's reviews with the adjudicators chosen and notify them."""
+        self._assigner(user_id)
+        events = self.store.events(case_id)
+        self._check_assignable(events)
+        if not _package_current(events):
+            raise Flow3Refused("the Flow 3 package is still being written; try again shortly")
+        chosen = chosen_of(events)
+        if len(chosen) != REQUIRED:
+            raise Flow3Refused(f"choose {REQUIRED} adjudicators first; {len(chosen)} chosen")
+        for who in chosen:  # users.yaml may have changed since they were chosen
+            self._eligible(case_id, who)
+
+        def same(prior: list[dict[str, Any]]) -> None:
+            self._check_assignable(prior)
+            if chosen_of(prior) != chosen:
+                raise Flow3Refused("the choice changed meanwhile; check it and try again")
+
+        number = sum(e["type"] == "readjudication.started" for e in events) + 1
+        self._open(case_id, user_id, number, None, self._handoff(case_id),
+                   dict(zip(SLOTS, chosen, strict=True)), same)  # fmt: skip
 
     def pending_comparisons(self) -> list[str]:
         out = []

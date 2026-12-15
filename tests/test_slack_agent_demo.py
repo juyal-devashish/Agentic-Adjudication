@@ -352,8 +352,14 @@ def test_the_slack_agent_demo_runs_from_the_import_to_the_adjudicators(tmp_path,
     narrative = qc_drafts(store, CASE).narrative
     assert narrative == edited
     runner.flow2.sign_qc_pass(CASE, "ss.anna", "demo", narrative)
-    runner.tick(5)  # the Flow 3 package
-    runner.tick(6)  # Adjudicators 1 and 2 assigned
+    runner.tick(5)  # the Flow 3 package; the Data Manager is asked to assign (P-65)
+    assert store.state(CASE).state == State.READY_FOR_ADJUDICATION
+    (ask,) = [p for p in slack.posts if dm_task(p) == "a case is ready: assign its adjudicators"]
+    assert ask["channel"] == to("dm.dana")
+    # 5. The Data Manager assigns Adjudicators 1 and 2 in the app
+    runner.flow3.add_adjudicators(CASE, "dm.dana", ["adj.okafor", "adj.lindqvist"])
+    runner.flow3.start_reviews(CASE, "dm.dana")
+    runner.tick(6)  # their notices
     assert store.state(CASE).state == State.ADJ_REVIEW
     (assigned,) = [e for e in store.events(CASE) if e["type"] == "adjudication.assigned"]
     assert assigned["data"]["adjudicators"] == {"1": "adj.okafor", "2": "adj.lindqvist"}

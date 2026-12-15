@@ -114,6 +114,9 @@ TRANSITIONS: dict[str, dict[State | None, State | str]] = {
     "narrative.signed": {State.NARRATIVE_REVIEW: State.READY_FOR_ADJUDICATION},
     "handoff.flow3_ready": {State.READY_FOR_ADJUDICATION: SAME},
     # --- Flow 3a: two blinded reviews, compared by code ---
+    # P-65: the Data Manager chooses a first round's adjudicators, then starts the reviews
+    "adjudication.adjudicator_added": {State.READY_FOR_ADJUDICATION: SAME},
+    "adjudication.adjudicator_removed": {State.READY_FOR_ADJUDICATION: SAME},
     "adjudication.assigned": {State.READY_FOR_ADJUDICATION: State.ADJ_REVIEW},
     "adjudication.reassigned": {State.ADJ_REVIEW: SAME, State.ADJ3_REVIEW: SAME},
     "adjudication.draft_saved": {State.ADJ_REVIEW: SAME, State.ADJ3_REVIEW: SAME},

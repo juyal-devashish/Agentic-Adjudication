@@ -76,6 +76,9 @@ edc_pull:                    # "Pull data from EDC" demo stand-in (plan step 21)
 adjudication:                # Flows 3 and 4 (plan P-41 to P-53)
   form: mi_v1                # forms/<form>.yaml; fixed for the round
   quorum: 3                  # committee attendees needed before the Chair can sign
+  # P-65: the Data Manager assigns each case's adjudicators by hand; true lets the Safety
+  # Specialist assign them too.
+  safety_specialist_assigns: false
   related:                   # Flow 4 "related?" (Q-07, P-50): notify pharmacovigilance
     field: related_to_study_drug
     value: related

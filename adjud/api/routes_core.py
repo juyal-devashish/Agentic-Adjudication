@@ -164,6 +164,10 @@ def tabs_for(me: SessionPerson, state: State, svc: Services, cid: str) -> list[d
         if me.get("chair") and rnd and (state == State.CEC_MEETING or rnd.meeting):
             out.append(("committee", "Committee"))
         out.append(("outcome", "Outcome"))
+    if role in svc.flow3.assigners() and (rnd or state == State.READY_FOR_ADJUDICATION):
+        # P-65: assigning the adjudicators is their own work while the case waits for it
+        tab = ("assignments", "Assignments")
+        out = [tab, *out] if svc.flow3.waits_for_assignment(cid) else [*out, tab]
     out.append(("record", "Case record"))
     return [{"key": k, "label": label} for k, label in out]
 
@@ -174,6 +178,7 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
     snap = svc.pipe.latest_snapshot(cid)
     role = me["role"]
     review = my_review(svc, me, cid)
+    assigns = role in svc.flow3.assigners() and svc.flow3.waits_for_assignment(cid)
     sentence = wording.next_step(
         role,
         cs.state,
@@ -182,8 +187,9 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
         ready=submission_status(svc.store, cid).ready,
         has_files=bool(documents_of(svc.store, cid).files),
         review=review,
+        assigns=assigns,
     )
-    target = wording.next_page(role, cs.state, review=review)
+    target = wording.next_page(role, cs.state, review=review, assigns=assigns)
     facts = [
         {"label": "Status", "value": state_words(cs.state, role), "ink": ink(cs.state, role),
          "since": cs.state_since},

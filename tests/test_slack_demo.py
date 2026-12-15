@@ -1,7 +1,8 @@
 """The Slack demo (plan P-57): DEMO01-0001 from the Slack import to the adjudicators'
-Assignment, through the runner with Slack on, as the presenter sees it. A fake Slack
-client stands in for slack_sdk: nothing here reaches Slack. Also: resetting a separate
-demo folder copies the committed config and leaves the repo's data alone."""
+Assignment (by the Data Manager in the app since P-65), through the runner with Slack on,
+as the presenter sees it. A fake Slack client stands in for slack_sdk: nothing here
+reaches Slack. Also: resetting a separate demo folder copies the committed config and
+leaves the repo's data alone."""
 
 from __future__ import annotations
 
@@ -106,12 +107,19 @@ def test_the_slack_demo_runs_from_the_import_to_the_assignment(tmp_path, monkeyp
     draft = next(e for e in store.events(CASE) if e["type"] == "narrative.drafted")
     text = store.get_file(CASE, draft["data"]["draft"]["path"]).decode()
     runner.flow2.sign_qc_pass(CASE, "ss.anna", "demo", text)
-    # 4. The runner takes one step per case per pass (10 s each): the first writes the
-    # Flow 3 package, the second assigns Adjudicators 1 and 2 and DMs them: 10-20 s
+    # 4. The runner writes the Flow 3 package; the Data Manager is asked to assign (P-65)
     runner.tick(4)
     assert store.state(CASE).state == State.READY_FOR_ADJUDICATION
-    assert new_dms() == [("case ready for adjudication", "Safety Specialist",
-                          "Nothing more for you on this case now.", "record")]  # fmt: skip
+    assert new_dms() == [
+        ("a case is ready: assign its adjudicators", "Data Manager",
+         "Assign the adjudicators", "assignments"),
+        ("case ready for adjudication", "Safety Specialist",
+         "Nothing more for you on this case now.", "record"),
+    ]  # fmt: skip
+    # 5. The Data Manager chooses Adjudicators A and B in the app and starts the reviews;
+    # the next pass DMs them
+    runner.flow3.add_adjudicators(CASE, "dm.dana", ["adj.okafor", "adj.lindqvist"])
+    runner.flow3.start_reviews(CASE, "dm.dana")
     runner.tick(5)
     assert store.state(CASE).state == State.ADJ_REVIEW  # the end of the demo
     assert new_dms() == [
@@ -190,7 +198,11 @@ def test_the_demo_case_runs_through_all_four_flows(tmp_path, monkeypatch):
     draft = next(e for e in store.events(CASE) if e["type"] == "narrative.drafted")
     text = store.get_file(CASE, draft["data"]["draft"]["path"]).decode()
     runner.flow2.sign_qc_pass(CASE, "ss.anna", "demo", text)
-    step()
+    assert ("C-data-manager", "a case is ready: assign its adjudicators") in step()
+    assert task("dm.dana") == "Assign the adjudicators"
+    f3.add_adjudicators(CASE, "dm.dana", ["adj.okafor", "adj.lindqvist"])  # in the app (P-65)
+    f3.start_reviews(CASE, "dm.dana")
+    assert task("dm.dana") is None
     assert step() == [
         ("C-adjudicator-1", "an adjudication review is assigned to you"),
         ("C-adjudicator-2", "an adjudication review is assigned to you"),
