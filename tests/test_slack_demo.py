@@ -229,7 +229,12 @@ def test_the_demo_case_runs_through_all_four_flows(tmp_path, monkeypatch):
     f3.sign_consensus(CASE, "adj.okafor", "demo",
                       shown=current_round(store, CASE).meeting["data"]["meeting"])  # fmt: skip
 
-    # Flow 4: outcome, export, the mock EDC's acknowledgement, close
+    # Flow 4: the Chair signs the outcome off (P-65), then outcome, export, the mock EDC's
+    # acknowledgement, close
+    assert step() == [("C-adjudicator-1", "an adjudication outcome needs your sign-off")]
+    assert store.state(CASE).state == State.OUTCOME  # nothing is exported before it
+    assert task("adj.okafor") == "Sign off the outcome"
+    f4.sign_off(CASE, "adj.okafor", "demo", shown=f4.proposed(CASE)[1])
     sent = step() + step() + step()
     assert store.state(CASE).state == State.CLOSED
     assert ("C-cec-coordinator", "adjudication complete") in sent
@@ -244,7 +249,9 @@ def test_the_demo_case_runs_through_all_four_flows(tmp_path, monkeypatch):
         ("C-safety-specialist", "re-adjudication started"),
     ]
     assert len(fx.apply(CASE, "related")) == 2
-    sent = step() + step() + step() + step()
+    sent = step()  # compared: the reviews agree; the outcome waits for the Chair
+    f4.sign_off(CASE, "adj.okafor", "demo", shown=f4.proposed(CASE)[1])
+    sent += step() + step() + step()
     assert store.state(CASE).state == State.CLOSED
     assert ("C-pharmacovigilance",
             "an adjudication outcome needs pharmacovigilance attention") in sent  # fmt: skip

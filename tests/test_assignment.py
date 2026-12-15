@@ -1,8 +1,11 @@
-"""Assignment by hand (plan P-65, Nirav Darji, 14 Dec 2026): when a case is ready for
-adjudication the Data Manager chooses its adjudicators (the Safety Specialist too where the
-study allows it), can take a choice off again before the reviews start, and starts them;
-only then are the adjudicators told and given the case. Every change is an audited event.
-AI is off; nothing here calls an API."""
+"""Assignment by hand and the Chair's sign-off (plan P-65, Nirav Darji, 14 Dec 2026).
+
+When a case is ready for adjudication the Data Manager chooses its adjudicators (the Safety
+Specialist too where the study allows it), can take a choice off again before the reviews
+start, and starts them; only then are the adjudicators told and given the case. Every
+change is an audited event. Every outcome is signed off by the committee Chair, and only
+the Chair, before it is exported; everyone else reads it. AI is off; nothing here calls an
+API."""
 
 from __future__ import annotations
 
@@ -12,12 +15,20 @@ import pytest
 import yaml
 
 from adjud.flow3 import Flow3Refused, assigned_cases, current_round
+from adjud.flow4 import Flow4Refused
 from adjud.integrity import rebuild_all, verify_all
 from adjud.signatures import SignatureRefused
 from adjud.slack_app.core import Workspace
 from adjud.workflow import State
 from tests.test_api import client
-from tests.test_flow3 import SS, templates, to_qc_review, uploaded  # noqa: F401 - fixture
+from tests.test_flow3 import (  # noqa: F401 - uploaded is a fixture
+    SS,
+    answers,
+    finish,
+    templates,
+    to_qc_review,
+    uploaded,
+)
 
 DM, COORD = "dm.dana", "cec.sofia"
 A, B, C = "adj.okafor", "adj.lindqvist", "adj.reyes"
@@ -176,3 +187,93 @@ def test_the_study_config_names_the_data_manager_as_the_assigner():
 
     study = yaml.safe_load((ROOT / "data/config/DEMO01/study.yaml").read_text())
     assert study["adjudication"]["safety_specialist_assigns"] is False
+
+
+# -- the committee Chair signs off the outcome (P-65) ------------------------------------------
+
+
+@pytest.fixture
+def agreed(ready):
+    """Adjudicators B and C (not the Chair) agree; the outcome waits for the Chair."""
+    runner, store, cid = ready
+    runner.flow3.add_adjudicators(cid, DM, [B, C])
+    runner.flow3.start_reviews(cid, DM)
+    assert client(store.paths, A).get(f"/api/cases/{cid}").status_code == 404  # not yet his
+    for who in (B, C):
+        runner.flow3.sign_review(cid, who, "demo", answers())
+    runner.run_case_steps()  # compared: they agree
+    assert store.state(cid).state == State.OUTCOME
+    return runner, store, cid
+
+
+def test_only_the_chair_signs_off_and_nothing_is_exported_before(agreed):
+    runner, store, cid = agreed
+    f4 = runner.flow4
+    assert ("outcome_to_sign", f"user:{A}") in templates(store)
+    for _ in range(3):  # the runner waits for the sign-off
+        runner.run_case_steps()
+    assert store.state(cid).state == State.OUTCOME
+    assert not (store.paths.edc_exports / f"{cid}_round1.csv").exists()
+    shown = f4.proposed(cid)[1]
+    for who in (B, C, COORD, DM, "ss.anna", "site101.coord", "dbp.omar"):
+        with pytest.raises(SignatureRefused, match="only the committee Chair"):
+            f4.sign_off(cid, who, "demo", shown=shown)
+    with pytest.raises(SignatureRefused):
+        f4.sign_off(cid, A, "wrong", shown=shown)
+    with pytest.raises(Flow4Refused, match="changed since you opened it"):
+        f4.sign_off(cid, A, "demo", shown={**shown, "sha256": "sha256:0"})
+    assert "outcome.signed" not in types(store, cid)  # refusals write nothing
+
+    f4.sign_off(cid, A, "demo", shown=shown)
+    (signed,) = [e for e in store.events(cid) if e["type"] == "outcome.signed"]
+    assert signed["actor"] == A and signed["data"]["outcome"] == shown
+    sig = signed["signature"]
+    assert (
+        sig["signer"] == "Adjudicator A" and "signed off by the committee Chair" in sig["meaning"]
+    )
+    assert [r["sha256"] for r in sig["records"]] == [shown["sha256"]]
+    assert store.get_json(cid, shown["path"]) == f4.proposed(cid)[0]
+    with pytest.raises(Flow4Refused, match="already signed off"):
+        f4.sign_off(cid, A, "demo", shown=shown)
+
+    finish(runner, times=3)
+    assert store.state(cid).state == State.CLOSED
+    (derived,) = [e for e in store.events(cid) if e["type"] == "outcome.derived"]
+    assert derived["data"]["outcome"] == shown  # the file the Chair signed is the one exported
+    assert derived["data"]["signed_off"] == {"event_seq": signed["seq"], "signer": "Adjudicator A"}
+    at = [e["type"] for e in store.events(cid)]
+    assert at.index("outcome.signed") < at.index("outcome.derived") < at.index("export.sent")
+    assert all(r.ok for r in verify_all(store.paths))
+    assert not any(r.changed for r in rebuild_all(store.paths, write=False))
+
+
+def test_others_read_the_outcome_and_the_chair_signs_it_in_the_web_app(agreed):
+    runner, store, cid = agreed
+    paths = store.paths
+    chair = client(paths, A)
+    head = chair.get(f"/api/cases/{cid}").json()  # the case reaches him for the sign-off
+    assert head["action"] == {"tab": "outcome", "label": "Sign off the outcome"}
+    page = chair.get(f"/api/cases/{cid}/outcome").json()["sign_off"]
+    assert page["can_sign"] and page["rows"] and page["signed"] is None
+    for who in (B, COORD, DM, "ss.anna"):
+        other = client(paths, who).get(f"/api/cases/{cid}/outcome").json()["sign_off"]
+        assert other["rows"] == page["rows"] and other["can_sign"] is False, who  # read only
+        r = client(paths, who).post(f"/api/cases/{cid}/outcome/sign-off",
+                                    json={"password": "demo", "shown": page["shown"]})  # fmt: skip
+        assert r.status_code == 403, who
+    assert client(paths, "site101.coord").get(f"/api/cases/{cid}/outcome").status_code == 403
+    r = chair.post(f"/api/cases/{cid}/outcome/sign-off",
+                   json={"password": "demo", "shown": page["shown"]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert (
+        chair.get(f"/api/cases/{cid}/outcome")
+        .json()["sign_off"]["signed"]
+        .startswith("Signed off by Adjudicator A on ")
+    )
+    words = [
+        e["what"] for e in client(paths, DM).get(f"/api/cases/{cid}/timeline").json()["entries"]
+    ]
+    assert "Outcome signed off by the committee Chair" in words
+    finish(runner)
+    rounds = client(paths, COORD).get(f"/api/cases/{cid}/outcome").json()["outcomes"]
+    assert rounds[0]["signed_off"] == "Signed off by Adjudicator A, committee Chair."

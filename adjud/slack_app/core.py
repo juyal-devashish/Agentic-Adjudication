@@ -364,6 +364,8 @@ class Workspace:
             if (state == State.CEC_MEETING and person.get("chair") and meeting is not None
                     and meeting["data"]["quorum_met"]):  # fmt: skip
                 return Task(cid, "Sign the committee's consensus", "committee")
+            if state == State.OUTCOME and person["id"] == self.flow3.chair():  # P-65
+                return Task(cid, "Sign off the outcome", "outcome")
         return None
 
     def next_step(self, person: dict[str, Any], case_id: str) -> str:

@@ -12,8 +12,8 @@ from typing import Any
 # Flows 3–4 e-mails name adjudicators or show the adjudication's progress: a site or another
 # adjudicator sees only the ones addressed to it (ACC-04, P-45).
 BLINDED = {"adjudication_assigned", "adjudicators_to_assign", "adj3_assigned",
-           "consensus_to_sign", "committee_needed", "more_data_requested", "outcome_for_pv",
-           "adjudication_complete", "readjudication_started"}  # fmt: skip
+           "consensus_to_sign", "outcome_to_sign", "committee_needed", "more_data_requested",
+           "outcome_for_pv", "adjudication_complete", "readjudication_started"}  # fmt: skip
 
 EVENT_WORDS = {
     "case.created": "Case created",
@@ -71,6 +71,7 @@ EVENT_WORDS = {
     "consensus.signed": "Committee consensus signed",
     "more_data.requested": "More data requested",
     "committee.resumed": "Back to the committee with the new data",
+    "outcome.signed": "Outcome signed off by the committee Chair",
     "outcome.derived": "Outcome derived",
     "export.sent": "Outcome exported to the EDC",
     "export.acknowledged": "EDC acknowledged the outcome; case closed",

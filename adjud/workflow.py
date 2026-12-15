@@ -133,6 +133,7 @@ TRANSITIONS: dict[str, dict[State | None, State | str]] = {
     "more_data.requested": {State.ADJ_REVIEW: State.MORE_DATA, State.CEC_MEETING: State.MORE_DATA},
     "committee.resumed": {State.READY_FOR_ADJUDICATION: State.CEC_MEETING},  # Q-06
     # --- Flow 4: outcome, export, close; re-adjudication opens a new round ---
+    "outcome.signed": {State.OUTCOME: SAME},  # P-65: the committee Chair signs it off
     "outcome.derived": {State.OUTCOME: State.EXPORT},
     "export.sent": {State.EXPORT: SAME},
     "export.acknowledged": {State.EXPORT: State.CLOSED},
@@ -239,7 +240,7 @@ STATE_WORDS = {
     State.ADJ3_REVIEW: "Adjudicator 3 review",
     State.CEC_MEETING: "Waiting for the committee",
     State.MORE_DATA: "More data requested",
-    State.OUTCOME: "Outcome being derived",
+    State.OUTCOME: "Outcome waiting for the Chair's sign-off",
     State.EXPORT: "Exporting to the EDC",
     State.CLOSED: "Closed",
     State.WITHDRAWN: "Withdrawn",

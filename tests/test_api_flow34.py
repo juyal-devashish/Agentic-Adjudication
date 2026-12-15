@@ -7,7 +7,7 @@ from __future__ import annotations
 from adjud.flow3 import current_round
 from adjud.workflow import State
 from tests.test_api import client
-from tests.test_flow3 import answers
+from tests.test_flow3 import answers, finish
 from tests.test_ui_flow3 import USERS, reviewing  # noqa: F401 - fixture
 
 SECRET = "Only the second adjudicator wrote this."
@@ -125,8 +125,7 @@ def test_the_coordinator_records_the_meeting_and_the_chair_signs(reviewing):  # 
     )
     assert ok.status_code == 200 and store.state(cid).state == State.OUTCOME
 
-    for _ in range(3):  # outcome, export, acknowledgement
-        runner.run_case_steps()
+    finish(runner)  # the Chair's sign-off (P-65); outcome, export, acknowledgement
     out = coord.get(f"/api/cases/{cid}/outcome").json()
     final = out["outcomes"][0]
     assert not final["superseded"] and final["export"].startswith("Exported to the EDC")
@@ -153,8 +152,8 @@ def test_the_coordinator_reassigns_with_the_screen_it_saw_and_re_adjudicates(rev
     rnd = current_round(store, cid)
     for slot in ("1", "2"):
         runner.flow3.sign_review(cid, rnd.holders[slot], "demo", answers())
-    for _ in range(4):
-        runner.run_case_steps()
+    runner.run_case_steps()  # compared: they agree
+    finish(runner)  # the Chair's sign-off (P-65); outcome, export, acknowledgement
     assert store.state(cid).state == State.CLOSED
     assert coord.get(f"/api/cases/{cid}/assignments").json()["closed"] is True
     body = {"password": "demo", "reason": "New ECG reading"}

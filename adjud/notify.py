@@ -39,6 +39,7 @@ TEMPLATES = {
     "more_data_requested": "More information was requested for an adjudication",
     "committee_needed": "A case needs the adjudication committee",
     "consensus_to_sign": "A committee consensus needs your signature",
+    "outcome_to_sign": "An adjudication outcome needs your sign-off",
     "outcome_for_pv": "An adjudication outcome needs pharmacovigilance attention",
     "adjudication_complete": "Adjudication complete",
     "readjudication_started": "Re-adjudication started",

@@ -447,6 +447,24 @@ def _export_words(svc: Svc, cid: str, rnd_number: int) -> str | None:
     return f"Exported to the EDC{corr} ({sent[0]['data']['to']}){ack}."
 
 
+def _outcome_rows(record: dict[str, Any]) -> list[dict[str, str]]:
+    return [{"Question": v["label"], "Final answer": v["words"], "Decided by": HOW[v["how"]],
+             "Signed by": "; ".join(f"{x['role']}: {x['signer']}" for x in v["sources"])}
+            for v in record["values"].values()]  # fmt: skip
+
+
+class SignOff(BaseModel):
+    password: str
+    shown: dict[str, Any]
+
+
+@router.post("/cases/{case_id}/outcome/sign-off")
+def sign_off(cid: CaseId, body: SignOff, me: Adjudicator, svc: Svc) -> dict[str, str]:
+    """Only the committee Chair signs the outcome off (P-65); Flow4 checks the designation."""
+    svc.flow4.sign_off(cid, me["id"], body.password, shown=body.shown)
+    return {"text": "Outcome signed off. It is exported to the EDC next."}
+
+
 @router.get("/cases/{case_id}/outcome")
 def outcome(cid: CaseId, me: NotSite, svc: Svc) -> dict[str, Any]:
     """Rounds, reviews and the outcome with where each value came from (OUT-01, RDJ-05); an
@@ -466,16 +484,27 @@ def outcome(cid: CaseId, me: NotSite, svc: Svc) -> dict[str, Any]:
             "reviews": [] if hidden else reviews, "hidden": hidden, "outcomes": []}  # fmt: skip
     if hidden:
         return out
+    chair = svc.flow3.chair()
+    if state == State.OUTCOME:  # P-65: the committee Chair signs it off; others read it
+        proposed, ref = svc.flow4.proposed(cid)
+        signed = svc.flow4.signed_off(cid)
+        out["sign_off"] = {
+            "rows": _outcome_rows(proposed),
+            "related": bool(proposed["related"]),
+            "chair": names.get(chair or "", "the committee Chair"),
+            "can_sign": me["id"] == chair and signed is None,
+            "signed": f"Signed off by {signed['signature']['signer']} on {_when(signed['at'])}."
+            if signed else None,
+            "shown": ref,
+        }  # fmt: skip
     for o in reversed(outcomes(svc.store, cid)):
         record = svc.store.get_json(cid, o["outcome"]["path"])
+        off = o.get("signed_off")
         out["outcomes"].append({
             "round": o["round"],
             "superseded": o["superseded"],
-            "rows": [{"Question": v["label"], "Final answer": v["words"],
-                      "Decided by": HOW[v["how"]],
-                      "Signed by": "; ".join(f"{x['role']}: {x['signer']}"
-                                             for x in v["sources"])}
-                     for v in record["values"].values()],
+            "signed_off": f"Signed off by {off['signer']}, committee Chair." if off else None,
+            "rows": _outcome_rows(record),
             "related": bool(record["related"]),
             "export": _export_words(svc, cid, o["round"]),
             "note": f"Derivation {record['derivation']}, form {record['form']['id']} "

@@ -65,7 +65,7 @@ UNCHOSEN = "adjudication.adjudicator_removed"
 
 # The page a notice opens, where it is not the person's usual one
 PAGES = {"consensus_to_sign": "committee", "committee_needed": "committee",
-         "adjudicators_to_assign": "assignments"}  # fmt: skip
+         "adjudicators_to_assign": "assignments", "outcome_to_sign": "outcome"}  # fmt: skip
 
 
 class Flow3Refused(Exception):
@@ -172,6 +172,8 @@ def _package_current(events: list[dict[str, Any]]) -> bool:
 
 
 COMMITTEE_EVENTS = ("adj3.unresolved", "comparison.to_committee", "committee.resumed")
+# The Chair signs off every outcome (P-65), so a case reaches them when its outcome is ready
+OUTCOME_EVENTS = ("comparison.agreed", "adj3.resolved")
 
 
 def first_visible_seq(
@@ -182,7 +184,7 @@ def first_visible_seq(
     for e in store.events(case_id):
         d = e["data"]
         if (
-            (chair and e["type"] in COMMITTEE_EVENTS)
+            (chair and e["type"] in COMMITTEE_EVENTS + OUTCOME_EVENTS)
             or (e["type"] == "adjudication.assigned" and user_id in d["adjudicators"].values())
             or (e["type"] == "adjudication.reassigned" and d["to"] == user_id)
             or (e["type"] == "comparison.disputed" and d.get("adjudicator3") == user_id)
@@ -193,7 +195,8 @@ def first_visible_seq(
 
 def assigned_cases(store: FileCaseStore, user_id: str, chair: bool = False) -> set[str]:
     """Cases this adjudicator holds or held a review on, in any round (ACC-02); for the
-    committee's Chair, also every case that went to the committee."""
+    committee's Chair, also every case that went to the committee or whose outcome is
+    ready for their sign-off (P-65)."""
     return {c for c in store.list_cases()
             if first_visible_seq(store, c, user_id, chair) is not None}  # fmt: skip
 
@@ -472,6 +475,7 @@ class Flow3:
         agreed = {r["field"]: r["1"] for r in rows if r["field"] not in disputed}
         if not disputed:
             self._event(case_id, "comparison.agreed", SYSTEM_CEC, {"comparison": ref})
+            self._outcome_ready(case_id, SYSTEM_CEC)
             return "comparison.agreed"
         third = next((u for u in self._round_robin(case_id)
                       if u not in (rnd.holders["1"], rnd.holders["2"])), None)  # fmt: skip
@@ -505,6 +509,7 @@ class Flow3:
                   **{r["field"]: r["3"] for r in rows if r["field"] not in unresolved}}  # fmt: skip
         if not unresolved:
             self._event(case_id, "adj3.resolved", SYSTEM_CEC, {"result": ref, "agreed": agreed})
+            self._outcome_ready(case_id, SYSTEM_CEC)
             return "adj3.resolved"
         self._event(case_id, "adj3.unresolved", SYSTEM_CEC,
                     {"result": ref, "agreed": agreed, "unresolved": unresolved})  # fmt: skip
@@ -746,3 +751,9 @@ class Flow3:
         data = {"round": rnd.number, "meeting": ref}
         draft = EventDraft(type="consensus.signed", actor=user_id, data=data, signature=signature)
         self.store.append_event(case_id, draft, expect=same_meeting)  # checked under the lock
+        self._outcome_ready(case_id, user_id)
+
+    def _outcome_ready(self, case_id: str, actor: str) -> None:
+        """The outcome waits for the committee Chair's sign-off (P-65): tell them."""
+        if self.chair():
+            self._notify(case_id, f"user:{self.chair()}", "outcome_to_sign", actor)

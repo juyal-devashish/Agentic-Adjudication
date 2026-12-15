@@ -144,10 +144,12 @@ def next_step(
     has_files: bool,
     review: str | None = None,
     assigns: bool = False,
+    signs_off: bool = False,
 ) -> str:
     """One sentence: what the person looking at this case should do now. `review` is an
     adjudicator's own review in the current pass: "open", "signed" or None (they hold none).
-    `assigns`: this person assigns the case's adjudicators (P-65)."""
+    `assigns`: this person assigns the case's adjudicators (P-65). `signs_off`: this person
+    is the committee Chair, who signs every outcome off (P-65)."""
     if state == State.WITHDRAWN:
         return "This case was withdrawn. No action is needed."
     if role == "site":
@@ -225,7 +227,11 @@ def next_step(
             else "Waiting for the committee: the Chair signs the recorded consensus."
         ),
         State.MORE_DATA: "More data was requested; the site gets a query.",
-        State.OUTCOME: "The outcome is being derived from the signed answers.",
+        State.OUTCOME: (
+            "Check the outcome derived from the signed answers, then sign it off."
+            if signs_off
+            else "The outcome waits for the committee Chair's sign-off."
+        ),
         State.EXPORT: "The outcome is being exported to the EDC.",
         State.CLOSED: (
             "Closed. A re-adjudication can be started on the Assignments page."
@@ -237,7 +243,7 @@ def next_step(
 
 DOCUMENTS_PAGE, QC_PAGE = "views/site_documents.py", "views/quality_check.py"
 ADJ_PAGE, COMMITTEE_PAGE = "views/adjudication.py", "views/committee.py"
-ASSIGN_PAGE = "views/assignments.py"
+ASSIGN_PAGE, OUTCOME_PAGE = "views/assignments.py", "views/results.py"
 
 
 def next_page(
@@ -246,6 +252,7 @@ def next_page(
     *,
     review: str | None = None,
     assigns: bool = False,
+    signs_off: bool = False,
 ) -> tuple[str, str, str] | None:
     """Where the person looking at this case acts next: (page, link text, icon), or None
     when there is nothing for them to do. Matches next_step(): only states in which this
@@ -253,6 +260,8 @@ def next_page(
     is open."""
     if assigns and state == State.READY_FOR_ADJUDICATION:  # P-65
         return (ASSIGN_PAGE, "Assign adjudicators", ":material/assignment_ind:")
+    if signs_off and state == State.OUTCOME:  # P-65
+        return (OUTCOME_PAGE, "Sign off the outcome", ":material/verified:")
     if role == "site":
         return {
             State.AWAITING_DOCUMENTS: (DOCUMENTS_PAGE, "Upload documents", ":material/upload:"),

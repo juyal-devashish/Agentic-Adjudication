@@ -112,8 +112,18 @@ def holders(store, cid) -> tuple[str, str]:
     return rnd.holders["1"], rnd.holders["2"]
 
 
+def sign_off(runner, cid: str, who: str = CHAIR) -> None:
+    """The committee Chair signs the outcome off as the page shows it (P-65)."""
+    runner.flow4.sign_off(cid, who, "demo", shown=runner.flow4.proposed(cid)[1])
+
+
 def finish(runner, times: int = 3) -> None:
-    for _ in range(times):  # outcome, export, acknowledgement: one runner step each
+    """The Chair signs off every outcome waiting for it (P-65); then the outcome, the export
+    and the acknowledgement, one runner step each."""
+    for cs in runner.pipeline.store.list_case_states(State.OUTCOME):
+        if runner.flow4.signed_off(cs.case_id) is None:
+            sign_off(runner, cs.case_id)
+    for _ in range(times):
         runner.run_case_steps()
 
 

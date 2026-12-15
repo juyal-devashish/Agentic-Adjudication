@@ -26,10 +26,12 @@ PAGE_TAB = {
     wording.ADJ_PAGE: "review",
     wording.COMMITTEE_PAGE: "committee",
     wording.ASSIGN_PAGE: "assignments",
+    wording.OUTCOME_PAGE: "outcome",
 }
 # A Slack or e-mail Task names its app page (Workspace.link); the same step's tab.
 TASK_TAB = {"documents": "documents", "qc": "qc", "adjudicate": "review",
-            "committee": "committee", "assignments": "assignments"}  # fmt: skip
+            "committee": "committee", "assignments": "assignments",
+            "outcome": "outcome"}  # fmt: skip
 
 
 # -- sign-in --------------------------------------------------------------------------------
@@ -179,6 +181,7 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
     role = me["role"]
     review = my_review(svc, me, cid)
     assigns = role in svc.flow3.assigners() and svc.flow3.waits_for_assignment(cid)
+    signs_off = cs.state == State.OUTCOME and me["id"] == svc.flow3.chair()
     sentence = wording.next_step(
         role,
         cs.state,
@@ -188,8 +191,9 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
         has_files=bool(documents_of(svc.store, cid).files),
         review=review,
         assigns=assigns,
+        signs_off=signs_off,
     )
-    target = wording.next_page(role, cs.state, review=review, assigns=assigns)
+    target = wording.next_page(role, cs.state, review=review, assigns=assigns, signs_off=signs_off)
     facts = [
         {"label": "Status", "value": state_words(cs.state, role), "ink": ink(cs.state, role),
          "since": cs.state_since},

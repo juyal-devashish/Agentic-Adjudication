@@ -22,6 +22,7 @@ const OLD_PAGES: Record<string, string> = {
   adjudicate: "review",
   committee: "committee",
   assignments: "assignments",
+  outcome: "outcome",
   record: "record",
 };
 
