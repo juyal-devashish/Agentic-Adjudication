@@ -19,6 +19,8 @@ For Nirav Darji, 15 Dec 2026. At the 14 December review you asked for three chan
 
 **To decide**
 - Should the CEC Coordinator be able to make the first assignment as well, or only the Data Manager?
+- Once the reviews have started, the Data Manager can no longer change the assignment; only the CEC Coordinator can move an open review, with a reason. Should the Data Manager also be able to change it until an adjudicator has opened or saved their review?
+- If a case carries a flag (for example a possible duplicate), the Data Manager's task for it shows the flag first. "Assign the adjudicators" appears once the flag is dealt with.
 - Adjudicator 3 is still chosen by code, as the next adjudicator who has not reviewed the case. Should the Data Manager assign Adjudicator 3 by hand too?
 - After more data, and for a re-adjudication, the same adjudicators are reassigned automatically (RDJ-01). Is that still right?
 - The demo always asks for two adjudicators. Studies with one reviewer (ADJ-12) are not built.

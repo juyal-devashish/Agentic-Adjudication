@@ -337,3 +337,19 @@ def test_the_status_line_follows_the_adjudicators_own_review(reviewing, monkeypa
         assert line in html_text(at) and "may be open" not in html_text(at), uid
         links = [p.proto.label for p in at.get("page_link")]
         assert ("Open the adjudication form" in links) == (uid == a3), (uid, links)
+
+
+def test_the_streamlit_fallback_sends_assigning_and_the_sign_off_to_the_web_app(reviewing):
+    """P-65: the Data Manager's assignment and the Chair's sign-off are only in the web app;
+    the fallback lists the Chair's task without a broken Open button."""
+    runner, store, cid = reviewing
+    rnd = current_round(store, cid)
+    for slot in ("1", "2"):
+        runner.flow3.sign_review(cid, rnd.holders[slot], "demo", answers())
+    runner.run_case_steps()  # compared: the outcome waits for the Chair
+    assert store.state(cid).state == State.OUTCOME
+    at = as_user("adj.okafor", "views/adjudication.py")
+    assert not at.exception
+    shown = text(at) + "\n".join(c.value for c in at.caption)
+    assert "Sign off the outcome" in shown and "In the web app" in shown
+    assert not [b for b in at.button if b.label == f"Open {cid}"]

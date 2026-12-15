@@ -29,6 +29,7 @@ from adjud.documents import documents_of
 from adjud.edc_pull import pull
 from adjud.events import Clock, utc_now
 from adjud.flow3 import Flow3, assigned_cases, current_round
+from adjud.flow4 import Flow4
 from adjud.intake import ImportResult, IntakePipeline
 from adjud.paths import DataPaths
 from adjud.store import FileCaseStore, write_atomic
@@ -265,6 +266,7 @@ class Workspace:
         self.store: FileCaseStore = self.pipe.store
         self.people = Directory(self.paths.config, self.paths.root / "slack", self.study)
         self.flow3 = Flow3(self.store, self.paths.config, self.study)
+        self.flow4 = Flow4(self.store, self.paths.config, self.study)
 
     # -- who sees what (as the app's Context.sees) ------------------------------------------
 
@@ -364,7 +366,8 @@ class Workspace:
             if (state == State.CEC_MEETING and person.get("chair") and meeting is not None
                     and meeting["data"]["quorum_met"]):  # fmt: skip
                 return Task(cid, "Sign the committee's consensus", "committee")
-            if state == State.OUTCOME and person["id"] == self.flow3.chair():  # P-65
+            if (state == State.OUTCOME and person["id"] == self.flow3.chair()
+                    and self.flow4.waits_for_sign_off(cid)):  # P-65  # fmt: skip
                 return Task(cid, "Sign off the outcome", "outcome")
         return None
 

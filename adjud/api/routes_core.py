@@ -181,7 +181,7 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
     role = me["role"]
     review = my_review(svc, me, cid)
     assigns = role in svc.flow3.assigners() and svc.flow3.waits_for_assignment(cid)
-    signs_off = cs.state == State.OUTCOME and me["id"] == svc.flow3.chair()
+    signs_off = me["id"] == svc.flow3.chair() and svc.flow4.waits_for_sign_off(cid)
     sentence = wording.next_step(
         role,
         cs.state,

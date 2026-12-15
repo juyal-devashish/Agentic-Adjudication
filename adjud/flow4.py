@@ -157,12 +157,16 @@ class Flow4:
         return next((e for e in reversed(_since_last_assignment(self.store.events(case_id)))
                      if e["type"] == "outcome.signed"), None)  # fmt: skip
 
+    def waits_for_sign_off(self, case_id: str) -> bool:
+        return (self.store.state(case_id).state == State.OUTCOME
+                and self.signed_off(case_id) is None)  # fmt: skip
+
     def sign_off(self, case_id: str, user_id: str, password: str, *,
                  shown: dict[str, Any] | None) -> None:  # fmt: skip
         """The committee Chair signs the outcome off (P-65). `shown` is the outcome file
         reference on their screen: refused if the outcome derived now differs."""
         user = load_users(self.config_dir).get(user_id)
-        if user is None or user["role"] != "adjudicator" or not user.get("chair"):
+        if user is None or user_id != self.flow3.chair():  # the same Chair as the consensus
             raise SignatureRefused("only the committee Chair can sign off the outcome")
         if self.store.state(case_id).state != State.OUTCOME:
             raise Flow4Refused("the outcome is not waiting for sign-off")

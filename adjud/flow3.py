@@ -1,6 +1,7 @@
 """Flow 3: adjudication (spec §6.5, §6.6; plan P-41 to P-49).
 
-People adjudicate; code assigns, compares and routes. No AI takes part (P-49).
+People adjudicate; the Data Manager assigns a case's first round (P-65); code compares and
+routes. No AI takes part (P-49).
 
 Automatic steps, run by the runner:
     start_round     READY_FOR_ADJUDICATION → ADJ_REVIEW after more data or for a
