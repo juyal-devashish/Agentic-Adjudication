@@ -55,13 +55,13 @@ if ctx.case_id is None:
         )
     if not rows:
         st.write(
-            "No case is in adjudication yet. Reviews are assigned automatically, by "
-            "round-robin, as soon as a case is ready for adjudication."
+            "No case is in adjudication yet. The Data Manager assigns a case's adjudicators "
+            "in the web app once it is ready for adjudication."
         )
     else:
         st.write(
-            "Reviews are assigned automatically, by round-robin, never to an adjudicator "
-            "from the case's site. Select a case in the sidebar to reassign a review."
+            "The Data Manager assigns the adjudicators in the web app, never one from the "
+            "case's site. Select a case in the sidebar to reassign a review."
         )
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     st.stop()

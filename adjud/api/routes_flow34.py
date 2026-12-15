@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from adjud import wording
 from adjud.api.access import CaseId, Me, SessionPerson, Svc, role
-from adjud.flow3 import Round, current_round
+from adjud.flow3 import REQUIRED, Round, current_round
 from adjud.flow4 import outcomes
 from adjud.forms import Form, FormField
 from adjud.handoff import read_manifest
@@ -31,6 +31,24 @@ from adjud.workflow import State, state_words
 router = APIRouter(prefix="/api")
 
 Coordinator = Annotated[SessionPerson, Depends(role("cec_coordinator"))]
+
+
+def _assigner(me: Me, svc: Svc) -> SessionPerson:
+    """Who assigns a first round's adjudicators (P-65): the Data Manager, and the Safety
+    Specialist where the study allows it."""
+    if me["role"] not in svc.flow3.assigners():
+        raise HTTPException(403, "Adjudicators are assigned by the Data Manager.")
+    return me
+
+
+def _assignments_reader(me: Me, svc: Svc) -> SessionPerson:
+    if me["role"] == "cec_coordinator" or me["role"] in svc.flow3.assigners():
+        return me
+    raise HTTPException(403, "This step is for the Data Manager or the CEC Coordinator.")
+
+
+Assigner = Annotated[SessionPerson, Depends(_assigner)]
+AssignmentsReader = Annotated[SessionPerson, Depends(_assignments_reader)]
 Adjudicator = Annotated[SessionPerson, Depends(role("adjudicator"))]
 # Who reads the Flow 3 package: the adjudicators assigned (the case gate) and the Coordinator.
 PackageReader = Annotated[SessionPerson, Depends(role("adjudicator", "cec_coordinator"))]
@@ -195,16 +213,41 @@ def _shown_token(state: State, rnd: Round, free: list[str]) -> str:
     return hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def _choice(svc: Svc, cid: str, me: SessionPerson) -> dict[str, Any] | None:
+    """The first round's adjudicators as chosen so far, and who may still be chosen: every
+    adjudicator of the study, except one from the case's site (ASN-03)."""
+    flow3 = svc.flow3
+    if not flow3.waits_for_assignment(cid):
+        return None
+    names = _names(svc)
+    chosen = flow3.chosen(cid)
+    pool = flow3.pool(cid)
+    adjudicators = [u for u in svc.users() if u["role"] == "adjudicator"]
+    return {
+        "required": REQUIRED,
+        "chosen": [{"value": u, "label": names.get(u, u)} for u in chosen],
+        "eligible": [{"value": u["id"], "label": u["name"]} for u in adjudicators
+                     if u["id"] in pool and u["id"] not in chosen],
+        "excluded": [{"label": u["name"], "why": "works at the case's site"}
+                     for u in adjudicators if u["id"] not in pool],
+        "package_ready": flow3.package_ready(cid),
+        "can_assign": me["role"] in flow3.assigners(),
+    }  # fmt: skip
+
+
 @router.get("/cases/{case_id}/assignments")
-def assignments(cid: CaseId, _me: Coordinator, svc: Svc) -> dict[str, Any]:
+def assignments(cid: CaseId, me: AssignmentsReader, svc: Svc) -> dict[str, Any]:
     rnd = current_round(svc.store, cid)
     if rnd is None:
-        return {"started": False}
+        return {"started": False, "choice": _choice(svc, cid, me)}
     state = svc.store.state(cid).state
     names = _names(svc)
     free = [u for u in svc.flow3.pool(cid) if u not in rnd.holders.values()]
+    first = next(e for e in svc.store.events(cid) if e["type"] == "adjudication.assigned")
     return {
         "started": True,
+        "assigned_by": names.get(first["actor"]),  # None: by round-robin, before P-65
+        "is_coordinator": me["role"] == "cec_coordinator",
         "round": rnd.number,
         "passes": rnd.passes,
         "reviews": [{"slot": s, "who": names.get(rnd.holders[s], rnd.holders[s]),
@@ -215,6 +258,41 @@ def assignments(cid: CaseId, _me: Coordinator, svc: Svc) -> dict[str, Any]:
         "token": _shown_token(state, rnd, free),
         "closed": state == State.CLOSED,
     }  # fmt: skip
+
+
+class Chosen(BaseModel):
+    adjudicators: list[str]
+
+
+class Unchosen(BaseModel):
+    adjudicator: str
+
+
+def _chosen_words(svc: Svc, cid: str) -> str:
+    n = len(svc.flow3.chosen(cid))
+    left = REQUIRED - n
+    return f"{n} of {REQUIRED} chosen." + (
+        " Start the reviews when you are ready." if not left else f" Choose {left} more."
+    )
+
+
+@router.post("/cases/{case_id}/assignments/add")
+def add_adjudicators(cid: CaseId, body: Chosen, me: Assigner, svc: Svc) -> dict[str, str]:
+    svc.flow3.add_adjudicators(cid, me["id"], body.adjudicators)
+    return {"text": _chosen_words(svc, cid)}
+
+
+@router.post("/cases/{case_id}/assignments/remove")
+def remove_adjudicator(cid: CaseId, body: Unchosen, me: Assigner, svc: Svc) -> dict[str, str]:
+    svc.flow3.remove_adjudicator(cid, me["id"], body.adjudicator)
+    name = _names(svc).get(body.adjudicator, body.adjudicator)
+    return {"text": f"{name} taken off. {_chosen_words(svc, cid)}"}
+
+
+@router.post("/cases/{case_id}/assignments/start")
+def start_reviews(cid: CaseId, me: Assigner, svc: Svc) -> dict[str, str]:
+    svc.flow3.start_reviews(cid, me["id"])
+    return {"text": "Reviews started. Both adjudicators are notified."}
 
 
 class Reassignment(BaseModel):
@@ -369,6 +447,24 @@ def _export_words(svc: Svc, cid: str, rnd_number: int) -> str | None:
     return f"Exported to the EDC{corr} ({sent[0]['data']['to']}){ack}."
 
 
+def _outcome_rows(record: dict[str, Any]) -> list[dict[str, str]]:
+    return [{"Question": v["label"], "Final answer": v["words"], "Decided by": HOW[v["how"]],
+             "Signed by": "; ".join(f"{x['role']}: {x['signer']}" for x in v["sources"])}
+            for v in record["values"].values()]  # fmt: skip
+
+
+class SignOff(BaseModel):
+    password: str
+    shown: dict[str, Any]
+
+
+@router.post("/cases/{case_id}/outcome/sign-off")
+def sign_off(cid: CaseId, body: SignOff, me: Adjudicator, svc: Svc) -> dict[str, str]:
+    """Only the committee Chair signs the outcome off (P-65); Flow4 checks the designation."""
+    svc.flow4.sign_off(cid, me["id"], body.password, shown=body.shown)
+    return {"text": "Outcome signed off. It is exported to the EDC next."}
+
+
 @router.get("/cases/{case_id}/outcome")
 def outcome(cid: CaseId, me: NotSite, svc: Svc) -> dict[str, Any]:
     """Rounds, reviews and the outcome with where each value came from (OUT-01, RDJ-05); an
@@ -388,16 +484,27 @@ def outcome(cid: CaseId, me: NotSite, svc: Svc) -> dict[str, Any]:
             "reviews": [] if hidden else reviews, "hidden": hidden, "outcomes": []}  # fmt: skip
     if hidden:
         return out
+    chair = svc.flow3.chair()
+    if state == State.OUTCOME:  # P-65: the committee Chair signs it off; others read it
+        proposed, ref = svc.flow4.proposed(cid)
+        signed = svc.flow4.signed_off(cid)
+        out["sign_off"] = {
+            "rows": _outcome_rows(proposed),
+            "related": bool(proposed["related"]),
+            "chair": names.get(chair or "", "the committee Chair"),
+            "can_sign": me["id"] == chair and signed is None,
+            "signed": f"Signed off by {signed['signature']['signer']} on {_when(signed['at'])}."
+            if signed else None,
+            "shown": ref,
+        }  # fmt: skip
     for o in reversed(outcomes(svc.store, cid)):
         record = svc.store.get_json(cid, o["outcome"]["path"])
+        off = o.get("signed_off")
         out["outcomes"].append({
             "round": o["round"],
             "superseded": o["superseded"],
-            "rows": [{"Question": v["label"], "Final answer": v["words"],
-                      "Decided by": HOW[v["how"]],
-                      "Signed by": "; ".join(f"{x['role']}: {x['signer']}"
-                                             for x in v["sources"])}
-                     for v in record["values"].values()],
+            "signed_off": f"Signed off by {off['signer']}, committee Chair." if off else None,
+            "rows": _outcome_rows(record),
             "related": bool(record["related"]),
             "export": _export_words(svc, cid, o["round"]),
             "note": f"Derivation {record['derivation']}, form {record['form']['id']} "

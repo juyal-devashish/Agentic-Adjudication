@@ -255,6 +255,9 @@ def your_tasks(ctx: Context, here: str) -> None:
             words.markdown(task.words)
             if task.case_id is None and task.page == here:
                 continue
+            if task.page not in ROLE_PAGES[ctx.role]:  # assigning, the Chair's sign-off (P-65)
+                action.caption("In the web app")
+                continue
             label = f"Open {task.case_id}" if task.case_id else f"Open {PAGES[task.page][1]}"
             if action.button(label, key=f"task_{task.page}_{task.case_id}"):
                 if task.case_id:

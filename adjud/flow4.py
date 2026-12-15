@@ -1,14 +1,18 @@
 """Flow 4: outcome, export and close; re-adjudication (spec §6.7, §6.8; plan P-50, P-51).
 
 Automatic steps, run by the runner:
-    derive_outcome  OUTCOME → EXPORT: each final value from the signed answers it came
-                    from (agreed, Adjudicator 3 or committee), with the derivation version;
-                    a "related" outcome is e-mailed to pharmacovigilance (no clinical content)
+    derive_outcome  OUTCOME → EXPORT once the committee Chair has signed the outcome off:
+                    each final value from the signed answers it came from (agreed,
+                    Adjudicator 3 or committee), with the derivation version; a "related"
+                    outcome is e-mailed to pharmacovigilance (no clinical content)
     export          the outcome as a CSV for the EDC, in exports/edc/ (P-50: file only)
     acknowledge     the mock EDC accepts the file and writes its acknowledgement →
                     CLOSED, and a completion e-mail goes out
 
-Human action:
+Human actions:
+    sign_off               the committee Chair, and only the Chair, signs the outcome as code
+                           derived it, before anything is exported (P-65, Nirav Darji,
+                           14 Dec 2026); everyone else reads it
     start_readjudication   the CEC Coordinator, signed, with a reason: CLOSED →
                            READY_FOR_ADJUDICATION, round n+1 with the same adjudicators.
                            Nothing from earlier rounds changes; their outcome is superseded.
@@ -34,6 +38,8 @@ SYSTEM_OUTCOME = "system:outcome"
 SYSTEM_EDC = "system:edc-mock"
 DERIVATION = "outcome-v1"
 READJ_MEANING = "Re-adjudication started"
+SIGNOFF_MEANING = "Adjudication outcome signed off by the committee Chair"
+OUTCOME_CHANGED = "the outcome changed since you opened it; check it again"
 DECIDING = ("comparison.agreed", "adj3.resolved", "consensus.signed")
 
 
@@ -139,15 +145,66 @@ class Flow4:
             and values.get(related.get("field"), {}).get("value") == related.get("value"),
         }
 
-    def derive_outcome(self, case_id: str) -> dict[str, Any]:
+    def proposed(self, case_id: str) -> tuple[dict[str, Any], dict[str, str]]:
+        """The outcome as code derives it now, and the file reference it is signed and
+        stored under: what the Chair sees and signs off."""
         outcome = self.derive(case_id)
-        prior = [o for o in outcomes(self.store, case_id) if o["round"] < outcome["round"]]
         rel = f"outcome/outcome_round{outcome['round']}.json"
+        return outcome, {"path": rel, "sha256": sha256_bytes(json_bytes(outcome))}
+
+    def signed_off(self, case_id: str) -> dict[str, Any] | None:
+        """The Chair's sign-off of this round's outcome, if given."""
+        return next((e for e in reversed(_since_last_assignment(self.store.events(case_id)))
+                     if e["type"] == "outcome.signed"), None)  # fmt: skip
+
+    def waits_for_sign_off(self, case_id: str) -> bool:
+        return (self.store.state(case_id).state == State.OUTCOME
+                and self.signed_off(case_id) is None)  # fmt: skip
+
+    def sign_off(self, case_id: str, user_id: str, password: str, *,
+                 shown: dict[str, Any] | None) -> None:  # fmt: skip
+        """The committee Chair signs the outcome off (P-65). `shown` is the outcome file
+        reference on their screen: refused if the outcome derived now differs."""
+        user = load_users(self.config_dir).get(user_id)
+        if user is None or user_id != self.flow3.chair():  # the same Chair as the consensus
+            raise SignatureRefused("only the committee Chair can sign off the outcome")
+        if self.store.state(case_id).state != State.OUTCOME:
+            raise Flow4Refused("the outcome is not waiting for sign-off")
+        if self.signed_off(case_id) is not None:
+            raise Flow4Refused("the outcome is already signed off")
+        outcome, ref = self.proposed(case_id)
+        if shown != ref:
+            raise Flow4Refused(OUTCOME_CHANGED)
+        # signed first: a wrong password writes nothing
+        signature = sign(user, password, SIGNOFF_MEANING, [{"name": "outcome", **ref}])
+
+        def still_waiting(prior: list[dict[str, Any]]) -> None:  # signed in another tab
+            if replay(prior).state != State.OUTCOME:
+                raise Flow4Refused("the outcome is not waiting for sign-off")
+            if any(e["type"] == "outcome.signed" for e in _since_last_assignment(prior)):
+                raise Flow4Refused("the outcome is already signed off")
+
+        self.store.put_json_once(case_id, ref["path"], outcome)
+        self._event(case_id, "outcome.signed", user_id,
+                    {"round": outcome["round"], "outcome": ref}, still_waiting,
+                    signature=signature)  # fmt: skip
+
+    def derive_outcome(self, case_id: str) -> dict[str, Any]:
+        signed = self.signed_off(case_id)
+        if signed is None:
+            raise Flow4Refused("the outcome waits for the committee Chair's sign-off")
+        outcome, ref = self.proposed(case_id)
+        if ref != signed["data"]["outcome"]:  # the signed answers cannot change; be sure
+            raise Flow4Refused("the outcome differs from the one the Chair signed off")
+        prior = [o for o in outcomes(self.store, case_id) if o["round"] < outcome["round"]]
+        rel = ref["path"]
         sha = self.store.put_json_once(case_id, rel, outcome)
         self._event(case_id, "outcome.derived", SYSTEM_OUTCOME,
                     {"round": outcome["round"], "outcome": {"path": rel, "sha256": sha},
                      "derivation": DERIVATION, "related": outcome["related"],
-                     "corrects": prior[-1]["outcome"] if prior else None})  # fmt: skip
+                     "corrects": prior[-1]["outcome"] if prior else None,
+                     "signed_off": {"event_seq": signed["seq"],
+                                    "signer": signed["signature"]["signer"]}})  # fmt: skip
         if outcome["related"]:  # OUT-03: the mailbox, never the case's clinical content
             self.flow3._notify(case_id, "mailbox:pharmacovigilance", "outcome_for_pv",
                                SYSTEM_OUTCOME)  # fmt: skip
@@ -210,7 +267,8 @@ class Flow4:
 
     def pending(self) -> list[tuple[str, str]]:
         """(case, step) for the runner: derive, export or acknowledge."""
-        out = [(cs.case_id, "derive") for cs in self.store.list_case_states(State.OUTCOME)]
+        out = [(cs.case_id, "derive") for cs in self.store.list_case_states(State.OUTCOME)
+               if self.signed_off(cs.case_id) is not None]  # fmt: skip
         for cs in self.store.list_case_states(State.EXPORT):
             types = [e["type"] for e in self.store.events(cs.case_id)]
             last = max(i for i, t in enumerate(types) if t == "outcome.derived")

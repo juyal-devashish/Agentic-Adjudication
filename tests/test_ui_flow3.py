@@ -14,7 +14,7 @@ from adjud.flow3 import current_round
 from adjud.paths import DataPaths
 from adjud.runner import Runner
 from adjud.workflow import State
-from tests.test_flow3 import SITE, answers, pdf, through_qc
+from tests.test_flow3 import SITE, answers, finish, pdf, through_qc
 from tests.test_ui import ROOT, html_text, run
 from tools.reset_demo import DEMO_AES, reset
 
@@ -89,8 +89,8 @@ def test_the_site_never_sees_who_adjudicates(reviewing):
     rnd = current_round(store, cid)
     for slot in ("1", "2"):
         runner.flow3.sign_review(cid, rnd.holders[slot], "demo", answers())
-    for _ in range(4):
-        runner.run_case_steps()
+    runner.run_case_steps()  # compared: they agree
+    finish(runner)  # the Chair's sign-off (P-65), the outcome, the export, the acknowledgement
     assert store.state(cid).state == State.CLOSED
     at = as_user(SITE, "views/results.py", cid)
     shown = text(at) + tables(at)
@@ -105,7 +105,8 @@ def test_the_site_never_sees_who_adjudicates(reviewing):
 
 FLOW34_MESSAGES = ("More information was requested for an adjudication",
                    "A case needs the adjudication committee", "Adjudication complete",
-                   "Re-adjudication started")  # fmt: skip
+                   "Re-adjudication started", "An adjudication outcome needs your sign-off",
+                   "A case is ready: assign its adjudicators")  # fmt: skip
 FLOW34_PEOPLE = ("Adjudicator A", "Adjudicator B", "Adjudicator C", "CEC Coordinator", "EDC (mock)")
 
 
@@ -128,8 +129,8 @@ def test_the_site_record_hides_the_outcome_and_re_adjudication_e_mails(reviewing
     rnd = current_round(store, cid)
     for slot in ("1", "2"):
         runner.flow3.sign_review(cid, rnd.holders[slot], "demo", answers())
-    for _ in range(4):
-        runner.run_case_steps()
+    runner.run_case_steps()  # compared: they agree
+    finish(runner)  # the Chair's sign-off (P-65), the outcome, the export, the acknowledgement
     assert store.state(cid).state == State.CLOSED
     runner.flow4.start_readjudication(cid, "cec.sofia", "demo", "New ECG found.")
     runner.run_case_steps()
@@ -336,3 +337,19 @@ def test_the_status_line_follows_the_adjudicators_own_review(reviewing, monkeypa
         assert line in html_text(at) and "may be open" not in html_text(at), uid
         links = [p.proto.label for p in at.get("page_link")]
         assert ("Open the adjudication form" in links) == (uid == a3), (uid, links)
+
+
+def test_the_streamlit_fallback_sends_assigning_and_the_sign_off_to_the_web_app(reviewing):
+    """P-65: the Data Manager's assignment and the Chair's sign-off are only in the web app;
+    the fallback lists the Chair's task without a broken Open button."""
+    runner, store, cid = reviewing
+    rnd = current_round(store, cid)
+    for slot in ("1", "2"):
+        runner.flow3.sign_review(cid, rnd.holders[slot], "demo", answers())
+    runner.run_case_steps()  # compared: the outcome waits for the Chair
+    assert store.state(cid).state == State.OUTCOME
+    at = as_user("adj.okafor", "views/adjudication.py")
+    assert not at.exception
+    shown = text(at) + "\n".join(c.value for c in at.caption)
+    assert "Sign off the outcome" in shown and "In the web app" in shown
+    assert not [b for b in at.button if b.label == f"Open {cid}"]

@@ -23,11 +23,13 @@ from urllib.parse import urlencode
 
 import yaml
 
+from adjud import roles
 from adjud.chain import ChainedLog
 from adjud.documents import documents_of
 from adjud.edc_pull import pull
 from adjud.events import Clock, utc_now
 from adjud.flow3 import Flow3, assigned_cases, current_round
+from adjud.flow4 import Flow4
 from adjud.intake import ImportResult, IntakePipeline
 from adjud.paths import DataPaths
 from adjud.store import FileCaseStore, write_atomic
@@ -264,6 +266,7 @@ class Workspace:
         self.store: FileCaseStore = self.pipe.store
         self.people = Directory(self.paths.config, self.paths.root / "slack", self.study)
         self.flow3 = Flow3(self.store, self.paths.config, self.study)
+        self.flow4 = Flow4(self.store, self.paths.config, self.study)
 
     # -- who sees what (as the app's Context.sees) ------------------------------------------
 
@@ -274,7 +277,7 @@ class Workspace:
             return [cs for cs in states if cs.case_id in mine]
         if person["role"] == "site":
             return [cs for cs in states if _site_of(cs.subject) == str(person.get("site"))]
-        if person["role"] == "study_admin":  # builds forms; no clinical content (P-62)
+        if not roles.sees_cases(person["role"]):  # study set-up: no clinical content (P-62)
             return []
         return states
 
@@ -336,6 +339,9 @@ class Workspace:
             ):
                 return Task(cid, "Upload the documents", "documents")  # every file removed
             return Task(cid, site_steps[state], "documents") if state in site_steps else None
+        if role in self.flow3.assigners() and state == State.READY_FOR_ADJUDICATION:
+            if current_round(self.store, cid) is None:  # P-65: assigned by hand
+                return Task(cid, "Assign the adjudicators", "assignments")
         if role == "safety_specialist":
             if state == State.QC_REVIEW:
                 word = self.suggested(cid)
@@ -360,6 +366,9 @@ class Workspace:
             if (state == State.CEC_MEETING and person.get("chair") and meeting is not None
                     and meeting["data"]["quorum_met"]):  # fmt: skip
                 return Task(cid, "Sign the committee's consensus", "committee")
+            if (state == State.OUTCOME and person["id"] == self.flow3.chair()
+                    and self.flow4.waits_for_sign_off(cid)):  # P-65  # fmt: skip
+                return Task(cid, "Sign off the outcome", "outcome")
         return None
 
     def next_step(self, person: dict[str, Any], case_id: str) -> str:

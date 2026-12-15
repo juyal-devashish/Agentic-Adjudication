@@ -63,7 +63,7 @@ The difference between the Narrative Draft and the signed Narrative, shown as a 
 _Avoid_: revision, correction
 
 **AE Form**:
-A study's form holding a case's adverse event data (event term, onset, seriousness, outcome, causality and so on), filled from the EDC where its fields are mapped and completed by the Data Manager. Built by the Study Administrator; each published version is fixed. Not the adjudication form, which the Adjudicators answer.
+A study's form holding a case's adverse event data (event term, onset, seriousness, outcome, causality and so on), filled from the EDC where its fields are mapped and completed by the Data Manager. Built by the Study Administrator or the Database Programmer; each published version is fixed. Not the adjudication form, which the Adjudicators answer.
 _Avoid_: CRF, eCRF (the EDC's own forms), case form
 
 **Form Library**:
@@ -77,7 +77,7 @@ An independent clinician who reviews a case and answers the adjudication form. *
 _Avoid_: reviewer (alone), assessor
 
 **Assignment**:
-Giving a case's Round to Adjudicators 1 and 2, never from the case's site. It starts Flow 3; a reassignment moves one review to another Adjudicator, with a reason.
+Giving a case's Round to Adjudicators 1 and 2, never from the case's site. The Data Manager chooses them for a case's first Round and then starts the reviews; until then a choice can be taken off and nobody is told. It starts Flow 3; a reassignment moves one review to another Adjudicator, with a reason.
 _Avoid_: reviewer assignment, allocation
 
 **Independent Review**:
@@ -105,7 +105,7 @@ One adjudication of a case, from assignment to Outcome. Re-adjudication starts t
 _Avoid_: cycle, iteration
 
 **Outcome**:
-The final answer to each compared question, with where it came from: both reviews agreed, Adjudicator 3 matched one of them, or the Consensus.
+The final answer to each compared question, with where it came from: both reviews agreed, Adjudicator 3 matched one of them, or the Consensus. The committee's Chair signs it off before it leaves the tool.
 _Avoid_: result, decision (alone), verdict
 
 **Superseded Outcome**:

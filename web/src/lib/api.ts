@@ -55,6 +55,7 @@ export type Person = {
   site: string | null;
   site_name: string | null;
   chair: boolean;
+  permissions: string[];
 };
 
 export type Session = { person: Person; study: string; organisation: string; pages: string[] };

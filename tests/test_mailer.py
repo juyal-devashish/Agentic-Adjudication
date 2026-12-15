@@ -145,3 +145,23 @@ def test_a_notice_about_no_case_names_no_case(tmp_path):
     body = msg.get_content()
     assert "case -" not in body.lower() and "Case None" not in body
     assert "Open the app: http://localhost:8501/import?role=data_manager" in body
+
+
+def test_the_assignment_and_sign_off_notices_are_mailed_with_their_pages(pipe):
+    """P-65: the Data Manager is asked to assign, and the Chair to sign off the outcome; each
+    e-mail opens that page and carries no clinical content (case, task and link only)."""
+    from adjud.notify import Outbox
+
+    out = Outbox(pipe.store.paths, "DEMO01", clock=pipe.clock)
+    out.queue("DEMO01-0001", "role:data_manager", "adjudicators_to_assign", page="assignments")
+    out.queue("DEMO01-0001", "user:adj.okafor", "outcome_to_sign", "adjudicator", "outcome")
+    client = FakeSmtp()
+    assert mailer(pipe, client).deliver_pending()["failed"] == 0
+    assign = next(m for m in client.sent if "assign its adjudicators" in m["Subject"])
+    assert "data.manager@" in assign["To"]
+    assert "/assignments?role=data_manager&case=DEMO01-0001" in assign.get_content()
+    chair = next(m for m in client.sent if "needs your sign-off" in m["Subject"])
+    assert "adjudicator.a@" in chair["To"]
+    assert "/outcome?role=adjudicator&user=adj.okafor&case=DEMO01-0001" in chair.get_content()
+    for m in (assign, chair):
+        assert "myocardial" not in m.get_content().lower()

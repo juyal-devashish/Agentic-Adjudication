@@ -29,9 +29,9 @@ export function Shell({ session, children }: { session: Session; children: React
     navigate("/signin");
   }
 
-  // The Study Administrator builds the AE forms and sees no case (P-62).
+  // The study set-up roles build the AE forms and see no case (P-62, P-65).
   const links =
-    person.role === "study_admin"
+    person.permissions.includes("build_forms")
       ? [{ to: "/forms", label: "AE forms" }]
       : [
           { to: "/tasks", label: "My tasks", count },

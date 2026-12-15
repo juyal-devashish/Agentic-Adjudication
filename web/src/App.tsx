@@ -22,6 +22,7 @@ const OLD_PAGES: Record<string, string> = {
   adjudicate: "review",
   committee: "committee",
   assignments: "assignments",
+  outcome: "outcome",
   record: "record",
 };
 
@@ -93,7 +94,7 @@ export function App() {
         <Route path="/" element={<Navigate to="/tasks" replace />} />
         <Route
           path="/tasks"
-          element={s.person.role === "study_admin" ? <Navigate to="/forms" replace /> : <Tasks session={s} />}
+          element={s.person.permissions.includes("build_forms") ? <Navigate to="/forms" replace /> : <Tasks session={s} />}
         />
         <Route path="/forms" element={<Forms session={s} />} />
         <Route path="/forms/:formId" element={<FormBuilder session={s} />} />

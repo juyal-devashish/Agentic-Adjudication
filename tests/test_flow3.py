@@ -53,13 +53,22 @@ def to_qc_review(runner, store, cid) -> str:
     return re.sub(r"\[Add[^\]]*\]", "Chest pain treated with a stent.", draft.decode())
 
 
-def through_qc(runner, store, cid) -> None:
+DM = "dm.dana"
+FIRST = ("adj.okafor", "adj.lindqvist")  # the pair round-robin chose before P-65
+
+
+def through_qc(runner, store, cid, chosen=FIRST) -> None:
     """De-identification, the site's signature and the Quality Check, up to READY and the
-    first adjudication step (the runner assigns in the same pass as the Flow 3 handoff)."""
+    first adjudication step: a first round's adjudicators are assigned by the Data Manager
+    (P-65); after more data the runner opens the reviews again for the same people."""
     text = to_qc_review(runner, store, cid)
     runner.flow2.sign_qc_pass(cid, SS, "demo", text, "Documents present")
     runner.run_case_steps()  # Flow 3 handoff
-    runner.run_case_steps()  # the reviews are assigned
+    if runner.flow3.waits_for_assignment(cid):
+        runner.flow3.add_adjudicators(cid, DM, list(chosen))
+        runner.flow3.start_reviews(cid, DM)
+    else:
+        runner.run_case_steps()  # the same reviewers again
 
 
 @pytest.fixture
@@ -103,8 +112,18 @@ def holders(store, cid) -> tuple[str, str]:
     return rnd.holders["1"], rnd.holders["2"]
 
 
+def sign_off(runner, cid: str, who: str = CHAIR) -> None:
+    """The committee Chair signs the outcome off as the page shows it (P-65)."""
+    runner.flow4.sign_off(cid, who, "demo", shown=runner.flow4.proposed(cid)[1])
+
+
 def finish(runner, times: int = 3) -> None:
-    for _ in range(times):  # outcome, export, acknowledgement: one runner step each
+    """The Chair signs off every outcome waiting for it (P-65); then the outcome, the export
+    and the acknowledgement, one runner step each."""
+    for cs in runner.pipeline.store.list_case_states(State.OUTCOME):
+        if runner.flow4.signed_off(cs.case_id) is None:
+            sign_off(runner, cs.case_id)
+    for _ in range(times):
         runner.run_case_steps()
 
 

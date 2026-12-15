@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Select, Stack, TextInput } from "@mantine/core";
+import { Alert, Button, Group, MultiSelect, Select, Stack, TextInput } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -8,10 +8,21 @@ import { Empty, ErrorNote, Loading, Quiet } from "../components/states";
 import { api } from "../lib/api";
 import type { TabProps } from "./CaseScreen";
 
+type Option = { value: string; label: string };
+type Choice = {
+  required: number;
+  chosen: Option[];
+  eligible: Option[];
+  excluded: { label: string; why: string }[];
+  package_ready: boolean;
+  can_assign: boolean;
+};
 type Data =
-  | { started: false }
+  | { started: false; choice: Choice | null }
   | {
       started: true;
+      assigned_by: string | null;
+      is_coordinator: boolean;
       round: number;
       passes: number;
       reviews: { slot: string; who: string; holder: string; signed: boolean }[];
@@ -21,8 +32,9 @@ type Data =
       closed: boolean;
     };
 
-/** The Coordinator's view of a case's reviews: who holds which, whether it is signed (never
- * what anyone answered), moving an open review, and starting a re-adjudication. */
+/** A case's reviews: the Data Manager chooses a first round's adjudicators and starts the
+ * reviews (P-65); then who holds which and whether it is signed (never what anyone
+ * answered). The Coordinator moves an open review and starts a re-adjudication. */
 export function Assignments({ caseId, session, refresh }: TabProps) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: [caseId, "assignments"], queryFn: () => api<Data>(`/cases/${caseId}/assignments`) });
@@ -37,17 +49,29 @@ export function Assignments({ caseId, session, refresh }: TabProps) {
   if (q.isPending) return <Loading what="the assignments" />;
   if (q.isError) return <ErrorNote error={q.error} retry={() => q.refetch()} />;
   const d = q.data;
-  if (!d.started)
-    return (
-      <Empty>
-        No review has been assigned on this case yet. Reviews are assigned automatically, by round-robin, never to an
-        adjudicator from the case's site, as soon as the case is ready for adjudication.
-      </Empty>
-    );
   const reload = () => {
     void qc.invalidateQueries({ queryKey: [caseId] });
     refresh();
   };
+  if (!d.started) {
+    if (!d.choice)
+      return (
+        <Empty>
+          No review has been assigned on this case yet. The Data Manager assigns the adjudicators once the case is ready
+          for adjudication.
+        </Empty>
+      );
+    return (
+      <>
+        {message && (
+          <Alert color={message.ok ? "green" : "red"} variant="light" mb="md" withCloseButton onClose={() => setMessage(null)}>
+            {message.text}
+          </Alert>
+        )}
+        <AssignByHand caseId={caseId} choice={d.choice} reload={reload} onMessage={setMessage} />
+      </>
+    );
+  }
   const chosen = slot ?? d.open_slots[0] ?? null;
 
   async function reassign() {
@@ -90,10 +114,14 @@ export function Assignments({ caseId, session, refresh }: TabProps) {
             Status: r.signed ? <span className="status good">Signed</span> : "Open",
           }))}
         />
-        <Quiet>Reviews are assigned by round-robin, never to an adjudicator from the case's site.</Quiet>
+        <Quiet>
+          {d.assigned_by
+            ? `Assigned by the ${d.assigned_by}. An adjudicator from the case's site is never assigned.`
+            : "Assigned by round-robin, never to an adjudicator from the case's site."}
+        </Quiet>
       </section>
 
-      {d.open_slots.length > 0 && (
+      {d.is_coordinator && d.open_slots.length > 0 && (
         <section className="section">
           <h2>Reassign an open review</h2>
           {d.free.length === 0 ? (
@@ -123,7 +151,7 @@ export function Assignments({ caseId, session, refresh }: TabProps) {
         </section>
       )}
 
-      {d.closed && (
+      {d.is_coordinator && d.closed && (
         <section className="section">
           <h2>Re-adjudicate</h2>
           <p className="measure">
@@ -156,6 +184,126 @@ export function Assignments({ caseId, session, refresh }: TabProps) {
               reload();
             }}
           />
+        </section>
+      )}
+    </>
+  );
+}
+
+/** The Data Manager chooses the adjudicators, can take one off again, and starts the reviews.
+ * Nobody is told, and no adjudicator sees the case, until the reviews start. */
+function AssignByHand({
+  caseId,
+  choice,
+  reload,
+  onMessage: setMessage,
+}: {
+  caseId: string;
+  choice: Choice;
+  reload: () => void;
+  onMessage: (m: { ok: boolean; text: string } | null) => void;
+}) {
+  const [adding, setAdding] = useState<string[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const left = choice.required - choice.chosen.length;
+
+  async function call(what: string, path: string, body?: unknown) {
+    setBusy(what);
+    try {
+      const r = await api<{ text: string }>(`/cases/${caseId}/assignments/${path}`, { body: body ?? {} });
+      setMessage({ ok: true, text: r.text });
+      setAdding([]);
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(null);
+      reload();
+    }
+  }
+
+  return (
+    <>
+      <section>
+        <h2>Assign adjudicators</h2>
+        <p className="measure">
+          {choice.can_assign
+            ? `Choose ${choice.required} adjudicators for this case, then start the reviews. They are told, and see the case, only when the reviews start; until then you can take a choice off again.`
+            : `Waiting for the Data Manager to choose ${choice.required} adjudicators and start the reviews.`}
+        </p>
+        <DataTable
+          empty="No adjudicator chosen yet."
+          rows={choice.chosen.map((c, i) => ({
+            Review: `Adjudicator ${i + 1}`,
+            Who: c.label,
+            "": choice.can_assign ? (
+              <Button
+                size="xs"
+                variant="subtle"
+                color="red"
+                loading={busy === c.value}
+                onClick={() => call(c.value, "remove", { adjudicator: c.value })}
+                aria-label={`Take ${c.label} off this case`}
+              >
+                Take off
+              </Button>
+            ) : (
+              ""
+            ),
+          }))}
+        />
+        <p className="measure" aria-live="polite">
+          {choice.chosen.length} of {choice.required} chosen.
+        </p>
+      </section>
+
+      {choice.can_assign && left > 0 && (
+        <section className="section">
+          <h2>Choose</h2>
+          {choice.eligible.length === 0 ? (
+            <Empty>No other adjudicator may review this case.</Empty>
+          ) : (
+            <Group align="flex-end" gap="md">
+              <MultiSelect
+                label={left === 1 ? "Adjudicator" : `Adjudicators (up to ${left})`}
+                data={choice.eligible}
+                value={adding}
+                onChange={setAdding}
+                maxValues={left}
+                placeholder={adding.length ? undefined : "Choose"}
+                w={320}
+                comboboxProps={{ withinPortal: true }}
+              />
+              <Button onClick={() => call("add", "add", { adjudicators: adding })} loading={busy === "add"} disabled={!adding.length}>
+                Add
+              </Button>
+            </Group>
+          )}
+          {choice.excluded.length > 0 && (
+            <Quiet>
+              Not shown:{" "}
+              {choice.excluded.map((x) => `${x.label} (${x.why})`).join(", ")}. An adjudicator never reviews a case from
+              their own site.
+            </Quiet>
+          )}
+        </section>
+      )}
+
+      {choice.can_assign && (
+        <section className="section">
+          <Button
+            onClick={() => call("start", "start")}
+            loading={busy === "start"}
+            disabled={left !== 0 || !choice.package_ready}
+          >
+            Start the reviews
+          </Button>
+          <Quiet>
+            {left !== 0
+              ? `Choose ${left} more to start the reviews.`
+              : choice.package_ready
+                ? "Both adjudicators are notified and their independent, blinded reviews open."
+                : "The case's adjudication package is still being prepared. This takes a few seconds."}
+          </Quiet>
         </section>
       )}
     </>

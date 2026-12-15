@@ -32,6 +32,7 @@ from adjud.ai.gateway import AiResult, Gateway
 from adjud.ai.tools import case_toolbox, dossier_page_text, output_pages, page_text
 from adjud.dossier import build_and_record, latest_dossier
 from adjud.events import EventDraft, sha256_bytes
+from adjud.flow3 import assigner_roles
 from adjud.handoff import latest_manifest_ref
 from adjud.notify import Outbox
 from adjud.qc import Checklist, run_checks
@@ -105,6 +106,7 @@ class Flow2:
     outbox: Outbox = field(init=False)
     checklist: Checklist = field(init=False)
     narrative_cfg: dict[str, Any] = field(init=False)
+    adjudication_cfg: dict[str, Any] = field(init=False)
 
     def __post_init__(self) -> None:
         self.outbox = Outbox(self.store.paths, self.study, clock=self.store.clock)
@@ -112,6 +114,7 @@ class Flow2:
         study_cfg = yaml.safe_load((self.config_dir / self.study / "study.yaml").read_text())
         self.narrative_cfg = {"min_statements": 3, "forbidden": [],
                               **(study_cfg.get("narrative") or {})}  # fmt: skip
+        self.adjudication_cfg = study_cfg.get("adjudication") or {}
         if self.gateway is None:
             self.gateway = Gateway.for_study(self.store, self.config_dir, self.study)
 
@@ -485,6 +488,10 @@ class Flow2:
         self._event(case_id, "handoff.flow3_ready", SYSTEM_QC,
                     {"manifest": {"path": rel, "sha256": sha}})  # fmt: skip
         self._notify(case_id, "role:safety_specialist", "ready_for_adjudication", SYSTEM_QC)
+        if not any(e["type"] == "adjudication.assigned" for e in self.store.events(case_id)):
+            for r in assigner_roles(self.adjudication_cfg):  # a first round: assigned by hand
+                self._notify(case_id, f"role:{r}", "adjudicators_to_assign", SYSTEM_QC,
+                             page="assignments")  # fmt: skip
         return manifest
 
     # -- Safety Specialist actions -----------------------------------------------------------

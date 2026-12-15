@@ -10,6 +10,7 @@ from datetime import date
 import pytest
 import yaml
 
+from adjud import roles
 from adjud.ae_form import AeFormDef, fill, origins
 from adjud.form_store import FormRefused, FormStore, library
 from adjud.integrity import verify_all
@@ -296,3 +297,31 @@ def test_only_the_study_administrator_builds_and_only_the_data_manager_submits(d
         t["key"] for t in client(demo, "site101.coord").get(f"/api/cases/{CID}").json()["tabs"]
     ]
     assert "ae_form" not in site_tabs
+
+
+def test_the_database_programmer_has_the_study_administrators_access(demo):
+    """P-65: Nirav (14 Dec 2026) asked for a Database Programmer with the Study
+    Administrator's access until the team splits them; both come from one mapping."""
+    assert roles.PERMISSIONS["database_programmer"] == roles.PERMISSIONS["study_admin"]
+    dbp = client(demo, "dbp.omar")
+    person = dbp.get("/api/session").json()["person"]
+    assert (person["role_words"], person["permissions"]) == ("Database Programmer", ["build_forms"])
+    assert client(demo, admin_id(demo)).get("/api/session").json()["person"]["permissions"] == [
+        "build_forms"
+    ]
+    # builds and publishes a form, as the Study Administrator does
+    assert (
+        dbp.post("/api/forms", json={"form_id": "ae_dbp", "template": "ae_generic"}).status_code
+        == 200
+    )
+    r = dbp.post("/api/forms/ae_dbp/publish", json={"reason": "First version"})
+    assert r.status_code == 200, r.text
+    assert "ae_dbp" in str(dbp.get("/api/forms").json())
+    # and, like it, sees no case
+    assert dbp.get("/api/cases").json()["cases"] == []
+    assert dbp.get(f"/api/cases/{CID}").status_code == 404
+    assert dbp.get("/api/tasks").json()["tasks"] == []
+    # every other role is still refused the builder
+    for who in ("dm.dana", "ss.anna", "cec.sofia", "site101.coord", "adj.okafor"):
+        assert client(demo, who).post("/api/forms", json={"form_id": "x", "template": "ae_generic"}
+                                      ).status_code == 403, who  # fmt: skip

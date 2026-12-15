@@ -82,9 +82,13 @@ ROLE_NAMES = {  # in demo order; the first is where the app opens (on AE import)
     "cec_coordinator": "CEC Coordinator",  # Flows 3 and 4 (P-41)
     "adjudicator": "Adjudicator",
 }
-# The web app also has the Study Administrator, who builds the AE forms and sees no case
-# (P-62). Not in ROLE_NAMES: the Streamlit screens have no page for it.
-WEB_ROLE_NAMES = {**ROLE_NAMES, "study_admin": "Study Administrator"}
+# The web app also has the study set-up roles, who build the AE forms and see no case (P-62;
+# their access is in adjud/roles.py, P-65). Not in ROLE_NAMES: Streamlit has no page for them.
+WEB_ROLE_NAMES = {
+    **ROLE_NAMES,
+    "study_admin": "Study Administrator",
+    "database_programmer": "Database Programmer",
+}
 
 
 def names_role(name: str, role_words: str) -> bool:
@@ -139,9 +143,13 @@ def next_step(
     ready: bool,
     has_files: bool,
     review: str | None = None,
+    assigns: bool = False,
+    signs_off: bool = False,
 ) -> str:
     """One sentence: what the person looking at this case should do now. `review` is an
-    adjudicator's own review in the current pass: "open", "signed" or None (they hold none)."""
+    adjudicator's own review in the current pass: "open", "signed" or None (they hold none).
+    `assigns`: this person assigns the case's adjudicators (P-65). `signs_off`: this person
+    is the committee Chair, who signs every outcome off (P-65)."""
     if state == State.WITHDRAWN:
         return "This case was withdrawn. No action is needed."
     if role == "site":
@@ -194,8 +202,11 @@ def next_step(
             if role == "safety_specialist"
             else "Waiting for the Safety Specialist to sign the narrative."
         ),
-        State.READY_FOR_ADJUDICATION: "Ready for adjudication. The reviews are assigned "
-        "automatically.",
+        State.READY_FOR_ADJUDICATION: (
+            "Ready for adjudication. Choose its two adjudicators, then start the reviews."
+            if assigns
+            else "Ready for adjudication. Waiting for the Data Manager to assign the adjudicators."
+        ),
         State.ADJ_REVIEW: (
             "Two adjudicators are reviewing independently."
             if role != "adjudicator"
@@ -216,7 +227,11 @@ def next_step(
             else "Waiting for the committee: the Chair signs the recorded consensus."
         ),
         State.MORE_DATA: "More data was requested; the site gets a query.",
-        State.OUTCOME: "The outcome is being derived from the signed answers.",
+        State.OUTCOME: (
+            "Check the outcome derived from the signed answers, then sign it off."
+            if signs_off
+            else "The outcome waits for the committee Chair's sign-off."
+        ),
         State.EXPORT: "The outcome is being exported to the EDC.",
         State.CLOSED: (
             "Closed. A re-adjudication can be started on the Assignments page."
@@ -228,14 +243,25 @@ def next_step(
 
 DOCUMENTS_PAGE, QC_PAGE = "views/site_documents.py", "views/quality_check.py"
 ADJ_PAGE, COMMITTEE_PAGE = "views/adjudication.py", "views/committee.py"
-ASSIGN_PAGE = "views/assignments.py"
+ASSIGN_PAGE, OUTCOME_PAGE = "views/assignments.py", "views/results.py"
 
 
-def next_page(role: str, state: State, *, review: str | None = None) -> tuple[str, str, str] | None:
+def next_page(
+    role: str,
+    state: State,
+    *,
+    review: str | None = None,
+    assigns: bool = False,
+    signs_off: bool = False,
+) -> tuple[str, str, str] | None:
     """Where the person looking at this case acts next: (page, link text, icon), or None
     when there is nothing for them to do. Matches next_step(): only states in which this
     role has an action of its own get a link; an adjudicator's form only while their review
     is open."""
+    if assigns and state == State.READY_FOR_ADJUDICATION:  # P-65
+        return (ASSIGN_PAGE, "Assign adjudicators", ":material/assignment_ind:")
+    if signs_off and state == State.OUTCOME:  # P-65
+        return (OUTCOME_PAGE, "Sign off the outcome", ":material/verified:")
     if role == "site":
         return {
             State.AWAITING_DOCUMENTS: (DOCUMENTS_PAGE, "Upload documents", ":material/upload:"),

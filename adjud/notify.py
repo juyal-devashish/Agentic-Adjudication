@@ -33,11 +33,13 @@ TEMPLATES = {
     "ready_for_adjudication": "Case ready for adjudication",
     "upload_rejected": "An uploaded ZIP file could not be used",
     # Flows 3 and 4
+    "adjudicators_to_assign": "A case is ready: assign its adjudicators",
     "adjudication_assigned": "An adjudication review is assigned to you",
     "adj3_assigned": "Disputed fields of an adjudication need your review",
     "more_data_requested": "More information was requested for an adjudication",
     "committee_needed": "A case needs the adjudication committee",
     "consensus_to_sign": "A committee consensus needs your signature",
+    "outcome_to_sign": "An adjudication outcome needs your sign-off",
     "outcome_for_pv": "An adjudication outcome needs pharmacovigilance attention",
     "adjudication_complete": "Adjudication complete",
     "readjudication_started": "Re-adjudication started",

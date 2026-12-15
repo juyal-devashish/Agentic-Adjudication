@@ -26,10 +26,12 @@ PAGE_TAB = {
     wording.ADJ_PAGE: "review",
     wording.COMMITTEE_PAGE: "committee",
     wording.ASSIGN_PAGE: "assignments",
+    wording.OUTCOME_PAGE: "outcome",
 }
 # A Slack or e-mail Task names its app page (Workspace.link); the same step's tab.
 TASK_TAB = {"documents": "documents", "qc": "qc", "adjudicate": "review",
-            "committee": "committee", "assignments": "assignments"}  # fmt: skip
+            "committee": "committee", "assignments": "assignments",
+            "outcome": "outcome"}  # fmt: skip
 
 
 # -- sign-in --------------------------------------------------------------------------------
@@ -164,6 +166,10 @@ def tabs_for(me: SessionPerson, state: State, svc: Services, cid: str) -> list[d
         if me.get("chair") and rnd and (state == State.CEC_MEETING or rnd.meeting):
             out.append(("committee", "Committee"))
         out.append(("outcome", "Outcome"))
+    if role in svc.flow3.assigners() and (rnd or state == State.READY_FOR_ADJUDICATION):
+        # P-65: the Data Manager assigns the adjudicators; the tab stays in one place so
+        # starting the reviews does not move it (their task opens it directly)
+        out.append(("assignments", "Assignments"))
     out.append(("record", "Case record"))
     return [{"key": k, "label": label} for k, label in out]
 
@@ -174,6 +180,8 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
     snap = svc.pipe.latest_snapshot(cid)
     role = me["role"]
     review = my_review(svc, me, cid)
+    assigns = role in svc.flow3.assigners() and svc.flow3.waits_for_assignment(cid)
+    signs_off = me["id"] == svc.flow3.chair() and svc.flow4.waits_for_sign_off(cid)
     sentence = wording.next_step(
         role,
         cs.state,
@@ -182,8 +190,10 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
         ready=submission_status(svc.store, cid).ready,
         has_files=bool(documents_of(svc.store, cid).files),
         review=review,
+        assigns=assigns,
+        signs_off=signs_off,
     )
-    target = wording.next_page(role, cs.state, review=review)
+    target = wording.next_page(role, cs.state, review=review, assigns=assigns, signs_off=signs_off)
     facts = [
         {"label": "Status", "value": state_words(cs.state, role), "ink": ink(cs.state, role),
          "since": cs.state_since},
