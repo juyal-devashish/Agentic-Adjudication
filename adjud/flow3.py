@@ -53,8 +53,9 @@ from adjud.events import EventDraft, sha256_bytes
 from adjud.form_store import FormStore
 from adjud.forms import Form, FormRefused
 from adjud.notify import Outbox
-from adjud.signatures import SignatureRefused, load_users, sign
+from adjud.signatures import SignatureRefused, sign
 from adjud.store import FileCaseStore, json_bytes
+from adjud.studies import people
 from adjud.workflow import State, replay
 
 SYSTEM_CEC = "system:cec"
@@ -263,7 +264,8 @@ class Flow3:
                 "values": d["values"], "submitted_at": subs[-1]["at"]}  # fmt: skip
 
     def users(self) -> dict[str, dict[str, Any]]:
-        return load_users(self.config_dir)
+        """The study's people in their roles in it (P-67)."""
+        return people(self.store.paths, self.config_dir, self.study)
 
     def pool(self, case_id: str) -> list[str]:
         """Adjudicators who may review this case: never one affiliated with its site

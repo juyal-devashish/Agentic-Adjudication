@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from adjud.api.services import Services
+from adjud.api.services import Platform
 from adjud.documents import DeidBusy
 from adjud.flow2 import Flow2Refused
 from adjud.flow3 import Flow3Refused
@@ -29,6 +29,7 @@ from adjud.form_store import FormRefused
 from adjud.paths import DataPaths
 from adjud.review import ReviewRefused
 from adjud.signatures import SignatureRefused
+from adjud.studies import StudyRefused
 from adjud.workflow import TransitionRefused
 
 log = logging.getLogger("adjud.api")
@@ -49,6 +50,7 @@ REFUSALS: dict[type[Exception], int] = {
     TransitionRefused: 409,
     DeidBusy: 409,
     FormRefused: 409,
+    StudyRefused: 409,
 }
 
 
@@ -75,7 +77,7 @@ def create_app(
     base = (env.get("APP_BASE_URL") or "http://localhost:8000").rstrip("/")
 
     app = FastAPI(title="Adjudication (demo)", docs_url=None, redoc_url=None)
-    app.state.services = Services(paths, base_url=base)
+    app.state.platform = Platform(paths, base_url=base)  # every study (P-67)
     secret = env.get("ADJUD_SESSION_SECRET") or secrets.token_urlsafe(32)
     app.add_middleware(SessionMiddleware, secret_key=secret, session_cookie="adjud_session",
                        same_site="lax", https_only=False, max_age=12 * 3600)  # fmt: skip
@@ -87,9 +89,17 @@ def create_app(
 
         app.add_exception_handler(exc_type, handler)
 
-    from adjud.api import routes_core, routes_flow1, routes_flow2, routes_flow34, routes_forms
+    from adjud.api import (
+        routes_core,
+        routes_flow1,
+        routes_flow2,
+        routes_flow34,
+        routes_forms,
+        routes_studies,
+    )
 
-    for module in (routes_core, routes_flow1, routes_flow2, routes_flow34, routes_forms):
+    for module in (routes_core, routes_flow1, routes_flow2, routes_flow34, routes_forms,
+                   routes_studies):  # fmt: skip
         app.include_router(module.router)
 
     @app.get("/api/{rest:path}")

@@ -16,6 +16,16 @@ _Avoid_: MVP, go-live (for the release itself), version 1
 Any production release after Release 1, e.g. several studies at once and the features Release 1 leaves out.
 _Avoid_: phase 2, production (for one release only)
 
+## Studies
+
+**Study**:
+One clinical trial whose events are adjudicated, with its own name, protocol number, sponsor, status, settings, forms, members and cases. Every case belongs to exactly one study and is seen only within it.
+_Avoid_: project, trial (for the record in the tool), tenant
+
+**Study Member**:
+A person who works on a study, in one role there (and, for a site user, one site). The same person can hold a different role in another study, and sees nothing of a study they are not a member of.
+_Avoid_: study user, assignment (that is an adjudicator on a case), access grant
+
 ## Safety review
 
 **Quality Check**:

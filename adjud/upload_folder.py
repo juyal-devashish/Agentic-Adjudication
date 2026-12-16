@@ -108,8 +108,9 @@ class UploadFolders:
         if not self.root.exists():
             return done
         allowed = TRANSITIONS["documents.uploaded"]
+        cases = set(self.store.list_cases())  # this study's cases only (P-67)
         for folder in sorted(p for p in self.root.iterdir() if p.is_dir()):
-            if not (self.store.case_dir(folder.name) / "events.jsonl").exists():
+            if folder.name not in cases:
                 continue
             for z in sorted(folder.glob("*.zip")):
                 stat = z.stat()

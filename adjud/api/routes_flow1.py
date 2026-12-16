@@ -76,12 +76,12 @@ def _why_flagged(svc: Svc, cs: Any) -> str:
 
 @router.get("/import")
 def import_page(_me: DataManager, svc: Svc) -> dict[str, Any]:
-    p = svc.paths
-    reports = sorted(p.processed.glob("*.report.json"), key=lambda f: f.stat().st_mtime,
+    ws = svc.ws  # the study's own import queue and reports (P-67)
+    reports = sorted(ws.processed.glob("*.report.json"), key=lambda f: f.stat().st_mtime,
                      reverse=True)  # fmt: skip
     flagged = [cs for cs in svc.store.list_case_states() if cs.flags]
     return {
-        "waiting": [f.name for f in p.waiting_files()],
+        "waiting": [f.name for f in ws.waiting_files()],
         "reports": [f.name.removesuffix(".report.json") for f in reports],
         "flagged": [
             {
@@ -104,8 +104,8 @@ def import_pull(me: DataManager, svc: Svc) -> dict[str, Any]:
 
 @router.post("/import/queued")
 def import_queued(me: DataManager, svc: Svc) -> dict[str, Any]:
-    p = svc.paths
-    return {"messages": _messages(svc.pipe.process_inbox(p.inbox, p.processed, actor=me["id"]))}
+    ws = svc.ws
+    return {"messages": _messages(svc.pipe.process_inbox(ws.inbox, ws.processed, actor=me["id"]))}
 
 
 @router.post("/import/file")
@@ -113,21 +113,22 @@ def import_file(me: DataManager, svc: Svc, file: Annotated[UploadFile, File()]) 
     name = Path(file.filename or "").name
     if not name.lower().endswith((".csv", ".xlsx")):
         raise HTTPException(422, "Choose the EDC's AE export as a CSV or XLSX file.")
-    p = svc.paths
+    ws = svc.ws
     try:
-        write_atomic(p.inbox / name, file.file.read(), overwrite=False)
+        ws.inbox.mkdir(parents=True, exist_ok=True)
+        write_atomic(ws.inbox / name, file.file.read(), overwrite=False)
     except FileExistsError as exc:
         detail = (
             f"A file named {name} is already waiting to be imported. Rename it, or "
             "import the queued files first."
         )
         raise HTTPException(409, detail) from exc
-    return {"messages": _messages(svc.pipe.process_inbox(p.inbox, p.processed, actor=me["id"]))}
+    return {"messages": _messages(svc.pipe.process_inbox(ws.inbox, ws.processed, actor=me["id"]))}
 
 
 @router.get("/import/reports/{name}")
 def import_report(name: str, _me: DataManager, svc: Svc) -> dict[str, Any]:
-    path = svc.paths.processed / f"{Path(name).name}.report.json"
+    path = svc.ws.processed / f"{Path(name).name}.report.json"
     if not path.is_file():
         raise HTTPException(404, f"No import report for {name}.")
     rep = json.loads(path.read_text())
@@ -150,7 +151,7 @@ def import_why(name: str, index: int, _me: DataManager, svc: Svc) -> dict[str, A
     that file (a later import can evaluate the same record again with another result)."""
     from adjud.api.routes_core import rules_json
 
-    path = svc.paths.processed / f"{Path(name).name}.report.json"
+    path = svc.ws.processed / f"{Path(name).name}.report.json"
     if not path.is_file():
         raise HTTPException(404, f"No import report for {name}.")
     rep = json.loads(path.read_text())

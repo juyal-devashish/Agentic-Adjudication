@@ -16,6 +16,7 @@ import yaml
 from adjud.intake import IntakePipeline
 from adjud.paths import DataPaths
 from adjud.qc import Checklist
+from adjud.studies import people
 
 STUDY = "DEMO01"
 
@@ -35,7 +36,9 @@ def pipeline() -> IntakePipeline:
 
 
 def users() -> list[dict[str, Any]]:
-    return yaml.safe_load((paths().config / "users.yaml").read_text())["users"]
+    """The Demo Study's members in their roles there (P-67): this fallback UI runs that
+    study only."""
+    return list(people(paths(), paths().config, STUDY).values())
 
 
 @dataclass(frozen=True)

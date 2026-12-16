@@ -33,6 +33,7 @@ from adjud.flow4 import Flow4
 from adjud.intake import ImportResult, IntakePipeline
 from adjud.paths import DataPaths
 from adjud.store import FileCaseStore, write_atomic
+from adjud.studies import people, study_inbox
 from adjud.wording import names_role
 from adjud.workflow import State, state_words
 
@@ -81,16 +82,17 @@ class Status:
 
 @dataclass
 class Directory:
-    """The demo people (users.yaml), the study's site names, and Acting As."""
+    """The study's people (users.yaml, in their roles in the study), its site names, and
+    Acting As."""
 
     config_dir: Path
     slack_dir: Path
     study: str = "DEMO01"
 
     def __post_init__(self) -> None:
-        self.users: list[dict[str, Any]] = yaml.safe_load(
-            (self.config_dir / "users.yaml").read_text()
-        )["users"]
+        # the study's members in their roles there (P-67); slack_dir is <data folder>/slack
+        data = DataPaths(self.slack_dir.parent)
+        self.users: list[dict[str, Any]] = list(people(data, self.config_dir, self.study).values())
         cfg = yaml.safe_load((self.config_dir / self.study / "study.yaml").read_text()) or {}
         self.site_names: dict[str, str] = {str(k): v for k, v in cfg.get("site_names", {}).items()}
         # Demo only (P-58): person id -> the name of their character channel
@@ -302,8 +304,17 @@ class Workspace:
         return f"{self.base_url}/{page}?{urlencode(query)}"
 
     def waiting_files(self) -> list[Path]:
-        """AE files in the import queue, as process_inbox sees them (no hidden files)."""
-        return self.paths.waiting_files()
+        """AE files in this study's import queue, as process_inbox sees them (no hidden
+        files, no other study's folder)."""
+        return self.paths.waiting_files(self.inbox)
+
+    @property
+    def inbox(self) -> Path:
+        return study_inbox(self.paths, self.study)[0]
+
+    @property
+    def processed(self) -> Path:
+        return study_inbox(self.paths, self.study)[1]
 
     # -- Tasks --------------------------------------------------------------------------------
 
@@ -395,7 +406,8 @@ class Workspace:
             return 0
         latest: dict[str, dict[str, Any]] = {}
         for e in self.store.intake_log().records():
-            latest[e["key"]] = e
+            if e["key"].split("|", 1)[0] == self.study:  # this study's records only
+                latest[e["key"]] = e
         return sum(1 for e in latest.values()
                    if not e.get("case_id") and e.get("eligible") is False)  # fmt: skip
 
@@ -422,9 +434,7 @@ class Workspace:
             raise PermissionError("Importing AE records is the data manager's step.")
         if not self.waiting_files():
             return "There is no AE file waiting in the import queue.", []
-        results = self.pipe.process_inbox(
-            self.paths.inbox, self.paths.processed, actor=person["id"]
-        )
+        results = self.pipe.process_inbox(self.inbox, self.processed, actor=person["id"])
         return summarise_import(results)
 
     def pull_from_edc(self, person: dict[str, Any]) -> tuple[str, list[str]]:

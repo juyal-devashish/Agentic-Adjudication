@@ -4,6 +4,10 @@ Every tick it runs one step for each case in an automatic state; every
 `inbox_poll_minutes` it imports the files waiting in inbox/. Each step is safe to
 re-run after a crash, because every write goes through the CaseStore rules.
 
+One Runner per study (P-67), each on that study's cases, config and import queue only;
+`StudyRunners` runs every study in the register in turn, and picks up a study created in
+the app at its next tick.
+
     uv run python -m adjud.runner            # loop forever
     uv run python -m adjud.runner --once     # one pass (inbox + cases), then exit
 """
@@ -30,6 +34,7 @@ from adjud.handoff import pending_handoffs, write_handoff
 from adjud.intake import IntakePipeline
 from adjud.notifier import Notifier
 from adjud.paths import DataPaths
+from adjud.studies import LEGACY_STUDY, StudyStore, study_inbox
 from adjud.upload_folder import UploadFolders
 
 log = logging.getLogger("adjud.runner")
@@ -55,6 +60,7 @@ class Runner:
         self.flow4 = Flow4(self.pipeline.store, self.paths.config, self.study)
         self.uploads = UploadFolders(self.pipeline.store, self.documents.outbox, self.clock)
         self.notifier = Notifier(self.paths, self.pipeline.store, self.study, self.clock)
+        self.inbox, self.processed = study_inbox(self.paths, self.study)
         if SLACK in self.notifier.channels:
             log.info("Slack on: notifications queued from now on are sent as DMs too")
 
@@ -69,10 +75,10 @@ class Runner:
         kept in a hidden `inbox/.announced`, which the import ignores and a reset removes.
         True for the first notice since the inbox was reset (no marker yet)."""
         waiting = {f"{f.name}|{f.stat().st_size}|{f.stat().st_mtime_ns}"
-                   for f in self.paths.waiting_files()}  # fmt: skip
+                   for f in self.paths.waiting_files(self.inbox)}  # fmt: skip
         if not waiting:
             return False
-        marker = self.paths.inbox / ".announced"
+        marker = self.inbox / ".announced"
         seen = set(json.loads(marker.read_text())) if marker.exists() else set()
         if waiting <= seen:
             return False
@@ -83,8 +89,7 @@ class Runner:
         return first
 
     def import_inbox(self) -> int:
-        self.paths.inbox.mkdir(parents=True, exist_ok=True)
-        results = self.pipeline.process_inbox(self.paths.inbox, self.paths.processed)
+        results = self.pipeline.process_inbox(self.inbox, self.processed)
         for r in results:
             log.info(
                 "imported %s: %s, %d records, %d new cases",
@@ -220,13 +225,57 @@ class Runner:
             time.sleep(self.tick_seconds)
 
 
+@dataclass
+class StudyRunners:
+    """Every study's Runner, one after the other each tick (P-67). The register is read
+    again every tick, so a study created in the app starts running without a restart; a
+    data folder from before P-67 is first recorded as the Demo Study (no case changes)."""
+
+    paths: DataPaths
+    clock: Clock = field(default=utc_now)
+    runners: dict[str, Runner] = field(default_factory=dict)
+
+    def refresh(self) -> None:
+        store = StudyStore(self.paths, self.clock)
+        if store.migrate():
+            log.info("study register created: %s is the Demo Study", LEGACY_STUDY)
+        ids = list(store.studies()) if store.exists() else [LEGACY_STUDY]
+        for gone in set(self.runners) - set(ids):  # e.g. a demo reset removed it
+            del self.runners[gone]
+            log.info("study %s is no longer in the register: not run", gone)
+        for sid in ids:
+            if sid not in self.runners and (self.paths.study_config(sid) / "study.yaml").exists():
+                self.runners[sid] = Runner(self.paths, sid, self.clock)
+                log.info("running study %s", sid)
+
+    @property
+    def tick_seconds(self) -> int:
+        return min((r.tick_seconds for r in self.runners.values()), default=10)
+
+    def each(self, step: str, *args: Any) -> None:
+        self.refresh()
+        for sid, runner in list(self.runners.items()):
+            try:
+                getattr(runner, step)(*args)
+            except Exception:  # one study's failure never stops another's
+                log.exception("runner step failed for study %s", sid)
+
+    def run_once(self) -> None:
+        self.each("run_once")
+
+    def run_forever(self) -> None:
+        while True:
+            self.each("tick", time.monotonic())
+            time.sleep(self.tick_seconds)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true", help="one pass, then exit")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     paths = DataPaths.from_env()
-    runner = Runner(paths)
+    runner = StudyRunners(paths)
     log.info("runner started, data dir %s", paths.root)
     log.info("ANTHROPIC_API_KEY %s", "set" if os.environ.get("ANTHROPIC_API_KEY") else
              "not set: live AI falls back to off")  # fmt: skip
