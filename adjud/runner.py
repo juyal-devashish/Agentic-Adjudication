@@ -240,6 +240,9 @@ class StudyRunners:
         if store.migrate():
             log.info("study register created: %s is the Demo Study", LEGACY_STUDY)
         ids = list(store.studies()) if store.exists() else [LEGACY_STUDY]
+        for gone in set(self.runners) - set(ids):  # e.g. a demo reset removed it
+            del self.runners[gone]
+            log.info("study %s is no longer in the register: not run", gone)
         for sid in ids:
             if sid not in self.runners and (self.paths.study_config(sid) / "study.yaml").exists():
                 self.runners[sid] = Runner(self.paths, sid, self.clock)

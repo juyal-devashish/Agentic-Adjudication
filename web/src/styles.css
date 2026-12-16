@@ -968,3 +968,61 @@ ul.tight {
 .ae-read h3 {
   margin: 20px 0 8px;
 }
+
+/* -- studies (P-67) --------------------------------------------------------------------------- */
+
+/* Each study is a sheet like a case's cover: its name is the heading, the person's role and
+   open work beside it, its cases by status underneath. The study the person is in now wears
+   the signal edge. */
+.studies {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.study-sheet {
+  background: var(--form);
+  border: 1px solid var(--rule);
+  border-left: 6px solid var(--navy);
+  padding: var(--space-4) var(--space-5);
+}
+
+.study-sheet.current {
+  border-left-color: var(--signal);
+}
+
+.study-sheet .facts {
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.study-counts {
+  border-top: 1px solid var(--rule);
+  padding: var(--space-3) 0;
+}
+
+.study-counts h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.study-counts ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: end;
+  max-width: 960px;
+}
+
+.subhead {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--text-lg);
+}

@@ -14,7 +14,7 @@ export function SignIn() {
   const qc = useQueryClient();
   const people = useQuery({
     queryKey: ["people"],
-    queryFn: () => api<{ people: Person[]; study: string; organisation: string }>("/session/people"),
+    queryFn: () => api<{ people: (Person & { studies: number })[]; organisation: string }>("/session/people"),
   });
   const [chosen, setChosen] = useState<string>(params.get("user") ?? "");
   const [password, setPassword] = useState("");
@@ -28,7 +28,7 @@ export function SignIn() {
       await api("/session", { body: { user_id: chosen, password } });
       qc.clear();
       const next = params.get("next");
-      navigate(next && next.startsWith("/") ? next : "/tasks", { replace: true });
+      navigate(next && next.startsWith("/") ? next : "/", { replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -44,9 +44,8 @@ export function SignIn() {
           Sign in
         </Title>
         <p className="lede">
-          {people.data?.organisation ? `${people.data.organisation}, ` : ""}event adjudication for study{" "}
-          {people.data?.study ?? ""}. This demo lets you choose who you are. The real tool will use
-          your company account.
+          {people.data?.organisation ? `${people.data.organisation}, ` : ""}event adjudication. This demo lets you
+          choose who you are. The real tool will use your company account.
         </p>
         {people.isPending && <Loading what="the demo people" />}
         {people.isError && <ErrorNote error={people.error} retry={() => people.refetch()} />}
@@ -67,7 +66,11 @@ export function SignIn() {
                       label={
                         <span className="person-row">
                           <strong>{p.name}</strong>
-                          <span className="quiet">{personNote(p)}</span>
+                          <span className="quiet">
+                            {[personNote(p), p.studies > 1 ? `${p.studies} studies` : p.studies === 0 ? "no study yet" : ""]
+                              .filter(Boolean)
+                              .join(", ")}
+                          </span>
                         </span>
                       }
                     />

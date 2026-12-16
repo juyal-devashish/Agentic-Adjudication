@@ -58,7 +58,20 @@ export type Person = {
   permissions: string[];
 };
 
-export type Session = { person: Person; study: string; organisation: string; pages: string[] };
+/** A study the person belongs to, in their role there (P-67). */
+export type MyStudy = { id: string; name: string; role_words: string };
+
+/** Who is signed in, the study they are working in (null: they belong to none), in their
+ * role in it, and every study they belong to (P-67). */
+export type Session = {
+  person: Person;
+  study: string | null;
+  study_name: string | null;
+  studies: MyStudy[];
+  may_create_study: boolean;
+  organisation: string;
+  pages: string[];
+};
 
 export type Task = { case_id: string | null; words: string; page: string; tab: string | null };
 

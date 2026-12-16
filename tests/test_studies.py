@@ -260,7 +260,12 @@ def test_every_study_change_is_an_audited_entry_in_a_verified_log(demo):
 def test_a_demo_reset_removes_the_studies_created_in_the_app(demo):
     second_study(demo)
     assert demo.study_config(NEW).exists()
+    runners = StudyRunners(demo)  # a runner going on through the reset
+    runners.refresh()
+    assert set(runners.runners) == {LEGACY_STUDY, NEW}
     reset(demo, only=DEMO_AES)
+    runners.refresh()
+    assert set(runners.runners) == {LEGACY_STUDY}
     assert not demo.study_config(NEW).exists() and demo.study_config(LEGACY_STUDY).exists()
     assert list(StudyStore(demo).studies()) == [LEGACY_STUDY]
     with pytest.raises(StudyRefused):

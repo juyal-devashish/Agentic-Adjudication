@@ -1,6 +1,6 @@
 import { Button, Group, Title } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "./components/Shell";
 import { ErrorNote, Loading } from "./components/states";
@@ -12,7 +12,10 @@ import { FormBuilder } from "./screens/FormBuilder";
 import { Forms } from "./screens/Forms";
 import { Import } from "./screens/Import";
 import { SignIn } from "./screens/SignIn";
+import { Studies } from "./screens/Studies";
+import { StudySetup } from "./screens/StudySetup";
 import { Tasks } from "./screens/Tasks";
+import { homeOf, studyOfCase, useOpenStudy } from "./lib/studies";
 
 // Links in Slack and e-mail name a page of the earlier app, e.g. /documents?role=site&case=…
 // (adjud/notify.py, Workspace.link). Each opens the same step here.
@@ -31,9 +34,19 @@ function OldLink({ session }: { session: Session }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const openStudy = useOpenStudy();
   const caseId = params.get("case");
   const forUser = params.get("user");
   const target = caseId ? `/cases/${caseId}/${OLD_PAGES[page] ?? ""}`.replace(/\/$/, "") : "/tasks";
+  // A notice about a case of another of the person's studies opens it in that study (P-67).
+  const study = caseId ? studyOfCase(caseId) : null;
+  const elsewhere = study && study !== session.study && session.studies.some((s) => s.id === study);
+  const opening = useRef(false);
+  useEffect(() => {
+    if (!elsewhere || opening.current || (forUser && forUser !== session.person.id)) return;
+    opening.current = true;
+    void openStudy(study, target);
+  }, [elsewhere, study, target, forUser, session.person.id, openStudy]);
   if (forUser && forUser !== session.person.id) {
     return (
       <>
@@ -60,6 +73,7 @@ function OldLink({ session }: { session: Session }) {
       </>
     );
   }
+  if (elsewhere) return <Loading what={`study ${study}`} />;
   return <Navigate to={target} replace />;
 }
 
@@ -88,10 +102,14 @@ export function App() {
     return <Navigate to={`/signin?${q}`} replace />;
   }
   const s = session.data;
+  // In no study yet (or never chosen): only the list of studies (P-67).
+  if (!s.study && !location.pathname.startsWith("/studies")) return <Navigate to="/studies" replace />;
   return (
     <Shell session={s}>
       <Routes>
-        <Route path="/" element={<Navigate to="/tasks" replace />} />
+        <Route path="/" element={<Navigate to={s.studies.length > 1 ? "/studies" : homeOf(s)} replace />} />
+        <Route path="/studies" element={<Studies session={s} />} />
+        <Route path="/studies/:studyId" element={<StudySetup session={s} />} />
         <Route
           path="/tasks"
           element={s.person.permissions.includes("build_forms") ? <Navigate to="/forms" replace /> : <Tasks session={s} />}

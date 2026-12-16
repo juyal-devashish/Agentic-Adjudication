@@ -29,14 +29,23 @@ export function Shell({ session, children }: { session: Session; children: React
     navigate("/signin");
   }
 
-  // The study set-up roles build the study forms and see no case (P-62, P-65, P-66).
-  const links =
-    person.permissions.includes("build_forms")
-      ? [{ to: "/forms", label: "Study forms" }]
+  // The study set-up roles build the study forms, set the study up and see no case (P-62,
+  // P-65, P-66, P-67). Everyone in more than one study, or who may create one, has Studies.
+  const studies =
+    session.studies.length > 1 || session.may_create_study ? [{ to: "/studies", label: "Studies" }] : [];
+  const links = !session.study
+    ? [{ to: "/studies", label: "Studies" }]
+    : person.permissions.includes("build_forms")
+      ? [
+          { to: "/forms", label: "Study forms" },
+          { to: `/studies/${session.study}`, label: "Study set-up" },
+          ...studies,
+        ]
       : [
           { to: "/tasks", label: "My tasks", count },
           { to: "/cases", label: person.role === "adjudicator" ? "My cases" : "Cases" },
           ...(ROLE_LINKS[person.role] ?? []),
+          ...studies,
         ];
 
   return (
@@ -52,7 +61,7 @@ export function Shell({ session, children }: { session: Session; children: React
           <dl>
             <div>
               <dt>Study</dt>
-              <dd>{session.study}</dd>
+              <dd>{session.study ? `${session.study_name} (${session.study})` : "None yet"}</dd>
             </div>
             {person.site_name && (
               <div>
@@ -85,6 +94,7 @@ export function Shell({ session, children }: { session: Session; children: React
             <NavLink
               key={l.to}
               to={l.to}
+              end={l.to === "/studies"}
               onClick={close}
               className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
             >
