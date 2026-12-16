@@ -31,7 +31,10 @@ from typing import Any, Protocol
 import yaml
 
 from adjud.events import Clock, EventDraft, format_time, utc_now
+from adjud.paths import DataPaths
 from adjud.store import FileCaseStore
+from adjud.studies import identities
+from adjud.studies import people as study_people
 
 log = logging.getLogger("adjud.delivery")
 MAX_ATTEMPTS = 3
@@ -53,10 +56,12 @@ def channels_from_env(env: Mapping[str, str] | None = None) -> set[str] | None:
     return {EMAIL if n == "smtp" else n for n in names & KNOWN_CHANNELS} - {"outbox"}
 
 
-def directory(config_dir: Path, study: str) -> list[dict[str, Any]]:
-    """Everyone a Notification can go to: the users, plus mailboxes from study.yaml that
-    are not users of the app, e.g. pharmacovigilance (P-50)."""
-    users = yaml.safe_load((config_dir / "users.yaml").read_text())["users"]
+def directory(config_dir: Path, study: str, data: DataPaths | None = None) -> list[dict[str, Any]]:
+    """Everyone a Notification of this study can go to: its members in their roles there
+    (P-67; users.yaml as it is without the data folder), plus mailboxes from study.yaml
+    that are not users of the app, e.g. pharmacovigilance (P-50)."""
+    users = (list(study_people(data, config_dir, study).values()) if data is not None
+             else identities(config_dir))  # fmt: skip
     path = config_dir / study / "study.yaml"
     cfg = (yaml.safe_load(path.read_text()) or {}) if (study and path.exists()) else {}
     pv = (cfg.get("adjudication") or {}).get("pharmacovigilance")
@@ -196,6 +201,8 @@ class Deliverer:
 
     def deliver_pending(self) -> dict[str, int]:
         notes = self.log.pending(self.channel.name, self.since)
+        if self.store.study is not None:  # a study's store delivers its own notes (P-67)
+            notes = [n for n in notes if n.get("study") == self.store.study]
         if not notes:
             return {"sent": 0, "failed": 0}
         try:
@@ -207,10 +214,13 @@ class Deliverer:
 
     def _deliver(self, notes: list[dict[str, Any]]) -> dict[str, int]:
         counts = {"sent": 0, "failed": 0}
-        users = directory(self.config_dir, notes[0].get("study", ""))
+        studies: dict[str, list[dict[str, Any]]] = {}  # each note's own study's people
         down: str | None = None
         for n in notes:
-            who = people(n["to"], users)
+            study = n.get("study", "")
+            if study not in studies:
+                studies[study] = directory(self.config_dir, study, self.store.paths)
+            who = people(n["to"], studies[study])
             ids = [u["id"] for u in who]
             if down is not None:  # the service did not answer: one failed try each
                 self.log.record(n, self.channel.name, self.actor, "failed", ids, down)

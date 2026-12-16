@@ -105,8 +105,13 @@ def intake_log(paths: DataPaths, clock: Clock = utc_now) -> ChainedLog:
 
 @dataclass
 class FileCaseStore:
+    """The cases of a data folder. With `study`, only that study's cases (P-67): the others
+    are not listed and do not exist for it, so code built on a study's store cannot read or
+    change another study's case."""
+
     paths: DataPaths
     clock: Clock = field(default=utc_now)
+    study: str | None = None
 
     @property
     def root(self) -> Path:
@@ -117,6 +122,8 @@ class FileCaseStore:
     def case_dir(self, case_id: str) -> Path:
         if not CASE_ID_RE.match(case_id):
             raise ValueError(f"invalid case id {case_id!r}")
+        if self.study is not None and case_id.rsplit("-", 1)[0] != self.study:
+            raise CaseNotFound(case_id)
         return self.paths.cases / case_id
 
     def _log(self, case_id: str) -> ChainedLog:
@@ -263,11 +270,14 @@ class FileCaseStore:
         """Ids of every case that has an event log, sorted."""
         if not self.paths.cases.exists():
             return []
-        return sorted(p.name for p in self.paths.cases.iterdir() if (p / "events.jsonl").exists())
+        mine = f"{self.study}-" if self.study is not None else ""
+        return sorted(p.name for p in self.paths.cases.iterdir()
+                      if p.name.startswith(mine) and (p / "events.jsonl").exists())  # fmt: skip
 
     def list_case_states(self, state: State | None = None) -> list[CaseState]:
         states = [self.state(cid) for cid in self.list_cases()]
-        return [cs for cs in states if state is None or cs.state == state]
+        return [cs for cs in states if (state is None or cs.state == state)
+                and (self.study is None or cs.study == self.study)]  # fmt: skip
 
     def get_file(self, case_id: str, rel_path: str) -> bytes:
         return self._safe_path(case_id, rel_path).read_bytes()

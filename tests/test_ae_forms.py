@@ -272,7 +272,9 @@ def test_a_case_shows_the_form_filled_from_its_data_and_keeps_its_version(demo):
     assert stale.status_code == 409 and "Reload" in stale.json()["detail"]
 
     events = [
-        e for e in dm.app.state.services.store.events(CID) if e["type"] == "ae_form.submitted"
+        e
+        for e in dm.app.state.platform.services("DEMO01").store.events(CID)
+        if e["type"] == "ae_form.submitted"
     ]
     assert len(events) == 1 and events[0]["actor"] == "dm.dana" and events[0]["signature"] is None
     assert events[0]["data"]["form"]["path"] == "forms/ae_form_ae_main_v1.json"
@@ -310,10 +312,9 @@ def test_the_database_programmer_has_the_study_administrators_access(demo):
     assert roles.PERMISSIONS["database_programmer"] == roles.PERMISSIONS["study_admin"]
     dbp = client(demo, "dbp.omar")
     person = dbp.get("/api/session").json()["person"]
-    assert (person["role_words"], person["permissions"]) == ("Database Programmer", ["build_forms"])
-    assert client(demo, admin_id(demo)).get("/api/session").json()["person"]["permissions"] == [
-        "build_forms"
-    ]
+    setup = ["build_forms", "manage_study"]  # the forms, and the study itself (P-67)
+    assert (person["role_words"], person["permissions"]) == ("Database Programmer", setup)
+    assert client(demo, admin_id(demo)).get("/api/session").json()["person"]["permissions"] == setup
     # builds and publishes a form, as the Study Administrator does
     assert (
         dbp.post("/api/forms", json={"form_id": "ae_dbp", "template": "ae_generic"}).status_code

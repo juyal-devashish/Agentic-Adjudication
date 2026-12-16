@@ -30,7 +30,7 @@ from typing import Any
 from adjud.events import EventDraft, format_time, sha256_bytes
 from adjud.flow3 import SLOTS, Flow3, current_round
 from adjud.forms import FormRefused
-from adjud.signatures import SignatureRefused, load_users, sign
+from adjud.signatures import SignatureRefused, sign
 from adjud.store import FileCaseStore, json_bytes, write_atomic
 from adjud.workflow import State, replay
 
@@ -165,7 +165,7 @@ class Flow4:
                  shown: dict[str, Any] | None) -> None:  # fmt: skip
         """The committee Chair signs the outcome off (P-65). `shown` is the outcome file
         reference on their screen: refused if the outcome derived now differs."""
-        user = load_users(self.config_dir).get(user_id)
+        user = self.flow3.users().get(user_id)
         if user is None or user_id != self.flow3.chair():  # the same Chair as the consensus
             raise SignatureRefused("only the committee Chair can sign off the outcome")
         if self.store.state(case_id).state != State.OUTCOME:
@@ -284,7 +284,7 @@ class Flow4:
     def start_readjudication(self, case_id: str, user_id: str, password: str,
                              reason: str) -> None:  # fmt: skip
         """RDJ-01 to RDJ-03: a new round; nothing earlier is edited or removed."""
-        user = load_users(self.config_dir).get(user_id)
+        user = self.flow3.users().get(user_id)
         if user is None or user["role"] != "cec_coordinator":
             raise SignatureRefused("only the CEC Coordinator can start a re-adjudication")
         if not reason.strip():

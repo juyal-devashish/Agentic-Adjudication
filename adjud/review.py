@@ -20,8 +20,9 @@ from typing import Any
 
 from adjud.documents import documents_of
 from adjud.events import EventDraft
-from adjud.signatures import SignatureRefused, load_users, sign
+from adjud.signatures import SignatureRefused, sign
 from adjud.store import FileCaseStore
+from adjud.studies import people, study_of
 from adjud.workflow import State, replay
 
 SUBMIT_MEANING = "Submitted — documents complete and de-identified"
@@ -165,7 +166,7 @@ def submit(
     status = submission_status(store, case_id)
     if not status.ready:
         raise ReviewRefused("; ".join(status.reasons))
-    user = load_users(config_dir).get(user_id)
+    user = people(store.paths, config_dir, study_of(case_id)).get(user_id)
     if user is None or user["role"] != "site":
         raise SignatureRefused("only a site user can submit")
     signature = sign(user, password, SUBMIT_MEANING, status.records)

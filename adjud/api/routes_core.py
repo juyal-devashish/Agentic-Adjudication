@@ -8,8 +8,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from adjud import wording
-from adjud.api.access import CaseId, Me, SessionPerson, Svc, public
-from adjud.api.services import Services
+from adjud.api.access import CaseId, Me, SessionPerson, Svc, platform, public, signed_in
+from adjud.api.services import Platform, Services
 from adjud.documents import documents_of
 from adjud.integrity import verify_case_log
 from adjud.review import submission_status
@@ -42,23 +42,44 @@ class SignIn(BaseModel):
     password: str
 
 
+def _first_role(plat: Platform, user_id: str) -> tuple[Services | None, dict[str, Any]]:
+    """A person in their first study (the sign-in list shows that role), else in none."""
+    mine = plat.studies.memberships(user_id)
+    if mine:
+        svc = plat.services(mine[0][0].id)
+        found = svc.user(user_id)
+        if found is not None:
+            return svc, found
+    return None, plat.identity(user_id) or {"id": user_id, "name": user_id}
+
+
 @router.get("/session/people")
-def demo_people(svc: Svc) -> dict[str, Any]:
-    """The synthetic people a demo sign-in can choose from (users.yaml), in role order."""
+def demo_people(request: Request) -> dict[str, Any]:
+    """The synthetic people a demo sign-in can choose from (users.yaml), in role order,
+    each with their role in their first study and how many studies they are in."""
+    from adjud.studies import identities
+
+    plat = platform(request)
     order = list(wording.WEB_ROLE_NAMES)
-    people = sorted(svc.users(), key=lambda u: (order.index(u["role"]), u["name"]))
-    return {"people": [public(u, svc) for u in people], "study": svc.study,
-            "organisation": svc.study_config().get("organisation", "")}  # fmt: skip
+    out = []
+    for u in identities(plat.paths.config):
+        svc, found = _first_role(plat, u["id"])
+        out.append({**public(found, svc), "studies": len(plat.studies.memberships(u["id"]))})
+    out.sort(key=lambda p: (order.index(p["role"]) if p["role"] in order else len(order),
+                            p["name"]))  # fmt: skip
+    org = next((plat.services(s).study_config().get("organisation", "")
+                for s in plat.studies.studies()), "")  # fmt: skip
+    return {"people": out, "organisation": org}
 
 
 @router.post("/session")
-def sign_in(body: SignIn, request: Request, svc: Svc) -> dict[str, Any]:
-    u = svc.user(body.user_id)
+def sign_in(body: SignIn, request: Request) -> dict[str, Any]:
+    u = platform(request).identity(body.user_id)
     if u is None or not check_password(u, body.password):
         raise HTTPException(401, "That password does not match. The demo password is demo.")
     request.session.clear()
     request.session["user"] = u["id"]
-    return me(u, svc)
+    return session_json(request, u["id"])
 
 
 @router.delete("/session")
@@ -68,10 +89,32 @@ def sign_out(request: Request) -> dict[str, str]:
 
 
 @router.get("/session")
-def me(me: Me, svc: Svc) -> dict[str, Any]:
-    return {"person": public(me, svc), "study": svc.study,
+def me(request: Request) -> dict[str, Any]:
+    return session_json(request, signed_in(request))
+
+
+def session_json(request: Request, user_id: str) -> dict[str, Any]:
+    """Who is signed in, the study they are in (their first, until they choose another)
+    in their role there, and every study they belong to (P-67)."""
+    plat = platform(request)
+    mine = plat.studies.memberships(user_id)
+    ids = [s.id for s, _ in mine]
+    if request.session.get("study") not in ids:
+        request.session["study"] = ids[0] if ids else None
+    study = request.session["study"]
+    words = wording.WEB_ROLE_NAMES
+    studies = [{"id": s.id, "name": s.name, "role_words": words.get(m.role, m.role)}
+               for s, m in mine]  # fmt: skip
+    base = {"studies": studies, "may_create_study": plat.studies.may_create(user_id)}
+    if study is None:
+        return {**base, "person": public(plat.identity(user_id) or {}, None), "study": None,
+                "study_name": None, "organisation": "", "pages": []}  # fmt: skip
+    svc = plat.services(study)
+    found = svc.user(user_id) or {}
+    return {**base, "person": public(found, svc), "study": study,
+            "study_name": plat.studies.study(study).name,
             "organisation": svc.study_config().get("organisation", ""),
-            "pages": wording.ROLE_PAGES.get(me["role"], [])}  # fmt: skip
+            "pages": wording.ROLE_PAGES.get(found.get("role", ""), [])}  # fmt: skip
 
 
 # -- tasks and cases ------------------------------------------------------------------------

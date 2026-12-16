@@ -36,11 +36,13 @@ class DataPaths:
     def inbox(self) -> Path:
         return self.root / "inbox"
 
-    def waiting_files(self) -> list[Path]:
-        """AE files in the import queue, as process_inbox sees them (no hidden files)."""
-        if not self.inbox.exists():
+    def waiting_files(self, inbox: Path | None = None) -> list[Path]:
+        """AE files in the import queue (a study's own, P-67), as process_inbox sees them:
+        no hidden files and no folders (other studies' queues)."""
+        inbox = inbox or self.inbox
+        if not inbox.exists():
             return []
-        return sorted(f for f in self.inbox.iterdir() if f.is_file() and not f.name.startswith("."))
+        return sorted(f for f in inbox.iterdir() if f.is_file() and not f.name.startswith("."))
 
     @property
     def processed(self) -> Path:

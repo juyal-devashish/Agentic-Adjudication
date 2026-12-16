@@ -36,8 +36,9 @@ from adjud.flow3 import assigner_roles
 from adjud.handoff import latest_manifest_ref
 from adjud.notify import Outbox
 from adjud.qc import Checklist, run_checks
-from adjud.signatures import SignatureRefused, load_users, sign
+from adjud.signatures import SignatureRefused, sign
 from adjud.store import FileCaseStore, json_bytes
+from adjud.studies import people
 from adjud.suggestion import assess, event_from_fields, suggested_outcome
 from adjud.workflow import State, replay
 
@@ -90,8 +91,8 @@ def _still_in(state: State, message: str) -> Callable[[list[dict[str, Any]]], No
     return check
 
 
-def _safety_specialist(config_dir: Path, user_id: str) -> dict[str, Any]:
-    user = load_users(config_dir).get(user_id)
+def _safety_specialist(users: dict[str, dict[str, Any]], user_id: str) -> dict[str, Any]:
+    user = users.get(user_id)
     if user is None or user["role"] != "safety_specialist":
         raise SignatureRefused("only the Safety Specialist can sign this")
     return user
@@ -107,6 +108,10 @@ class Flow2:
     checklist: Checklist = field(init=False)
     narrative_cfg: dict[str, Any] = field(init=False)
     adjudication_cfg: dict[str, Any] = field(init=False)
+
+    def users(self) -> dict[str, dict[str, Any]]:
+        """The study's people in their roles in it (P-67)."""
+        return people(self.store.paths, self.config_dir, self.study)
 
     def __post_init__(self) -> None:
         self.outbox = Outbox(self.store.paths, self.study, clock=self.store.clock)
@@ -542,7 +547,7 @@ class Flow2:
         if draft is None:
             raise Flow2Refused("this round has no narrative draft")
         self._check_narrative(narrative)
-        user = _safety_specialist(self.config_dir, user_id)
+        user = _safety_specialist(self.users(), user_id)
         n = (
             _rounds(self.store, case_id, "quality_check.signed")
             + _rounds(self.store, case_id, "narrative.signed")
@@ -588,7 +593,7 @@ class Flow2:
         if self.store.state(case_id).state != State.QC_REVIEW:
             raise Flow2Refused("the case is not waiting for a QC review")
         data = {"codes": codes, "text": text.strip(), "results": self._checks_ref(case_id)}
-        user = _safety_specialist(self.config_dir, user_id)
+        user = _safety_specialist(self.users(), user_id)
         signature = sign(user, password or "", QUERY_MEANING,
                          [{"name": "qc results", **data["results"]}])  # fmt: skip
         self._event(case_id, "query.opened", user_id, data,
@@ -601,7 +606,7 @@ class Flow2:
     def _draft_round(self, case_id: str, user_id: str) -> tuple[int, dict[str, Any]]:
         """The QC round a draft belongs to, and its results. Only the Safety Specialist
         drafts, and only while the case waits for their review."""
-        user = load_users(self.config_dir).get(user_id)
+        user = self.users().get(user_id)
         if user is None or user["role"] != "safety_specialist":
             raise Flow2Refused("only the Safety Specialist drafts at the Quality Check")
         if self.store.state(case_id).state != State.QC_REVIEW:
@@ -653,7 +658,7 @@ class Flow2:
         if self.store.state(case_id).state != State.NARRATIVE_REVIEW:
             raise Flow2Refused("the case is not waiting for a narrative review")
         self._check_narrative(text)
-        user = _safety_specialist(self.config_dir, user_id)
+        user = _safety_specialist(self.users(), user_id)
         n = _rounds(self.store, case_id, "narrative.signed") + 1
         draft = _latest(self.store, case_id, "narrative.drafted")["data"]
         rel = f"narrative/narrative_v{n}.md"

@@ -1,8 +1,14 @@
-"""Who is signed in, and what they may open. One gate for every case route: a case outside
-`Workspace.cases(person)` does not exist for that person (404), the same rule the Slack
-Agent's tools use (P-58), so a site sees only its own cases and an adjudicator only the
-cases assigned to them (ACC-02). Shown, not enforced against a determined user: the demo's
-roles are simulated (sign-in picks a person)."""
+"""Who is signed in, in which study, and what they may open.
+
+The session holds the person and the study they chose (P-67). Every route works on that
+study's Services, whose store holds only that study's cases, and sees the person in their
+role in that study; someone who is not a member gets nothing from it. A route about a case
+works in the case's own study, if the person is a member of it (a link from a notice).
+
+One gate for every case route: a case outside `Workspace.cases(person)` does not exist for
+that person (404), the same rule the Slack Agent's tools use (P-58), so a site sees only its
+own cases and an adjudicator only the cases assigned to them (ACC-02). Shown, not enforced
+against a determined user: the demo's roles are simulated (sign-in picks a person)."""
 
 from __future__ import annotations
 
@@ -12,25 +18,51 @@ from typing import Annotated, Any
 from fastapi import Depends, HTTPException, Request
 
 from adjud import roles
-from adjud.api.services import Services
+from adjud.api.services import Platform, Services
+from adjud.studies import STUDY_ID_RE, study_of
 from adjud.wording import WEB_ROLE_NAMES as ROLE_NAMES
 
 SessionPerson = dict[str, Any]
+CHOOSE = "Choose a study first."
+
+
+def platform(request: Request) -> Platform:
+    return request.app.state.platform
+
+
+def signed_in(request: Request) -> str:
+    """The signed-in person's id; 401 when no one is (or they are no longer in users.yaml)."""
+    user_id = request.session.get("user")
+    if not user_id or platform(request).identity(user_id) is None:
+        request.session.clear()
+        raise HTTPException(401, "Sign in to continue.")
+    return user_id
 
 
 def services(request: Request) -> Services:
-    return request.app.state.services
+    """The Services of the study this request is about: the case's study for a case route
+    (and the session follows it), else the study chosen in the session."""
+    plat, user_id = platform(request), signed_in(request)
+    case = request.path_params.get("case_id")
+    if case and "-" in case and STUDY_ID_RE.match(study_of(case)):
+        study = study_of(case)
+        if study != request.session.get("study") and plat.services_if_member(study, user_id):
+            request.session["study"] = study
+    study = request.session.get("study")
+    if not study or study not in plat.studies.studies():
+        raise HTTPException(409, CHOOSE)
+    return plat.services(study)
 
 
 Svc = Annotated[Services, Depends(services)]
 
 
 def person(request: Request, svc: Svc) -> SessionPerson:
-    user_id = request.session.get("user")
-    found = svc.user(user_id) if user_id else None
+    """The signed-in person as the session's study knows them."""
+    found = svc.user(signed_in(request))
     if found is None:
-        request.session.clear()
-        raise HTTPException(401, "Sign in to continue.")
+        raise HTTPException(403, f"You are not a member of study {svc.study}. Choose another "
+                                 "study.")  # fmt: skip
     return found
 
 
@@ -69,17 +101,19 @@ def permission(name: str) -> Callable[..., SessionPerson]:
     return check
 
 
-def public(u: dict[str, Any], svc: Services) -> dict[str, Any]:
-    """A person as the app shows them: no password hash, no Slack ids."""
+def public(u: dict[str, Any], svc: Services | None) -> dict[str, Any]:
+    """A person as the app shows them, in their role in a study (none: no role): no
+    password hash, no Slack ids."""
+    role = u.get("role") if svc is not None else None
     return {
         "id": u["id"],
         "name": u["name"],
-        "role": u["role"],
-        "role_words": ROLE_NAMES.get(u["role"], u["role"]),
-        "site": u.get("site"),
-        "site_name": svc.site_name(u["site"]) if u.get("site") else None,
-        "chair": bool(u.get("chair")),
-        "permissions": roles.permissions(u["role"]),
+        "role": role or "",
+        "role_words": ROLE_NAMES.get(role, role or "") if role else "",
+        "site": u.get("site") if role else None,
+        "site_name": svc.site_name(u["site"]) if (svc and role and u.get("site")) else None,
+        "chair": bool(u.get("chair")) if role else False,
+        "permissions": roles.permissions(role) if role else [],
     }
 
 

@@ -41,6 +41,7 @@ from pathlib import Path
 
 from adjud.form_store import FormStore
 from adjud.paths import DataPaths
+from adjud.studies import StudyStore
 from tools import make_flow2_fixtures, make_flow3_fixtures
 
 RUNTIME = (
@@ -55,6 +56,7 @@ RUNTIME = (
     "uploads",
     "exports",  # outcome files for the EDC (Flow 4)
     "forms",  # each study's forms and their log (P-62, P-66)
+    "studies",  # the study register (P-67); the Demo Study is recorded again below
 )  # data/ai/usage.jsonl is kept: AI spend is tracked across demo resets
 KIT = Path(__file__).resolve().parents[1] / "data" / "flow1-testkit"
 CONFIG = KIT.parent / "config"  # committed study config, copied into a demo folder
@@ -67,6 +69,12 @@ SEEDER = "system:demo_reset"
 # (study form ID, library template): published by every reset until the real forms arrive
 SEED_FORMS = (("adjudication", "adjudication_generic"),
               ("safety_assessment", "safety_assessment_generic"))  # fmt: skip
+
+
+def created_studies(paths: DataPaths) -> list[str]:
+    """Studies created in the app: each has a settings folder copied into config/."""
+    store = StudyStore(paths)
+    return [s.id for s in store.studies().values() if s.settings_from] if store.exists() else []
 
 
 def seed_forms(paths: DataPaths) -> None:
@@ -130,6 +138,10 @@ def reset(paths: DataPaths, *, preload: bool = False, only: tuple[str, ...] | No
     if paths.config.resolve() != CONFIG.resolve():  # a separate demo folder (P-57)
         for line in sync_config(paths.config):
             print(line)
+    for sid in created_studies(paths):  # their settings were written into config/ (P-67)
+        folder = paths.study_config(sid)
+        if folder.exists() and folder.resolve().parent == paths.config.resolve():
+            shutil.rmtree(folder)
     for name in RUNTIME:
         target = paths.root / name
         if target.resolve().parent != paths.root.resolve():
@@ -160,6 +172,7 @@ def reset(paths: DataPaths, *, preload: bool = False, only: tuple[str, ...] | No
                 shutil.copytree(folder, staging / "documents" / folder.name)
     make_flow2_fixtures.make(staging / "flow2")  # Flow 2 QC scenarios (plan step 14)
     make_flow3_fixtures.make(staging / "flow3")  # Flow 3 answer sets (plan P-52)
+    StudyStore(paths).migrate()  # the Demo Study, members as in users.yaml
     seed_forms(paths)
     if preload:
         shutil.copy(staging / "inbox_files" / initial.name if only else initial, paths.inbox)

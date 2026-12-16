@@ -209,7 +209,7 @@ class IntakePipeline:
         clock: Clock = utc_now,
     ):
         self.paths = DataPaths(Path(store_root))
-        self.store = FileCaseStore(self.paths, clock=clock)
+        self.store = FileCaseStore(self.paths, clock=clock, study=study)  # its cases only
         self.study = study
         self.clock = clock
         cfg = Path(config_dir) / study
@@ -337,6 +337,7 @@ class IntakePipeline:
         """Runner entry point: import every file in the inbox, then move it to
         processed/ next to a JSON report. Existing files there are never overwritten."""
         inbox, processed = Path(inbox), Path(processed)
+        inbox.mkdir(parents=True, exist_ok=True)  # a new study's queue may not exist yet
         processed.mkdir(parents=True, exist_ok=True)
         results = []
         with self._lock():  # list inside it: another caller may have moved a file meanwhile

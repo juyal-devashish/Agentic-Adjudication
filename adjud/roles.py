@@ -4,16 +4,18 @@ The Database Programmer has exactly the Study Administrator's access until the t
 how to split the two (Nirav Darji, 14 Dec 2026). To split them, change a role's set in
 `PERMISSIONS`: no access check anywhere else names either role.
 
-Today their access is the AE form builder and library. The other set-up work Nirav named
-(adjudication and safety assessment forms, each study's flow, site users and settings) has
-no screen yet; those live in `data/config/` and are edited there.
+Their access: the study forms (builder and library), and the study itself: its details and
+who is a member in which role (P-67). Both are per study: a person holds these permissions
+in the studies where their membership gives them a set-up role. A study's settings live in
+`data/config/<STUDY>/` and are edited there.
 """
 
 from __future__ import annotations
 
-BUILD_FORMS = "build_forms"  # build, edit and publish the study's AE forms (P-62)
+BUILD_FORMS = "build_forms"  # build, edit and publish the study's forms (P-62, P-66)
+MANAGE_STUDY = "manage_study"  # the study's details and members; create studies (P-67)
 
-STUDY_SETUP = frozenset({BUILD_FORMS})
+STUDY_SETUP = frozenset({BUILD_FORMS, MANAGE_STUDY})
 
 PERMISSIONS: dict[str, frozenset[str]] = {
     "study_admin": STUDY_SETUP,
