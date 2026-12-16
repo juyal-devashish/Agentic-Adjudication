@@ -51,7 +51,7 @@ Change any of these by editing this table first.
 | P-04 | Document languages | English and German (Tesseract `eng` + `deu`) |
 | P-05 | Related EDC data | Demographics; all medical history; con meds ongoing at onset; labs in list within ±30 days |
 | P-06 | AE import format | CSV (UTF-8, BOM allowed, comma only) and XLSX |
-| P-07 | Study | One study, `DEMO01`; sites 101, 102, 104 |
+| P-07 | Study | One study, `DEMO01`; sites 101, 102, 104. *Revised by P-67: one platform with many studies; DEMO01 is the Demo Study* |
 | P-08 | Python tooling | Python 3.12, `uv`, `ruff`, `pytest` |
 | P-09 | Time in code | Clock injected everywhere |
 | P-10 | Runner | One process; every step safe to re-run after a crash |
@@ -115,6 +115,7 @@ Change any of these by editing this table first.
 | P-64 | The site reviews each redaction with its original text | Nirav (14 Dec 2026): the site must see what each redaction hides, its type and where it is, and keep or remove it. **The site sees the text; no one else does.** The text is never stored: the de-identification report keeps only masked text and offsets, and `adjud/redaction_review.py` reads the text again from the original file on request (text layer, or the same OCR for scanned pages and images), only through the site-only `GET/POST /cases/{id}/documents/{name}/redactions` (a test proves every other role is refused). A decision is a `redactions.reviewed` event with ids, types, places and the reason, never the text; removing a redaction needs a reason and goes through the existing `redactions.changed`, so the file is de-identified and verified again. The de-identification code is unchanged. The same review brought a compact type and spacing scale, the case ID as each case's heading with status and study, the AE form data in a grid, and a files panel on case screens. Screenshots in [screenshots/clinical-ui/](screenshots/clinical-ui/) | Nirav |
 | P-65 | Assignment by hand, the Chair's sign-off, the Database Programmer | Nirav (14 Dec 2026). **Assignment:** a first round's Adjudicators 1 and 2 are chosen by the Data Manager (the Safety Specialist too where `adjudication.safety_specialist_assigns` is on), each choice and removal an event, and the reviews start, with the notices, only when two are chosen; never from the case's site, never the same person twice. More data and re-adjudication keep the same people automatically; Adjudicator 3 is still chosen by code; the Coordinator still reassigns open reviews. Supersedes P-44's round-robin for Adjudicators 1 and 2. **Sign-off:** every outcome waits in `OUTCOME` for the committee Chair (`chair: true`), and only the Chair, to sign the outcome file as derived (`outcome.signed`); derivation, the PV e-mail and the export follow it. Others read it. **Database Programmer:** a role with exactly the Study Administrator's access, both from `adjud/roles.py`. Where these depart from ASN-01, ASN-02, ADJ-09 and OUT-01 to OUT-04: [spec-differences-2026-12-14.md](spec-differences-2026-12-14.md) | Nirav, 14 Dec 2026 |
 | P-66 | Adjudication and safety assessment forms from the form builder | Nirav (14 Dec 2026). The adjudicators' questions come only from the study's published **adjudication form**, built in the form builder by the Database Programmer or Study Administrator; the config file `forms/mi_v1.yaml` is removed. A form has a kind (AE, adjudication, safety assessment) fixed at creation, and a study uses the form of each kind published most recently. Adjudication fields carry a comparator and an optional `show_if`; publishing refuses anything code cannot compare, any field filled from case data (ADJ-03), and a form without the study's pharmacovigilance answer. A round copies the form (ADJ-01, as P-43) and pins the case's AE form as last submitted, which adjudicators read read-only on their review (reversing form-builder.md A6). The demo reset publishes synthetic templates until the real forms arrive. No AI in Flows 3–4 (P-49 unchanged). Design and assumptions to confirm: [adjudication-forms.md](adjudication-forms.md) | Nirav, 14 Dec 2026 |
+| P-67 | One platform, many studies | Nirav (14 Dec 2026) asked for one link per study or one platform where an administrator creates studies and gives people roles per study; he prefers the platform for dashboards per study. Compared in [study-setup-options.md](study-setup-options.md); **the platform**. A **study register** (`data/studies/studies.jsonl`, hash-chained) records each study (code, name, protocol number, sponsor, status, the study its settings were copied from) and each member's role in it (a site user's site, an adjudicator who chairs); every creation and membership change is an entry (AUD-03). People stay in `users.yaml`; their role comes from their membership, so a person can hold a different role in each study (production requirements §4). Each study's store lists and opens only its cases, and every list, task, notice, signature, import queue and runner step is built on it (USR-01). After sign-in a person in several studies chooses one on *Your studies*, which shows their role, open tasks and cases by status in each. Who may create a study: a Study Administrator or Database Programmer of any study (assumption for Nirav). A new study copies another's settings folder; settings are shown, not edited, in the app (CFG-01). A data folder from before is recorded as the Demo Study at the first start; no case changes. The Slack app and the Streamlit fallback stay on the Demo Study | Nirav (14 Dec 2026); user (16 Dec 2026) |
 
 ## 5. How we work
 
@@ -477,6 +478,19 @@ Storage, intake, de-identification (text PDFs, spreadsheets, scans), site review
 - [x] Assumptions to confirm with Nirav: [adjudication-forms.md](adjudication-forms.md) §3
 
 **Done when:** the adjudicator's questions come only from a study form built in the form builder, Flow 3 completes on a synthetic case, and the full suite and kit pass.
+
+### Step 38 — One platform, many studies (P-67) on branch `feat/studies`
+
+- [x] Compare one link per study with one platform; recommend one: [study-setup-options.md](study-setup-options.md)
+- [x] The study register (hash-chained): studies, members and their roles per study, the audit entries; verified by `tools.verify_log`
+- [x] A folder from before becomes the Demo Study, members as in `users.yaml`, no case changed
+- [x] Each study's store holds only its cases; flows, signatures, notices, tasks, import queues and the runner work per study
+- [x] The API works on the session's study; a case link opens its own study for a member
+- [x] *Your studies* with each study's role, tasks and cases by status; creating a study; its set-up screen (details, members, settings, audit trail)
+- [x] Tests: only members see a study, roles per study (at sign-in, signing, notices), no case crossing studies, the runner per study, the audited register, the reset
+- [x] Runbook: the second study's click path and rough edges
+
+**Done when:** an admin creates a second synthetic study, adds people with different roles, and each person sees only their studies; the demo path still runs; full suite and kit pass.
 
 ---
 

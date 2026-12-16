@@ -77,3 +77,33 @@ and lists filtered by the person's studies.
    department head's view)?
 5. **Sponsor isolation:** is a storage prefix and encryption key per sponsor enough, or does a
    sponsor need its own installation?
+
+## What was built (option b, plan P-67)
+
+- **A study register**, `data/studies/studies.jsonl`: hash-chained like the case logs. It
+  records each study (code, name, protocol number, sponsor, status, and the study whose
+  settings it copied) and each member's role in it. Creating a study, editing it, and adding,
+  changing or removing a member are each an entry with who and when. `tools.verify_log`
+  checks it. Code: `adjud/studies.py`.
+- **Roles per study.** People stay in `users.yaml` (name, e-mail, password); their role
+  comes from their membership of a study. The same person is the Data Manager of one study
+  and the Safety Specialist of another, and the role holds at signing and for notices, not
+  only on screens.
+- **Studies kept apart in one place.** Each study's case store lists and opens only that
+  study's cases. Every list, task, notice, signature check, import queue and runner step is
+  built on it.
+- **After sign-in**, a person in several studies sees *Your studies*: their role, their open
+  tasks and the cases by status in each, the start of a dashboard per study. They choose
+  where to work; the header names the study. A link in a notice opens the case's own study.
+- **Study set-up**, for a study's Study Administrator or Database Programmer: a new study
+  (starting from a copy of another study's settings), its details and status, its members
+  and their roles, its settings (shown, not edited), and its audit trail.
+- **Migration.** A data folder from before is recorded as the Demo Study (DEMO01) the first
+  time the app or runner starts, with everyone in their `users.yaml` role. No case log
+  changes, so no reset is needed.
+
+**Limits of the demo:** people are not created in the app (only added to studies); study
+settings are edited in the configuration folder, not on screen; the Slack app and the
+Streamlit fallback cover the Demo Study only; the mock EDC holds only the Demo Study's
+subjects, so a new study's import is refused until its synthetic EDC data exists; creating
+a study and changing members take effect at once, without CFG-01's second approver.
