@@ -193,8 +193,8 @@ class Gateway:
     # record or simulate answers (tools/simulate_ai.py)
     missing: list[tuple[str, str, dict[str, Any]]] = field(default_factory=list)
     study: str = "DEMO01"
-    # the published configuration's AI governance (P-69); None before the first version,
-    # when study.yaml alone decides
+    # a fixed AI governance for tests; None: the study's published configuration, read
+    # again at every call, so a change applies at once in a running process (P-69)
     governance: AiGovernance | None = None
 
     @classmethod
@@ -220,8 +220,6 @@ class Gateway:
                 agent_mode = "off"
             raw["modes"] = {**(raw.get("modes") or {}), SLACK_AGENT_NAME: agent_mode}
         cfg = AiConfig.model_validate(raw)
-        published = ConfigStore(store.paths, study).published()
-        kw.setdefault("governance", published.config.ai if published else None)
         return cls(store, cfg, folder / "ai_replays", study=study, **kw)
 
     @property
@@ -246,6 +244,9 @@ class Gateway:
         month (UTC); blocked attempts don't count."""
         g = self.governance
         if g is None:
+            published = ConfigStore(self.store.paths, self.study).published()
+            g = published.config.ai if published else None
+        if g is None:  # nothing published: study.yaml alone decides, as before
             return None
         if not g.enabled:
             return "AI is switched off for this study"

@@ -107,11 +107,11 @@ def test_the_published_switch_wins_over_the_environments_mode(case, monkeypatch)
     client = FakeClient()
     env = {"ANTHROPIC_API_KEY": "test-key-not-real"}
     gw = Gateway.for_study(store, CONFIG, "DEMO01", client=client, env=env)
-    assert gw.governance is None and gw.cfg.mode == "live"  # nothing published: as before
+    assert gw.blocked() is None and gw.cfg.mode == "live"  # nothing published: as before
 
+    # published while the gateway is in use (a running runner or web app): applies at once
     configs = ConfigStore(store.paths, "DEMO01")
     configs.save_section("dbp.omar", "ai", {"enabled": False, "study_calls_per_month": 10})
     configs.publish("dbp.omar", "AI is not in this study's contract", [])
-    gw = Gateway.for_study(store, CONFIG, "DEMO01", client=client, env=env)
     r = run(gw, store, cid)
     assert r.status == "unavailable" and "switched off" in r.note and client.requests == []
