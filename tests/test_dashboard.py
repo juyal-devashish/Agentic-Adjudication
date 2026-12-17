@@ -212,3 +212,32 @@ def test_no_cases_gives_empty_lists_not_made_up_numbers(tmp_path):
 def test_stamped_with_the_time_and_the_person(seeded):
     body = board(seeded)
     assert body["as_of"] == NOW.isoformat() and body["by"] == "dm.dana"
+
+
+def test_running_totals_follow_reopened_withdrawn_and_older_cases(tmp_path):
+    """The line chart's totals: a re-adjudication reopens a closed case and its second
+    closing is not counted twice; a withdrawn case has ended; a case from before the
+    90-day window still counts. The last point matches the Total and Open counts."""
+    paths = folder(tmp_path)
+    clock = SetClock()
+    store = FileCaseStore(paths, clock=clock)
+    again = [("readjudication.started", {}),
+             ("adjudication.assigned", {**ASSIGN[1], "round": 2}),
+             ("adjudication.signed", {"slot": "1"}), ("adjudication.signed", {"slot": "2"}),
+             "comparison.agreed", *TO_CLOSE]  # fmt: skip
+    seed(store, clock, "DEMO01-0001", day(1), TO_OUTCOME)
+    seed(store, clock, "DEMO01-0001", day(2), TO_CLOSE)  # closed
+    seed(store, clock, "DEMO01-0001", day(3), again[:1])  # reopened
+    seed(store, clock, "DEMO01-0001", day(4), again[1:])  # closed again
+    seed(store, clock, "DEMO01-0002", day(1), [])
+    seed(store, clock, "DEMO01-0002", day(3), ["case.withdrawn"])
+    seed(store, clock, "DEMO01-0003", NOW - timedelta(days=120), ["edc.related_data_pulled"])
+    body = board(paths)
+    series = body["series"]
+    assert len(series) == 90 and series[0]["cases"] == 1  # the old case, from day one
+    dec = {p["date"][-2:]: (p["cases"], p["ended"], p["closed"]) for p in series[-10:]}
+    assert dec == {"01": (3, 0, 0), "02": (3, 1, 1), "03": (3, 1, 0), "04": (3, 2, 1),
+                   **{f"{d:02d}": (3, 2, 0) for d in range(5, 11)}}  # fmt: skip
+    last = series[-1]
+    assert last["cases"] == kpis(body)["total"] == 3
+    assert last["cases"] - last["ended"] == kpis(body)["open"] == 1

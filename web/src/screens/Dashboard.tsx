@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Empty, ErrorNote, Loading, Quiet } from "../components/states";
 import { api, ApiError, type Session } from "../lib/api";
+import { useOpenStudy } from "../lib/studies";
 import { dateWords, plural, timeWords } from "../lib/words";
 
 type Option = { value: string; label: string };
@@ -16,7 +17,7 @@ type Board = {
   as_of: string;
   kpis: { key: string; label: string; hint: string; value: number }[];
   stages: { stage: string; cases: number }[];
-  series: { date: string; created: number; closed: number }[];
+  series: { date: string; created: number; closed: number; cases: number; ended: number }[];
   stuck: { case_id: string; study: string; stage: string; state: string; since: string; days: number }[];
   workload: { user: string; name: string; open_reviews: number; chosen: number }[];
 };
@@ -52,17 +53,6 @@ function NumbersTable({ head, rows }: { head: string[]; rows: (string | number)[
   );
 }
 
-/** Cases created and closed per day as running totals, one point a day. */
-function running(series: Board["series"]) {
-  let created = 0;
-  let closed = 0;
-  return series.map((p) => {
-    created += p.created;
-    closed += p.closed;
-    return { day: dateWords(p.date), created, closed };
-  });
-}
-
 /** The Data Manager's dashboard: how many cases, which stage each is at, what is stuck, and
  * each adjudicator's open work, over the studies where they are the Data Manager. Case IDs and
  * counts only. Every number comes from the case records (adjud/dashboard.py). */
@@ -70,6 +60,7 @@ export function Dashboard({ session }: { session: Session }) {
   const [study, setStudy] = useState(ALL);
   const [days, setDays] = useState(7);
   const mine = session.person.role === "data_manager";
+  const openStudy = useOpenStudy();
   const board = useQuery({
     queryKey: ["dashboard", study, days],
     queryFn: () => api<Board>(`/dashboard?${new URLSearchParams({ study, stuck_days: String(days) })}`),
@@ -170,17 +161,19 @@ export function Dashboard({ session }: { session: Session }) {
           <section className="section">
             <h2>Cases created and closed over time</h2>
             <Quiet>
-              Running totals{d.series.length > 0 &&
+              At the end of each day
+              {d.series.length > 0 &&
                 ` from ${dateWords(d.series[0].date)} to ${dateWords(d.series[d.series.length - 1].date)}`}
-              . The gap between the lines is the cases still open. Closed means the EDC acknowledged the outcome.
+              : all cases created so far, and how many of them were closed or withdrawn. The gap between the lines is
+              the cases open that day. A re-adjudication reopens a closed case.
             </Quiet>
             <LineChart
               h={240}
-              data={running(d.series)}
+              data={d.series.map((p) => ({ day: dateWords(p.date), cases: p.cases, ended: p.ended }))}
               dataKey="day"
               series={[
-                { name: "created", label: "Created", color: CREATED },
-                { name: "closed", label: "Closed", color: CLOSED },
+                { name: "cases", label: "Created", color: CREATED },
+                { name: "ended", label: "Closed or withdrawn", color: CLOSED },
               ]}
               withLegend
               legendProps={{ verticalAlign: "top" }}
@@ -192,8 +185,10 @@ export function Dashboard({ session }: { session: Session }) {
               tooltipAnimationDuration={0}
             />
             <NumbersTable
-              head={["Day", "Created that day", "Closed that day"]}
-              rows={d.series.filter((p) => p.created || p.closed).map((p) => [dateWords(p.date), p.created, p.closed])}
+              head={["Day", "Created that day", "Closed that day", "All cases", "Closed or withdrawn", "Open"]}
+              rows={d.series
+                .filter((p) => p.created || p.closed || p === d.series[d.series.length - 1])
+                .map((p) => [dateWords(p.date), p.created, p.closed, p.cases, p.ended, p.cases - p.ended])}
             />
           </section>
         </div>
@@ -220,7 +215,16 @@ export function Dashboard({ session }: { session: Session }) {
                 {d.stuck.map((c) => (
                   <tr key={c.case_id}>
                     <td style={{ whiteSpace: "nowrap" }}>
-                      <Anchor component={Link} to={`/cases/${c.case_id}`}>
+                      <Anchor
+                        component={Link}
+                        to={`/cases/${c.case_id}`}
+                        onClick={(e) => {
+                          // A case of another of the person's studies opens in that study (P-67)
+                          if (c.study === session.study) return;
+                          e.preventDefault();
+                          void openStudy(c.study, `/cases/${c.case_id}`);
+                        }}
+                      >
                         {c.case_id}
                       </Anchor>
                     </td>

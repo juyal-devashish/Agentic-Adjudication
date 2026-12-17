@@ -94,7 +94,8 @@ class CaseFacts:
     stage: str
     stage_since: datetime
     created: datetime
-    closed: list[datetime] = field(default_factory=list)
+    closed: list[datetime] = field(default_factory=list)  # each EDC acknowledgement
+    ended: list[tuple[datetime, bool]] = field(default_factory=list)  # closed/withdrawn or not
     safety_signed: bool = False
     adjudicated: bool = False
     outcome_signed: bool = False
@@ -111,9 +112,12 @@ def case_facts(store: FileCaseStore, case_id: str) -> CaseFacts:
     state: State | None = None
     stage, since = "", _at(events[0]["at"])
     closed: list[datetime] = []
+    ended: list[tuple[datetime, bool]] = []
     safety = adjudicated = signed = False
     for ev in events:
         state = next_state(state, ev["type"])
+        if (state in ENDED) != (ended[-1][1] if ended else False):  # a re-adjudication reopens
+            ended.append((_at(ev["at"]), state in ENDED))
         if STAGE_OF[state] != stage:
             stage, since = STAGE_OF[state], _at(ev["at"])
         t = ev["type"]
@@ -128,7 +132,7 @@ def case_facts(store: FileCaseStore, case_id: str) -> CaseFacts:
     assert state is not None
     facts = CaseFacts(case_id=case_id, study=events[0]["data"].get("study") or "",
                       state=state, stage=stage, stage_since=since, created=_at(events[0]["at"]),
-                      closed=closed, safety_signed=safety, adjudicated=adjudicated,
+                      closed=closed, ended=ended, safety_signed=safety, adjudicated=adjudicated,
                       outcome_signed=signed and state in (State.OUTCOME, State.EXPORT,
                                                           State.CLOSED))  # fmt: skip
     rnd = round_of(events)
@@ -168,16 +172,31 @@ def stages(facts: list[CaseFacts]) -> list[dict[str, Any]]:
     return [{"stage": name, "cases": by[name]} for name, _ in STAGES]
 
 
+def _ended_on(f: CaseFacts, day: date) -> bool:
+    """Whether the case was closed or withdrawn at the end of this day."""
+    last = False
+    for at, ended in f.ended:
+        if at.date() > day:
+            break
+        last = ended
+    return last
+
+
 def series(facts: list[CaseFacts], today: date) -> list[dict[str, Any]]:
-    """Cases created and closed per day, from the first case's day (at most SERIES_DAYS
-    back) to today; days without either are zero, so the line is honest about quiet days."""
+    """One point a day, from the first case's day (at most SERIES_DAYS back) to today:
+    cases created and EDC acknowledgements that day, and at the end of the day how many
+    cases exist and how many are closed or withdrawn. The totals count cases from before
+    the window and follow each case's state, so a re-adjudication reopens a case and the
+    last point matches the Total and Open counts."""
     if not facts:
         return []
     first = max(min(f.created.date() for f in facts), today - timedelta(days=SERIES_DAYS - 1))
     created = Counter(f.created.date() for f in facts)
     closed = Counter(d.date() for f in facts for d in f.closed)
     days = [first + timedelta(days=i) for i in range((today - first).days + 1)]
-    return [{"date": d.isoformat(), "created": created[d], "closed": closed[d]} for d in days]
+    return [{"date": d.isoformat(), "created": created[d], "closed": closed[d],
+             "cases": sum(f.created.date() <= d for f in facts),
+             "ended": sum(_ended_on(f, d) for f in facts)} for d in days]  # fmt: skip
 
 
 def stuck(facts: list[CaseFacts], now: datetime, days: int) -> list[dict[str, Any]]:
