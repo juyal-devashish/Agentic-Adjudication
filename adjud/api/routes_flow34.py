@@ -34,16 +34,16 @@ router = APIRouter(prefix="/api")
 Coordinator = Annotated[SessionPerson, Depends(role("cec_coordinator"))]
 
 
-def _assigner(me: Me, svc: Svc) -> SessionPerson:
-    """Who assigns a first round's adjudicators (P-65): the Data Manager, and the Safety
-    Specialist where the study allows it."""
-    if me["role"] not in svc.flow3.assigners():
+def _assigner(case_id: str, me: Me, svc: Svc) -> SessionPerson:
+    """Who assigns a first round's adjudicators (P-65): the roles the case's configuration
+    names (P-69), by default the Data Manager."""
+    if me["role"] not in svc.flow3.assigners(case_id):
         raise HTTPException(403, "Adjudicators are assigned by the Data Manager.")
     return me
 
 
-def _assignments_reader(me: Me, svc: Svc) -> SessionPerson:
-    if me["role"] == "cec_coordinator" or me["role"] in svc.flow3.assigners():
+def _assignments_reader(case_id: str, me: Me, svc: Svc) -> SessionPerson:
+    if me["role"] == "cec_coordinator" or me["role"] in svc.flow3.assigners(case_id):
         return me
     raise HTTPException(403, "This step is for the Data Manager or the CEC Coordinator.")
 
@@ -252,7 +252,7 @@ def _choice(svc: Svc, cid: str, me: SessionPerson) -> dict[str, Any] | None:
         "excluded": [{"label": u["name"], "why": "works at the case's site"}
                      for u in adjudicators if u["id"] not in pool],
         "package_ready": flow3.package_ready(cid),
-        "can_assign": me["role"] in flow3.assigners(),
+        "can_assign": me["role"] in flow3.assigners(cid) and flow3.by_hand(cid),
     }  # fmt: skip
 
 

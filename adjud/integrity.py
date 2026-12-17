@@ -68,6 +68,10 @@ def verify_all(paths: DataPaths) -> list[VerifyReport]:
     reports.extend(
         verify_forms_log(log) for log in sorted((paths.root / "forms").glob("*/forms.jsonl"))
     )
+    # each study's configuration (P-69): the same shape, files relative to its folder
+    reports.extend(
+        verify_forms_log(log) for log in sorted((paths.root / "studies").glob("*/config.jsonl"))
+    )
     return reports
 
 

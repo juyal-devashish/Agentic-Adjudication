@@ -19,6 +19,7 @@ from adjud.api.access import CaseId, SessionPerson, Svc, permission, role
 from adjud.case_ae_form import AeFormInvalid, case_form, data_of, submit
 from adjud.form_store import FormStore, library
 from adjud.intake import OPTIONAL_COLUMNS, REQUIRED_COLUMNS
+from adjud.paths import DataPaths
 
 router = APIRouter(prefix="/api")
 
@@ -34,12 +35,16 @@ def store(svc: Svc) -> FormStore:
 
 
 def catalogue(svc: Svc) -> list[dict[str, str]]:
+    return field_sources(svc.paths, svc.study)
+
+
+def field_sources(paths: DataPaths, study: str) -> list[dict[str, str]]:
     """What a field can be filled from in this study (no field names in code: the import
     template's columns and the demographics `related_data.yaml` names)."""
     labels = dict(wording.AE_FIELDS)
     columns = [(c, labels.get(c, c.replace("_", " ").capitalize()))
                for c in (*REQUIRED_COLUMNS, *OPTIONAL_COLUMNS)]  # fmt: skip
-    related = svc.paths.study_config(svc.study) / "related_data.yaml"
+    related = paths.study_config(study) / "related_data.yaml"
     demo = (
         (yaml.safe_load(related.read_text()) or {}).get("demographics", {})
         if related.exists()

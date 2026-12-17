@@ -1,8 +1,9 @@
 """Runner loop (mvp-spec.md §5.1): the only background process.
 
 Every tick it runs one step for each case in an automatic state; every
-`inbox_poll_minutes` it imports the files waiting in inbox/. Each step is safe to
-re-run after a crash, because every write goes through the CaseStore rules.
+`inbox_poll_minutes` it imports the files waiting in inbox/; and it pulls from the EDC
+when the study's configuration schedules it (every N minutes or once a day, P-69). Each
+step is safe to re-run after a crash, because every write goes through the CaseStore rules.
 
 One Runner per study (P-67), each on that study's cases, config and import queue only;
 `StudyRunners` runs every study in the register in turn, and picks up a study created in
@@ -26,6 +27,7 @@ import yaml
 
 from adjud.delivery import SLACK
 from adjud.documents import DeidBusy, DocumentProcessor
+from adjud.edc_pull import SYSTEM_PULL, EdcRefused, pull
 from adjud.events import Clock, utc_now
 from adjud.flow2 import Flow2
 from adjud.flow3 import Flow3
@@ -55,6 +57,8 @@ class Runner:
         )
         self.documents = DocumentProcessor(self.pipeline.store, self.paths.config, self.study)
         self.last_inbox: float | None = None
+        self.last_pull: float | None = None  # the scheduled EDC pull's last run
+        self.last_daily: str | None = None  # the day of the last daily pull (UTC)
         self.flow2 = Flow2(self.pipeline.store, self.paths.config, self.study)
         self.flow3 = Flow3(self.pipeline.store, self.paths.config, self.study)
         self.flow4 = Flow4(self.pipeline.store, self.paths.config, self.study)
@@ -99,6 +103,31 @@ class Runner:
                 r.new_cases,
             )
         return len(results)
+
+    def scheduled_pull(self, now: float) -> bool:
+        """Pull from the EDC when the study's configuration says (P-69): every N minutes,
+        counted from the first tick, or once a day from HH:MM UTC. A pull on demand or by
+        the webhook happens elsewhere. True if it pulled."""
+        edc = self.pipeline.config.current().edc
+        today = None
+        if edc.frequency == "minutes":
+            due = self.last_pull is None or now - self.last_pull >= 60 * edc.every_minutes
+        elif edc.frequency == "daily":
+            wall = self.clock()
+            today = wall.date().isoformat()
+            due = self.last_daily != today and wall.strftime("%H:%M") >= edc.daily_at
+        else:
+            return False
+        if not due:
+            return False
+        self.last_pull, self.last_daily = now, today or self.last_daily
+        try:
+            results = pull(self.pipeline, SYSTEM_PULL)
+        except EdcRefused as exc:
+            log.warning("scheduled EDC pull for %s not done: %s", self.study, exc)
+            return False
+        log.info("scheduled EDC pull for %s: %d file(s) imported", self.study, len(results))
+        return True
 
     def take_uploads(self) -> None:
         """Per-case upload folders (plan P-31): create them, import complete ZIPs."""
@@ -173,6 +202,11 @@ class Runner:
         store = self.pipeline.store
         steps = [(cid, self.flow3.start_round, "adjudication start")
                  for cid in self.flow3.pending_starts()]  # fmt: skip
+        # P-69: the study's "adjudication required?" rules, then automatic assignment
+        steps += [(cid, self.flow3.decide_required, "adjudication required?")
+                  for cid in self.flow3.pending_decisions()]  # fmt: skip
+        steps += [(cid, self.flow3.auto_assign, "automatic assignment")
+                  for cid in self.flow3.pending_auto()]  # fmt: skip
         steps += [(cid, self.flow3.compare, "comparison")
                   for cid in self.flow3.pending_comparisons()]  # fmt: skip
         steps += [(cs.case_id, self.flow3.send_more_data, "more-data query")
@@ -212,6 +246,7 @@ class Runner:
         elif now - self.last_inbox >= self.inbox_poll_seconds:
             self.import_inbox()
             self.last_inbox = now
+        self.scheduled_pull(now)
         self.take_uploads()
         self.run_case_steps()
         self.send_notices()

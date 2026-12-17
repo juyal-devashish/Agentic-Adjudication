@@ -209,7 +209,7 @@ def tabs_for(me: SessionPerson, state: State, svc: Services, cid: str) -> list[d
         if me.get("chair") and rnd and (state == State.CEC_MEETING or rnd.meeting):
             out.append(("committee", "Committee"))
         out.append(("outcome", "Outcome"))
-    if role in svc.flow3.assigners() and (rnd or state == State.READY_FOR_ADJUDICATION):
+    if role in svc.flow3.assigners(cid) and (rnd or state == State.READY_FOR_ADJUDICATION):
         # P-65: the Data Manager assigns the adjudicators; the tab stays in one place so
         # starting the reviews does not move it (their task opens it directly)
         out.append(("assignments", "Assignments"))
@@ -223,7 +223,8 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
     snap = svc.pipe.latest_snapshot(cid)
     role = me["role"]
     review = my_review(svc, me, cid)
-    assigns = role in svc.flow3.assigners() and svc.flow3.waits_for_assignment(cid)
+    assigns = (role in svc.flow3.assigners(cid) and svc.flow3.waits_for_assignment(cid)
+               and svc.flow3.by_hand(cid))  # fmt: skip
     signs_off = me["id"] == svc.flow3.chair() and svc.flow4.waits_for_sign_off(cid)
     sentence = wording.next_step(
         role,

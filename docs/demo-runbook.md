@@ -18,6 +18,7 @@ Names only; copy `.env.example` to `.env` and fill in the values.
 | `TEAMS_WEBHOOK_URL`, `EMAIL_TRANSPORT`, `EMAIL_FLOW_URL`, `EMAIL_REDIRECT_TO` | Teams and Outlook (P-63); section 4 of the requirements. Keep `EMAIL_REDIRECT_TO` on your own address for any real mail |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | In Docker: `mailpit`, `1025`. Without Docker: `localhost` |
 | `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN` | The demo workspace's tokens (`xoxb-…`, `xapp-…`) |
+| `ADJUD_EDC_WEBHOOK_TOKEN` | Only to show the EDC webhook (P-69): any long random string; the caller sends it in `X-Webhook-Token` |
 
 After changing `.env`, recreate the containers so they read it again (`up -d --force-recreate`, below).
 
@@ -59,7 +60,34 @@ Everything below is done in the web app (<http://localhost:8000>). Sign in by ch
 | 4 Re-adjudication (optional) | CEC Coordinator | *Assignments* tab: give a reason, **Sign and start re-adjudication**. Round 2 starts with the same adjudicators, without a new assignment; the Chair signs off its outcome again |
 | Second study (optional, P-67) | Study Administrator | *Studies*: **New study**, code `CARD02`, a name, protocol number and sponsor, copying the Demo Study's settings; **Create the study** opens its set-up. Under *Members*, add Data Manager as *Safety Specialist*, Site user 101 as *Site user* (site 101) and Database Programmer as *Data manager*. Set *Status* to Active, **Save details**. The *Audit trail* lists each change with who and when. Then sign in as Data Manager: *Your studies* shows both studies, a different role in each; **Work in this study** on CARD02 changes the header and the tasks. The Safety Specialist, in the Demo Study only, sees one study and is refused CARD02's set-up |
 | Dashboard | Data Manager | *Dashboard* in the menu (only the Data Manager has it): the headline counts, *Cases by stage* and the running totals of cases created and closed, all counted from the case records. Do it after the Quality Check or the reviews, so cases sit in several stages. Set *Stuck after (days)* to 0: every open case is listed under *Stuck cases*; click a case ID to open it. *Adjudicator workload* shows how many reviews each adjudicator holds, counts only. With several studies, *Study* filters to one. Sign in as the Safety Specialist: no *Dashboard* in the menu, and `/dashboard` says it is for the Data Manager. Screens: [screenshots/dashboard/](screenshots/dashboard/) |
+| Study configuration (P-69) | Database Programmer, then Site user 101 | *Study configuration* in the menu. *Qualification rules*: the Demo Study's rules as rows (Serious, the preferred-term list, the group "treatment-emergent, or fatal"). *Assignment*: choose **Automatic: in turn (round-robin)**, **Save to the draft**. *Go-live check*: "Ready to go live" (or what must be fixed first); write why, **Publish version 1**. *History*: the version, and each change with its old and new value. Then sign in as Site user 101: the same menu entry shows version 1 read-only. New cases now get their adjudicators without the Data Manager; cases already open keep the settings they started with. Do this after the main click path, or reset afterwards: a reset removes the published versions |
 | Blinding | Site user 101 | Open DEMO01-0001's *Case record*: the site sees "With adjudication" and no adjudicator, review or committee entry. An adjudicator sees only cases assigned to them |
+
+### Build a study from scratch (P-69, about 10 minutes)
+
+Everything in the web app, as the Database Programmer; no code and no file edits. Any study code works; `RENAL04` here.
+
+1. *Studies*: **New study**, code `RENAL04`, a name, protocol number and sponsor, copying the Demo Study's settings; **Create the study**.
+2. On its page, *Members*: add Data Manager as *Data manager*, Safety Specialist as *Safety specialist*, Site user 101 as *Site user* (site 101), the CEC Coordinator, and the three adjudicators (tick *Chairs the adjudication committee* for Adjudicator A).
+3. Open the study (*Studies*, **Work in this study**). *Study forms*: from the library, **Use this template** on "Adverse event", **Create the form**, **Publish version 1** with a reason; the same for "Event adjudication".
+4. *Study configuration*:
+   - *Qualification rules*: keep the copied rules, or **Add a condition** (for example *Serious adverse event* is `Y`).
+   - *Flow steps*: switch the *Chair's signature* off to let the outcome be derived without it; choose the adjudication form.
+   - *Assignment*: **Automatic: by site or country pool**, **Add a pool** with site 101 and two adjudicators.
+   - *AI governance*: on or off, with limits if wanted.
+   - *EDC integration*: *Synthetic EDC*, **Every few minutes**, 10.
+   - **Save to the draft** on each tab.
+5. *Go-live check*: fix anything under *Must fix*, write why, **Publish version 1**.
+6. Within 10 minutes (or at once with *Pull AE records now* as the Data Manager on *AE import*), the synthetic EDC's records arrive as RENAL04 cases. Take one through the upload and the Quality Check as above: its adjudicators are assigned from the pool by the system, and the outcome is derived without the Chair if you switched that off.
+
+### The two seeded studies (P-69)
+
+After a reset, `docker compose run --rm runner python -m tools.seed_studies` (or `uv run python -m tools.seed_studies`) adds:
+
+- **CARD02**: AI on with limits; adjudicators from the site's pool (UK: Adjudicators A and B; Germany: B and C); the Chair signs; EDC every 15 minutes.
+- **NEURO03**: AI off; the Safety Specialist assigns by hand; serious AEs only; no Chair's signature; EDC once a day at 06:00 UTC.
+
+Run the same case through both to show the difference: in CARD02 the case goes straight to review, while in NEURO03 it waits for the Safety Specialist and every AI step shows "AI is switched off for this study".
 
 Afterwards, optionally: `docker compose run --rm runner python -m tools.verify_log` (all logs verified) and `docker compose run --rm runner python -m tools.notify_parity` (ends *CLEAN*).
 
@@ -90,4 +118,5 @@ More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-w
 - **The AI cost ledger (`data/ai/usage.jsonl`) is not cleared by a reset**, so its totals include earlier runs.
 - **Site originals sent in Slack stay in Slack** (demo only; the app cannot delete them).
 - **Adjudicator channels match the slots only when DEMO01-0001 is the first case assigned after a reset**, and when the Data Manager chooses Adjudicator A before Adjudicator B.
+- **Study configuration (P-69, 17 Dec 2026).** One person publishes a version, with a reason; there is no second approver or effective date yet (open questions in [study-configuration.md](study-configuration.md)). A connected EDC (Medidata Rave, another API) is a stub that answers with the synthetic EDC. Turning AI on only allows it: the server's `ADJUD_AI_MODE` still decides between recorded and live answers. A study with no published version runs exactly as before.
 - **Not built:** Teams, a live EDC connection, single sign-on, DICOM redaction, and the three-container AWS layout ([architecture.md](architecture.md) describes it; no code yet).

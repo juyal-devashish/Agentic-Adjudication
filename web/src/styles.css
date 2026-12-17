@@ -1163,3 +1163,59 @@ ul.tight {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* Study configuration (P-69): a rule is one row of fields; a group or pool is a ruled box
+   holding its own rows. Go-live findings are listed with their weight in words. */
+.setup-tabs {
+  flex-wrap: wrap;
+}
+.tab-count {
+  color: var(--bad);
+  font-weight: 700;
+}
+.rule-leaf {
+  display: grid;
+  grid-template-columns: 80px minmax(160px, 1.4fr) minmax(160px, 1fr) minmax(170px, 1fr) minmax(170px, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: end;
+}
+.rule-group {
+  border-left: 3px solid var(--rule);
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+@media (max-width: 62em) {
+  .rule-leaf {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.findings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+  max-width: 900px;
+}
+.findings li {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--rule);
+  background: var(--sheet);
+}
+.findings li.blocking {
+  border-left-color: var(--bad);
+}
+.findings li.blocking strong {
+  color: var(--bad);
+}
+.findings li.warning strong {
+  color: var(--quiet);
+}
+.changes {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  color: var(--quiet);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}

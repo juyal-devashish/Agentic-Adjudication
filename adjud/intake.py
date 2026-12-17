@@ -31,10 +31,12 @@ from openpyxl import load_workbook
 
 from adjud import rules
 from adjud.edc import MockEdc
+from adjud.edc import stamp as edc_stamp
 from adjud.events import Clock, EventDraft, canonical_json, sha256_bytes, utc_now
 from adjud.notify import Outbox
 from adjud.paths import DataPaths
 from adjud.store import FileCaseStore, write_atomic
+from adjud.study_config import ConfigStore
 
 # Import template (spec.md §11.2).
 REQUIRED_COLUMNS = (
@@ -214,13 +216,58 @@ class IntakePipeline:
         self.clock = clock
         cfg = Path(config_dir) / study
         self.study_dir = cfg
-        self.rules = yaml.safe_load((cfg / "eligibility_rules.yaml").read_text(encoding="utf-8"))
+        self.file_rules = yaml.safe_load((cfg / "eligibility_rules.yaml").read_text("utf-8"))
+        self.config = ConfigStore(self.paths, study, clock)
         self.related_cfg = yaml.safe_load((cfg / "related_data.yaml").read_text(encoding="utf-8"))
-        self.edc = MockEdc(Path(edc_dir))
+        self._edc = MockEdc(Path(edc_dir))
         self.outbox = Outbox(self.paths, study, clock=clock)
         for folder in (self.paths.cases, self.paths.intake, self.paths.outbox):
             folder.mkdir(parents=True, exist_ok=True)
         self._import_lock = FileLock(self.paths.intake / ".import.lock")
+
+    @property
+    def edc(self) -> MockEdc:
+        """The mock EDC, read again whenever another process (the runner, the web app, a
+        pull for a new study, P-69) has rewritten its tables."""
+        if edc_stamp(self._edc.root) != self._edc.stamp:
+            self._edc = MockEdc(self._edc.root)
+        return self._edc
+
+    @property
+    def rules(self) -> dict[str, Any]:
+        """The qualification rules in force: the published configuration's (P-69), read at
+        each use so a new version applies to the next import; else the folder's file."""
+        return self.qualification()[0]
+
+    def qualification(self) -> tuple[dict[str, Any], int | None]:
+        """(rule set, configuration version to pin on a new case; None before any)."""
+        p = self.config.published()
+        if p is None:
+            return self.file_rules, None
+        return p.config.qualification.rule_set(self.study, p.version), p.version
+
+    def source_check(self, record: dict[str, str], columns: list[str]) -> dict[str, Any]:
+        """Whatever the source (file, EDC pull, manual entry), a case has the fields of the
+        study's AE form (Nirav, 16 Dec 2026): `missing`, a form field whose source column
+        the record does not have, or a required one left empty; `extra`, a column neither
+        the form nor the import template knows. Empty lists: consistent."""
+        from adjud.form_store import FormStore
+
+        in_use = FormStore(self.paths, self.study).in_use("ae")
+        given = set(columns)
+        missing = []
+        for section in in_use[1]["form"]["sections"] if in_use else []:
+            for f in section["fields"]:
+                col = (f.get("source") or "").removeprefix("ae.")
+                if not col or col == f.get("source"):
+                    continue  # filled from elsewhere (demographics, the case) or by hand
+                if col not in given or (f.get("required") and not record.get(col)):
+                    missing.append({"variable": f["id"], "label": f["label"], "column": col,
+                                    "why": "absent" if col not in given else "empty"})  # fmt: skip
+        known = set(REQUIRED_COLUMNS + OPTIONAL_COLUMNS)
+        extra = sorted(c for c in given - known if c and not c.startswith("_"))
+        return {"form": f"{in_use[0].form_id} v{in_use[0].version}" if in_use else None,
+                "missing": missing, "extra": extra}  # fmt: skip
 
     def _lock(self) -> FileLock:
         """One import at a time across runner and UI. One instance per pipeline, so
@@ -305,6 +352,7 @@ class IntakePipeline:
         res.records = len(rows)
         with self._lock():
             for r in rows:
+                r = {**r, "_columns": header}
                 res.outcomes.append(self._process(r, source="FILE", origin=path.name, actor=actor))
         return res
 
@@ -322,7 +370,7 @@ class IntakePipeline:
         with self._lock():
             res.outcomes.append(
                 self._process(
-                    {**r, "_row": None},
+                    {**r, "_row": None, "_columns": [k for k, v in record.items() if v != ""]},
                     source="MANUAL",
                     origin="manual",
                     actor=actor,
@@ -407,6 +455,7 @@ class IntakePipeline:
         reason: str | None = None,
     ) -> dict[str, Any]:
         record = {k: v for k, v in r.items() if not k.startswith("_")}
+        rule_set, version = self.qualification()
         key = ae_key(record)
         rhash = sha256_bytes(canonical_json(record).encode())
         index = self.store.load_index()
@@ -427,8 +476,8 @@ class IntakePipeline:
                     "outcome": outcome,
                     "eligible": ev["eligible"] if ev else (prev or {}).get("eligible"),
                     "failed_rules": ev["failed_rules"] if ev else None,
-                    "rule_set": self.rules.get("rule_set"),
-                    "rule_version": self.rules.get("version"),
+                    "rule_set": rule_set.get("rule_set"),
+                    "rule_version": rule_set.get("version"),
                     "last_modified": record["last_modified"],
                     "record_hash": rhash,
                     "case_id": cid,
@@ -453,10 +502,12 @@ class IntakePipeline:
                 log("unchanged", None, case_id)
                 return {**out, "outcome": "unchanged", "eligible": prev.get("eligible")}
 
-        ev = rules.evaluate(self.rules, self._context(record))
+        ev = rules.evaluate(rule_set, self._context(record))
+        check = self.source_check(record, list(r.get("_columns") or record))
 
         if case_id:  # existing case: store a new snapshot and flag the change
             flags = self._record_change(case_id, record, ev, actor)
+            flags += self._flag_source(case_id, check, origin)
             log("changed", ev, case_id)
             index[key] = {"case_id": case_id, "last_modified": record["last_modified"],
                           "hash": rhash, "eligible": ev["eligible"]}  # fmt: skip
@@ -473,7 +524,8 @@ class IntakePipeline:
                     "failed_rules": ev["failed_rules"]}  # fmt: skip
 
         case_id = self._create_case(record, ev, source=source, origin=origin, actor=actor,
-                                    reason=reason)  # fmt: skip
+                                    reason=reason, version=version)  # fmt: skip
+        self._flag_source(case_id, check, origin)
         log("created", ev, case_id)
         index[key] = {"case_id": case_id, "last_modified": record["last_modified"],
                       "hash": rhash, "eligible": True}  # fmt: skip
@@ -517,9 +569,11 @@ class IntakePipeline:
         origin: str,
         actor: str,
         reason: str | None,
+        version: int | None = None,
     ) -> str:
         s = self.store
         case_id = s.new_case_id(self.study)
+        pinned = {} if version is None else {"config_version": version}  # P-69
         snap = s.put_json(case_id, "source/ae_snapshot_v1.json", record)
         elig = s.put_json(case_id, "source/eligibility_v1.json", ev)
         s.create_case(
@@ -538,6 +592,7 @@ class IntakePipeline:
                     "origin": origin,
                     "snapshot": {"path": "source/ae_snapshot_v1.json", "sha256": snap},
                     "eligibility": {"path": "source/eligibility_v1.json", "sha256": elig},
+                    **pinned,
                 },
             ),
         )
@@ -564,6 +619,14 @@ class IntakePipeline:
             self._notify(case_id, "role:safety_specialist", "possible_duplicate")
         self._notify(case_id, f"site:{record['site_id']}", "documents_requested")
         return case_id
+
+    def _flag_source(self, case_id: str, check: dict[str, Any], origin: str) -> list[str]:
+        """Flag a case whose record does not match the study's AE form (missing or extra
+        fields); nothing else changes, and the Data Manager sees why on the case."""
+        if not (check["missing"] or check["extra"]):
+            return []
+        self._event(case_id, "case.flagged", {"flag": "source_fields", "origin": origin, **check})
+        return ["source_fields"]
 
     # --- EDC lookups ------------------------------------------------------------------
 

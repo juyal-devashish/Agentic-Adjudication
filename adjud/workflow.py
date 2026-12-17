@@ -118,6 +118,9 @@ TRANSITIONS: dict[str, dict[State | None, State | str]] = {
     "adjudication.adjudicator_added": {State.READY_FOR_ADJUDICATION: SAME},
     "adjudication.adjudicator_removed": {State.READY_FOR_ADJUDICATION: SAME},
     "adjudication.assigned": {State.READY_FOR_ADJUDICATION: State.ADJ_REVIEW},
+    # P-69: the study's "adjudication required?" rules, checked by code before assignment
+    "adjudication.required_checked": {State.READY_FOR_ADJUDICATION: SAME},
+    "adjudication.not_required": {State.READY_FOR_ADJUDICATION: State.CLOSED},
     "adjudication.reassigned": {State.ADJ_REVIEW: SAME, State.ADJ3_REVIEW: SAME},
     "adjudication.draft_saved": {State.ADJ_REVIEW: SAME, State.ADJ3_REVIEW: SAME},
     "adjudication.signed": {State.ADJ_REVIEW: SAME},
@@ -147,6 +150,9 @@ TRANSITIONS: dict[str, dict[State | None, State | str]] = {
     "notification.failed": dict.fromkeys(ALL_STATES, SAME),
     "ai.called": dict.fromkeys(ALL_STATES, SAME),
     "ai.gate": dict.fromkeys(ALL_STATES, SAME),
+    "ai.blocked": dict.fromkeys(ALL_STATES, SAME),  # P-69: the study's AI off or over a limit
+    # P-69: the Database Programmer moves a case to another configuration version
+    "flow.migrated": dict.fromkeys(ALL_STATES - {State.CLOSED, State.WITHDRAWN}, SAME),
     "upload.rejected": dict.fromkeys(ALL_STATES, SAME),
     # P-62: the Data Manager's AE form; never a signature, never moves the case
     "ae_form.submitted": dict.fromkeys(ALL_STATES - {State.WITHDRAWN}, SAME),
