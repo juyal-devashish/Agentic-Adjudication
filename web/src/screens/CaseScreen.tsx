@@ -18,6 +18,19 @@ export function CaseScreen({ session }: { session: Session }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const body = useRef<HTMLDivElement>(null);
+  // A link on the cover (Open the AE form, the next step) opens its tab below the cover,
+  // often below the fold: bring the tabs into view, or the click seems to do nothing. Scroll
+  // once the tab has rendered, so a short tab being left doesn't cut the scroll short.
+  const scrollToTabs = useRef(false);
+  const showTabs = () => {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    body.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  };
+  useEffect(() => {
+    if (!scrollToTabs.current) return;
+    scrollToTabs.current = false;
+    showTabs();
+  }, [tab]);
   const q = useQuery({
     queryKey: ["case", caseId],
     queryFn: () => api<CaseHead>(`/cases/${caseId}`),
@@ -46,12 +59,10 @@ export function CaseScreen({ session }: { session: Session }) {
   if (tab && !keys.includes(tab)) return <Navigate to={`/cases/${caseId}/${current}`} replace />;
   const Screen = TAB_SCREENS[current];
   const withFiles = keys.includes("documents");
-  // A link on the cover (Open the AE form, the next step) opens its tab below the cover,
-  // which is often below the fold: bring the tabs into view, or the click seems to do nothing.
   const openFromCover = (t: string) => {
+    if (t === tab) return showTabs(); // already open: only bring it into view
+    scrollToTabs.current = true;
     navigate(`/cases/${caseId}/${t}`);
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    body.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
   };
 
   return (

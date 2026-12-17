@@ -48,22 +48,26 @@ def sign_in(page, url: str, user: str) -> None:
     page.wait_for_load_state("networkidle")
 
 
-def test_one_click_on_open_the_ae_form_shows_the_form(demo, browser):  # noqa: F811
+@pytest.mark.parametrize("start", ["", "/documents"])  # the AE form open already; a short tab
+def test_one_click_on_open_the_ae_form_shows_the_form(demo, browser, start):  # noqa: F811
     publish_generic(demo)
     with serving(demo) as url:
         page = browser.new_page(viewport=LAPTOP, reduced_motion=STILL)
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         sign_in(page, url, "dm.dana")
-        page.goto(f"{url}/cases/{CID}")
-        heading = page.get_by_role("tabpanel").get_by_role("heading", name="Adverse event", level=2)
-        heading.wait_for()
-        assert not heading.evaluate(IN_VIEW), "the form should start below the case cover"
+        page.goto(f"{url}/cases/{CID}{start}")
+        page.get_by_role("button", name="Open the AE form").wait_for()
+        assert page.evaluate("scrollY") == 0  # the case opens at its cover
 
         page.get_by_role("button", name="Open the AE form").click()  # once
 
         page.wait_for_url(f"**/cases/{CID}/ae_form")
-        assert heading.evaluate(IN_VIEW)
+        heading = page.get_by_role("tabpanel").get_by_role("heading", name="Adverse event", level=2)
+        heading.wait_for()
+        # the scroll follows the new tab's render: within moments, not on a second click
+        page.wait_for_function(f"() => ({IN_VIEW})(document.querySelector('[role=tabpanel] h2'))",
+                               timeout=2_000)  # fmt: skip
         assert page.get_by_role("textbox", name="Event term (as reported)").first.evaluate(IN_VIEW)
         assert errors == []
 
