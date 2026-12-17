@@ -85,3 +85,62 @@ def test_other_roles_read_the_version_in_force(demo, browser):  # noqa: F811
         assert page.get_by_role("button", name="Save to the draft").count() == 0
         page.get_by_role("tab", name="Go-live check").click()
         assert page.get_by_role("button", name="Publish version 2").count() == 0
+
+
+def pick(page, label, option: str, nth: int = -1) -> None:
+    """Choose an option in a Mantine Select or MultiSelect, found by its label."""
+    field = page.get_by_role("textbox", name=label, exact=True).nth(nth)
+    wrapper = field.locator("xpath=ancestor::div[contains(@class, 'MultiSelect-input')]")
+    (wrapper if wrapper.count() else field).click()  # a MultiSelect takes clicks on its box
+    page.get_by_role("option", name=option, exact=True).click()
+    page.keyboard.press("Escape")
+
+
+def test_the_editors_write_rules_steps_pools_and_field_mappings(demo, browser):  # noqa: F811
+    publish_generic(demo)  # its variables are what EDC fields map to
+    with serving(demo) as url:
+        page = browser.new_page(viewport={"width": 1400, "height": 1000})
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        sign_in(page, url, "dbp.omar")
+        page.goto(f"{url}/setup")
+        page.get_by_role("heading", name="Study configuration").wait_for()
+
+        page.get_by_role("tab", name="Qualification rules").click()
+        page.get_by_role("button", name="Add a condition").last.click()  # top level
+        page.get_by_label("Description").nth(-1).fill("Site 101 only")
+        pick(page, "Field", "Site")
+        page.get_by_label("Value").nth(-1).fill("101")
+        save(page)
+
+        page.get_by_role("tab", name="Flow steps").click()
+        page.get_by_label("Chair's signature on the outcome on").uncheck()
+        save(page)
+
+        page.get_by_role("tab", name="Assignment").click()
+        page.get_by_label("Automatic: by site or country pool").check()
+        page.get_by_role("button", name="Add a pool").click()
+        pick(page, "Sites", "101")
+        pick(page, "Adjudicators", "Adjudicator A")
+        pick(page, "Adjudicators", "Adjudicator B")
+        save(page)
+
+        page.get_by_role("tab", name="EDC integration").click()
+        page.get_by_role("button", name="Map a field").click()
+        page.get_by_label("EDC field").fill("EVENT_TERM")
+        pick(page, "AE form variable", "AETERM: Event term (as reported)")
+        save(page)
+        assert errors == []
+
+    draft, changed = ConfigStore(demo, "DEMO01").draft()
+    assert changed
+    added = draft.qualification.rules[-1]
+    assert (added["description"], added["field"], added["equals"]) == (
+        "Site 101 only",
+        "site_id",
+        "101",
+    )
+    assert draft.flow.step("chair_signature").on is False
+    [pool] = draft.assignment.pools
+    assert (pool.sites, pool.adjudicators) == (["101"], ["adj.okafor", "adj.lindqvist"])
+    assert draft.edc.field_map == {"EVENT_TERM": "AETERM"}

@@ -594,7 +594,7 @@ export function StudyConfig({ session }: { session: Session }) {
                   const setPool = (np: Pool) => put("assignment", { ...a, pools: a.pools.map((x, j) => (j === i ? np : x)) });
                   return (
                     <div key={i} className="rule-group">
-                      <Group align="flex-end" wrap="wrap">
+                      <div className="study-details">
                         <TextInput label="Pool name" value={p.name} readOnly={ro} onChange={(e) => setPool({ ...p, name: e.currentTarget.value })} />
                         {a.strategy === "by_site" && (
                           <>
@@ -610,7 +610,7 @@ export function StudyConfig({ session }: { session: Session }) {
                             Remove pool
                           </Button>
                         )}
-                      </Group>
+                      </div>
                     </div>
                   );
                 })}
