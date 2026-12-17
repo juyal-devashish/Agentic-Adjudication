@@ -237,14 +237,22 @@ class Flow3:
         rnd = current_round(self.store, case_id) if case_id else None
         if rnd is not None:
             return Form(**self.store.get_json(case_id, rnd.form["path"]))
-        return self.study_form()
+        return self.study_form(case_id)
 
-    def study_form(self) -> Form:
-        """The study's adjudication form: the version published most recently in the form
-        builder (P-66). The only source of the adjudicators' questions."""
-        current = FormStore(self.store.paths, self.study, clock=self.store.clock).in_use(
-            "adjudication"
-        )
+    def study_form(self, case_id: str | None = None) -> Form:
+        """The study's adjudication form: the one the case's configuration names for the
+        adjudication step (P-69), at its latest published version; else the adjudication
+        form published most recently in the form builder (P-66). The only source of the
+        adjudicators' questions."""
+        forms = FormStore(self.store.paths, self.study, clock=self.store.clock)
+        named = self.case_config(case_id).flow.step("adjudication").form_id
+        current = forms.in_use("adjudication")
+        if named:
+            f = forms.forms().get(named)
+            if f is None or f.kind != "adjudication" or f.latest is None:
+                raise Flow3Refused(f"the adjudication step uses form {named}, which is not a "
+                                   "published adjudication form of this study")  # fmt: skip
+            current = forms.version(named, f.latest.version)
         if current is None:
             raise Flow3Refused(
                 f"study {self.study} has no published adjudication form yet: the Database "
@@ -387,7 +395,7 @@ class Flow3:
         if rnd is not None and rnd.number == number:
             form_ref, passes = rnd.form, rnd.passes + 1
         else:
-            form = self.study_form()
+            form = self.study_form(case_id)
             rel = f"adjudication/round{number}/form_{form.form_id}_v{form.version}.json"
             sha = self.store.put_json_once(case_id, rel, form.model_dump(mode="json"))
             form_ref = {"path": rel, "sha256": sha, "id": form.form_id, "version": form.version}
@@ -585,7 +593,7 @@ class Flow3:
             self._notify(case_id, "role:data_manager", "adjudicators_to_assign", SYSTEM_ASSIGN)
             return []
         chosen = ranked[: a.adjudicators_per_case]
-        self.study_form()  # no published adjudication form: refuse before writing anything
+        self.study_form(case_id)  # no published adjudication form: refuse before writing
         for who in chosen:
             self._event(case_id, CHOSEN, SYSTEM_ASSIGN,
                         {"adjudicator": who, "strategy": a.strategy, "pool": where},
@@ -667,7 +675,7 @@ class Flow3:
             raise Flow3Refused(f"choose {REQUIRED} adjudicators first; {len(chosen)} chosen")
         for who in chosen:  # users.yaml may have changed since they were chosen
             self._eligible(case_id, who)
-        self.study_form()  # no published adjudication form: refuse before writing anything
+        self.study_form(case_id)  # no published adjudication form: refuse before writing
 
         def same(prior: list[dict[str, Any]]) -> None:
             self._check_assignable(prior)

@@ -22,6 +22,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from adjud.api.services import Platform
 from adjud.documents import DeidBusy
+from adjud.edc_pull import EdcRefused
 from adjud.flow2 import Flow2Refused
 from adjud.flow3 import Flow3Refused
 from adjud.flow4 import Flow4Refused
@@ -30,6 +31,7 @@ from adjud.paths import DataPaths
 from adjud.review import ReviewRefused
 from adjud.signatures import SignatureRefused
 from adjud.studies import StudyRefused
+from adjud.study_config import ConfigRefused
 from adjud.workflow import TransitionRefused
 
 log = logging.getLogger("adjud.api")
@@ -51,6 +53,8 @@ REFUSALS: dict[type[Exception], int] = {
     DeidBusy: 409,
     FormRefused: 409,
     StudyRefused: 409,
+    ConfigRefused: 409,
+    EdcRefused: 409,
 }
 
 
@@ -90,6 +94,7 @@ def create_app(
         app.add_exception_handler(exc_type, handler)
 
     from adjud.api import (
+        routes_config,
         routes_core,
         routes_dashboard,
         routes_flow1,
@@ -100,7 +105,7 @@ def create_app(
     )
 
     for module in (routes_core, routes_flow1, routes_flow2, routes_flow34, routes_forms,
-                   routes_studies, routes_dashboard):  # fmt: skip
+                   routes_studies, routes_dashboard, routes_config):  # fmt: skip
         app.include_router(module.router)
 
     @app.get("/api/{rest:path}")

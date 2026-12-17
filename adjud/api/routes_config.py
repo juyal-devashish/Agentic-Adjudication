@@ -1,0 +1,178 @@
+"""Study setup in the web app (P-69, docs/study-configuration.md): the study's versioned
+configuration. Every member reads it; the Study Administrator and the Database Programmer
+edit the draft one tab at a time, see the go-live check and publish a version with a
+reason, and move a case in progress to another version. The EDC's webhook is here too: it
+starts a pull, authenticated by a token from the environment, without a session."""
+
+from __future__ import annotations
+
+import hmac
+import os
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import BaseModel
+
+from adjud import roles
+from adjud.ae_form import KIND_WORDS
+from adjud.api.access import Me, SessionPerson, Svc, permission, platform
+from adjud.edc_pull import EdcRefused, pull
+from adjud.form_store import FormStore
+from adjud.study_config import (
+    ALWAYS_ON,
+    EDC_WORDS,
+    FREQUENCY_WORDS,
+    SECTION_WORDS,
+    STEP_WORDS,
+    STRATEGY_WORDS,
+    ConfigStore,
+    pinned_version,
+)
+from adjud.study_setup import blocking, check
+from adjud.workflow import State, state_words
+
+router = APIRouter(prefix="/api")
+
+Manager = Annotated[SessionPerson, Depends(permission(roles.MANAGE_STUDY))]
+WEBHOOK_ACTOR = "system:edc_webhook"
+WEBHOOK_TOKEN_ENV = "ADJUD_EDC_WEBHOOK_TOKEN"  # noqa: S105 - the name, not a secret
+
+
+def configs(svc: Svc) -> ConfigStore:
+    return ConfigStore(svc.paths, svc.study)
+
+
+def _name(svc: Svc, user_id: str) -> str:
+    u = svc.user(user_id)
+    return u["name"] if u else user_id
+
+
+def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
+    store = configs(svc)
+    draft, changed = store.draft()
+    in_force = store.published()
+    findings = check(svc.paths, svc.study, draft)
+    members = svc.users()
+    forms = FormStore(svc.paths, svc.study)
+    ae = forms.in_use("ae")
+    return {
+        "study": svc.study,
+        "may_edit": roles.may(me["role"], roles.MANAGE_STUDY),
+        "draft": draft.model_dump(mode="json"),
+        "draft_changed": changed or in_force is None,
+        "in_force": None if in_force is None else {
+            "version": in_force.version, "at": in_force.at, "by": _name(svc, in_force.by),
+            "reason": in_force.reason, "config": in_force.config.model_dump(mode="json")},
+        "versions": [{"version": v.version, "at": v.at, "by": _name(svc, v.by),
+                      "reason": v.reason} for v in store.versions()],
+        "check": [f.as_dict() for f in findings],
+        "ready": not blocking(findings),
+        "words": {"sections": SECTION_WORDS, "steps": STEP_WORDS, "always_on": ALWAYS_ON,
+                  "strategies": STRATEGY_WORDS, "edc": EDC_WORDS,
+                  "frequencies": FREQUENCY_WORDS, "forms": KIND_WORDS},
+        "adjudicators": [{"id": u["id"], "name": u["name"], "chair": bool(u.get("chair"))}
+                         for u in members if u["role"] == "adjudicator"],
+        "sites": sorted({str(u["site"]) for u in members
+                         if u["role"] == "site" and u.get("site")}),
+        "forms": [{"id": f.form_id, "kind": f.kind, "title": f.title,
+                   "version": f.latest.version if f.latest else None}
+                  for f in forms.forms().values()],
+        "variables": [{"id": f["id"], "label": f["label"], "source": f.get("source") or ""}
+                      for s in (ae[1]["form"]["sections"] if ae else []) for f in s["fields"]],
+    }  # fmt: skip
+
+
+@router.get("/study-config")
+def get_setup(me: Me, svc: Svc) -> dict[str, Any]:
+    return _setup(svc, me)
+
+
+class SectionBody(BaseModel):
+    body: dict[str, Any]
+
+
+@router.put("/study-config/{section}")
+def save_section(section: str, req: SectionBody, me: Manager, svc: Svc) -> dict[str, Any]:
+    configs(svc).save_section(me["id"], section, req.body)
+    return _setup(svc, me)
+
+
+class PublishBody(BaseModel):
+    reason: str
+
+
+@router.post("/study-config/publish")
+def publish(req: PublishBody, me: Manager, svc: Svc) -> dict[str, Any]:
+    store = configs(svc)
+    draft, _ = store.draft()
+    v = store.publish(me["id"], req.reason, blocking(check(svc.paths, svc.study, draft)))
+    return {**_setup(svc, me), "message": f"Version {v.version} is in force for new cases."}
+
+
+@router.get("/study-config/audit")
+def audit(me: Me, svc: Svc) -> dict[str, Any]:
+    """Who changed what, when, and why: the configuration log, newest first."""
+    words = {"config.draft_saved": "Draft saved", "config.published": "Version published",
+             "config.case_migrated": "Case moved to another version"}  # fmt: skip
+    out = []
+    for e in reversed(configs(svc).entries()):
+        d = e.get("data") or {}
+        out.append({"at": e["at"], "by": _name(svc, e["actor"]),
+                    "what": words.get(e["type"], e["type"]),
+                    "section": SECTION_WORDS.get(d.get("section", ""), ""),
+                    "version": d.get("version"), "case": d.get("case"),
+                    "from": d.get("from"), "to": d.get("to"), "reason": e.get("reason") or "",
+                    "changes": d.get("changes") or []})  # fmt: skip
+    return {"entries": out}
+
+
+@router.get("/study-config/cases")
+def case_versions(me: Manager, svc: Svc) -> dict[str, Any]:
+    """Each case still in progress with the configuration version it runs on (IDs only)."""
+    out = []
+    for cs in svc.store.list_case_states():
+        if cs.state in (State.CLOSED, State.WITHDRAWN):
+            continue
+        out.append({"case_id": cs.case_id, "state": state_words(cs.state),
+                    "version": pinned_version(svc.store.events(cs.case_id))})  # fmt: skip
+    return {"cases": out}
+
+
+class MigrateBody(BaseModel):
+    case_id: str
+    to: int
+    reason: str
+
+
+@router.post("/study-config/migrate")
+def migrate(req: MigrateBody, me: Manager, svc: Svc) -> dict[str, Any]:
+    if req.case_id not in svc.store.list_cases():
+        raise HTTPException(404, f"There is no case {req.case_id} in study {svc.study}.")
+    svc.flow3.migrate(req.case_id, me["id"], req.to, req.reason)
+    return {"message": f"{req.case_id} now runs on version {req.to}.", **case_versions(me, svc)}
+
+
+# -- the EDC's webhook ----------------------------------------------------------------------
+
+
+@router.post("/edc/{study}/webhook")
+def webhook(study: str, request: Request,
+            x_webhook_token: Annotated[str | None, Header()] = None) -> dict[str, Any]:  # fmt: skip
+    """The EDC tells us records changed: pull now. Only for a study whose configuration
+    says "Live, when the EDC calls us", with the token in ADJUD_EDC_WEBHOOK_TOKEN."""
+    expected = os.environ.get(WEBHOOK_TOKEN_ENV, "")
+    if not expected:
+        raise HTTPException(503, "The webhook is not set up: no token in the environment.")
+    if not x_webhook_token or not hmac.compare_digest(x_webhook_token, expected):
+        raise HTTPException(401, "Wrong or missing webhook token.")
+    plat = platform(request)
+    if study not in plat.studies.studies():
+        raise HTTPException(404, f"There is no study {study}.")
+    svc = plat.services(study)
+    if svc.pipe.config.current().edc.frequency != "webhook":
+        raise HTTPException(409, f"Study {study} does not take records from a webhook.")
+    try:
+        results = pull(svc.pipe, WEBHOOK_ACTOR)
+    except EdcRefused as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"files": len(results), "new_cases": sum(r.new_cases for r in results)}
