@@ -132,6 +132,8 @@ The desk metaphor stays. The folder becomes a fixed left rail; the case sheet is
 - The case header is the cover sheet on form paper (as pass 4): facts as a definition list, the rail, the next step with its one primary action.
 - Tabs below the header are only those the role may open on this case; the tab that holds the role's current step opens first.
 - Tables are the main reading surface: Sheet background, hairline rows, 14 px tabular figures, no zebra stripes, no cards.
+- Forms (Nirav, 16 Dec 2026): each question is one row, the label with its required marker and help on the left and the answer on the right, rows divided by a hairline. Long text takes the whole width with its label above. Rows stack when the form itself is narrower than about 34 rem (a phone, or beside the files panel). One row style serves every form: the AE form, the adjudication and committee forms, and the builder's preview of every form kind. Screenshots before and after: [screenshots/forms/](screenshots/forms/README.md).
+- A link on the case cover that opens a tab (*Open the AE form*, the next step) also scrolls the tabs into view: the cover is tall, and a tab that changes below the fold looks like a click that did nothing.
 
 ### Review against the generic defaults
 
