@@ -30,14 +30,13 @@ from typing import Any
 
 import yaml
 
-from adjud.edc import MockEdc
+from adjud.edc import TABLES
 from adjud.intake import ImportResult, IntakePipeline
 from adjud.store import write_atomic
 from adjud.studies import LEGACY_STUDY, study_inbox
 from adjud.study_config import CONNECTED, EDC_WORDS, EdcIntegration
 
 SYSTEM_PULL = "system:edc_pull"
-MOCK_TABLES = ("demographics", "medical_history", "conmeds", "labs", "ae")
 
 
 class EdcRefused(Exception):
@@ -65,7 +64,7 @@ def ensure_synthetic(edc_dir: Path, study: str, source: str = LEGACY_STUDY) -> b
     _, demo = _read(edc_dir / "demographics.csv")
     if study == source or any(r["subject_id"].startswith(f"{study}-") for r in demo):
         return False
-    for table in MOCK_TABLES:
+    for table in TABLES:
         path = edc_dir / f"{table}.csv"
         fields, rows = _read(path)
         copies = []
@@ -114,8 +113,7 @@ def pull(pipe: IntakePipeline, actor: str, env: dict[str, str] | None = None) ->
     paths = pipe.paths
     edc = pipe.config.current().edc
     check_connection(edc, env)
-    if ensure_synthetic(pipe.edc.root, pipe.study):
-        pipe.edc = MockEdc(pipe.edc.root)  # read again, with the new subjects
+    ensure_synthetic(pipe.edc.root, pipe.study)  # the pipeline reads the new subjects
     study_cfg = yaml.safe_load((pipe.study_dir / "study.yaml").read_text())
     skip = tuple((study_cfg.get("edc_pull") or {}).get("exclude_ae_id_prefixes") or [])
     fields, all_rows = _read(pipe.edc.root / "ae.csv")

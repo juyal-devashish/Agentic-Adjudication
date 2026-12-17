@@ -31,6 +31,7 @@ from openpyxl import load_workbook
 
 from adjud import rules
 from adjud.edc import MockEdc
+from adjud.edc import stamp as edc_stamp
 from adjud.events import Clock, EventDraft, canonical_json, sha256_bytes, utc_now
 from adjud.notify import Outbox
 from adjud.paths import DataPaths
@@ -218,11 +219,19 @@ class IntakePipeline:
         self.file_rules = yaml.safe_load((cfg / "eligibility_rules.yaml").read_text("utf-8"))
         self.config = ConfigStore(self.paths, study, clock)
         self.related_cfg = yaml.safe_load((cfg / "related_data.yaml").read_text(encoding="utf-8"))
-        self.edc = MockEdc(Path(edc_dir))
+        self._edc = MockEdc(Path(edc_dir))
         self.outbox = Outbox(self.paths, study, clock=clock)
         for folder in (self.paths.cases, self.paths.intake, self.paths.outbox):
             folder.mkdir(parents=True, exist_ok=True)
         self._import_lock = FileLock(self.paths.intake / ".import.lock")
+
+    @property
+    def edc(self) -> MockEdc:
+        """The mock EDC, read again whenever another process (the runner, the web app, a
+        pull for a new study, P-69) has rewritten its tables."""
+        if edc_stamp(self._edc.root) != self._edc.stamp:
+            self._edc = MockEdc(self._edc.root)
+        return self._edc
 
     @property
     def rules(self) -> dict[str, Any]:

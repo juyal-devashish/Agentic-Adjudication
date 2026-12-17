@@ -59,6 +59,19 @@ def test_a_new_study_pulls_its_own_synthetic_subjects_into_its_own_inbox(demo): 
     assert (demo.edc_mock / "ae.csv").read_text() == ae
 
 
+def test_a_process_that_built_its_pipeline_earlier_sees_the_new_subjects(demo):  # noqa: F811
+    """The runner and the web app each keep a pipeline: a pull in one that gives a new
+    study its synthetic subjects must not leave the other rejecting them."""
+    second_study(demo)
+    web, runner = pipe(demo, NEW), pipe(demo, NEW)  # both built before any subject exists
+    assert runner.edc.subject(f"{NEW}-101-0001") is None
+    pull(web, "dbp.omar")
+    assert runner.edc.subject(f"{NEW}-101-0001") is not None
+    created = len(cases(demo, NEW))
+    results = pull(runner, "dbp.omar")  # the other process: no UNKNOWN_SUBJECT
+    assert [r.status for r in results] == ["ACCEPTED"] and len(cases(demo, NEW)) == created
+
+
 def test_the_field_mapping_renames_the_edcs_fields_to_the_ae_forms(demo):  # noqa: F811
     publish_generic(demo)
     mock = demo.edc_mock / "ae.csv"

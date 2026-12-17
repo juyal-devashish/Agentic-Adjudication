@@ -11,10 +11,23 @@ def _load(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(fh))
 
 
+TABLES = ("demographics", "medical_history", "conmeds", "labs", "ae")
+
+
+def stamp(edc_dir: Path) -> tuple[tuple[str, int, int], ...]:
+    """Each table's name, change time and size: different once any table is rewritten."""
+    out = []
+    for t in TABLES:
+        st = (Path(edc_dir) / f"{t}.csv").stat()
+        out.append((t, st.st_mtime_ns, st.st_size))
+    return tuple(out)
+
+
 class MockEdc:
     def __init__(self, edc_dir: Path):
         edc_dir = Path(edc_dir)
         self.root = edc_dir
+        self.stamp = stamp(edc_dir)
         self.demographics = {r["subject_id"]: r for r in _load(edc_dir / "demographics.csv")}
         self.medical_history = _load(edc_dir / "medical_history.csv")
         self.conmeds = _load(edc_dir / "conmeds.csv")
