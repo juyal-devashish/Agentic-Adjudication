@@ -79,8 +79,7 @@ KPIS = (
      "Waiting for an adjudicator's, the committee's or the Chair's signature."),
     ("signed", "Signed", "The committee Chair has signed the outcome."),
     ("reviewed_not_adjudicated", "Reviewed, not adjudicated",
-     "Closed after the safety assessment without adjudication. Every case goes to "
-     "adjudication in today's flow, so this stays 0 until a study's flow allows it."),
+     "Closed after the safety assessment without adjudication (not possible in today's flow)."),
 )  # fmt: skip
 SERIES_DAYS = 90  # the line chart's longest span
 
