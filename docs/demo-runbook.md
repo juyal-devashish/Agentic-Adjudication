@@ -69,7 +69,7 @@ Everything in the web app, as the Database Programmer; no code and no file edits
 
 1. *Studies*: **New study**, code `RENAL04`, a name, protocol number and sponsor, copying the Demo Study's settings; **Create the study**.
 2. On its page, *Members*: add Data Manager as *Data manager*, Safety Specialist as *Safety specialist*, Site user 101 as *Site user* (site 101), the CEC Coordinator, and the three adjudicators (tick *Chairs the adjudication committee* for Adjudicator A).
-3. Open the study (*Studies*, **Open**). *Study forms*: from the library, **Use this template** on "Adverse event", **Create the form**, **Publish version 1** with a reason; the same for "Event adjudication".
+3. Open the study (*Studies*, **Work in this study**). *Study forms*: from the library, **Use this template** on "Adverse event", **Create the form**, **Publish version 1** with a reason; the same for "Event adjudication".
 4. *Study configuration*:
    - *Qualification rules*: keep the copied rules, or **Add a condition** (for example *Serious adverse event* is `Y`).
    - *Flow steps*: switch the *Chair's signature* off to let the outcome be derived without it; choose the adjudication form.
