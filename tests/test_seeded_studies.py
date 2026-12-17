@@ -102,3 +102,30 @@ def test_the_edc_schedules_differ(seeded, clock):
     assert card.scheduled_pull(0) and not card.scheduled_pull(14 * 60)  # every 15 minutes
     assert not neuro.scheduled_pull(0)  # daily at 06:00 UTC: not yet
     assert card.pipeline.store.list_cases() and not neuro.pipeline.store.list_cases()
+
+
+def test_with_live_ai_card02_calls_and_neuro03_never_does(seeded, monkeypatch):
+    """The server runs live AI for both; only the study that switched AI on calls (a fake
+    client with one answer stands in for the API)."""
+    import json
+
+    from adjud.ai.functions import DOCUMENT_TYPE
+    from adjud.ai.gateway import Gateway
+    from adjud.ai.tools import case_toolbox
+    from adjud.edc_pull import pull
+    from tests.test_ai import ANSWER, PAYLOAD, FakeClient, reply, text
+
+    monkeypatch.setenv("ADJUD_AI_MODE", "live")
+    env = {"ANTHROPIC_API_KEY": "test-key-not-real"}
+    requests = {}
+    for study in STUDIES:
+        runner = Runner(seeded, study)
+        pull(runner.pipeline, "dm.dana")
+        store = runner.pipeline.store
+        cid = sorted(store.list_cases())[0]
+        client = FakeClient(reply(text(json.dumps(ANSWER))))
+        gw = Gateway.for_study(store, seeded.config, study, client=client, env=env)
+        gw.cfg.functions["document_type"] = True
+        gw.run(cid, DOCUMENT_TYPE, PAYLOAD, case_toolbox(store, cid))
+        requests[study] = len(client.requests)
+    assert requests == {"CARD02": 1, "NEURO03": 0}
