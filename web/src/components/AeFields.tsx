@@ -49,9 +49,23 @@ export function valueWords(field: AeField, value: Value): string {
   return CHOICE_TYPES.includes(field.type) ? label(String(value)) : String(value);
 }
 
-/** Fields that take a whole row of the form's grid; the rest pair up side by side. */
+/** Long text takes the form's whole width, its label above it; every other field is one
+ * row, the question on the left and its answer on the right. */
 export function isWide(field: AeField): boolean {
-  return field.type === "long_text" || field.type === "multi_enum";
+  return field.type === "long_text";
+}
+
+/** The Mantine class names that lay out one question as a row of the form (`.qa` in
+ * styles.css): label, required marker and help on the left, the input and its error on the
+ * right. Kept on Mantine's own label, so the label stays tied to its input. */
+export function rowClasses({ wide = false, short = false }: { wide?: boolean; short?: boolean } = {}) {
+  return {
+    root: wide ? "qa qa-wide" : "qa",
+    label: "qa-label",
+    description: "qa-help",
+    error: "qa-error",
+    wrapper: short ? "qa-input qa-short" : "qa-input",
+  };
 }
 
 /** One field of an AE form as the Data Manager fills it in. */
@@ -75,7 +89,14 @@ export function AeFieldInput({
       {field.label} {marker}
     </>
   );
-  const common = { label, description: field.help || undefined, error, withAsterisk: field.required, disabled };
+  const common = {
+    label,
+    description: field.help || undefined,
+    error,
+    withAsterisk: field.required,
+    disabled,
+    classNames: rowClasses({ wide: isWide(field), short: field.type === "date" || field.type === "number" }),
+  };
   const text = value === null || value === undefined ? "" : String(value);
   switch (field.type) {
     case "long_text":

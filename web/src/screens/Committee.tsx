@@ -7,6 +7,7 @@ import { SignDialog } from "../components/SignDialog";
 import { Empty, ErrorNote, Loading, Quiet } from "../components/states";
 import { api } from "../lib/api";
 import type { TabProps } from "./CaseScreen";
+import { rowClasses } from "../components/AeFields";
 import { FieldInput, type FormField } from "./Review";
 
 type Meeting = {
@@ -189,19 +190,42 @@ function RecordMeeting({
   return (
     <section className="section">
       <h2>Record the meeting</h2>
-      <Stack gap="md" className="measure">
-        <TextInput type="date" label="Meeting date" value={held} max={data.today} onChange={(e) => setHeld(e.currentTarget.value)} w={220} />
-        <MultiSelect label="Attendees" data={data.members} value={attendees} onChange={setAttendees} />
-        <Textarea label="Summary of the discussion" withAsterisk value={summary} onChange={(e) => setSummary(e.currentTarget.value)} autosize minRows={3} />
-        {data.decisions.map((f) => (
-          <FieldInput
-            key={f.id}
-            field={f}
-            label={`Decision: ${f.label}`}
-            value={decisions[f.id]}
-            onChange={(v) => setDecisions({ ...decisions, [f.id]: v })}
+      <Stack gap="md">
+        <div className="qa-list">
+          <TextInput
+            type="date"
+            label="Meeting date"
+            value={held}
+            max={data.today}
+            onChange={(e) => setHeld(e.currentTarget.value)}
+            classNames={rowClasses({ short: true })}
           />
-        ))}
+          <MultiSelect
+            label="Attendees"
+            data={data.members}
+            value={attendees}
+            onChange={setAttendees}
+            classNames={rowClasses()}
+          />
+          <Textarea
+            label="Summary of the discussion"
+            withAsterisk
+            value={summary}
+            onChange={(e) => setSummary(e.currentTarget.value)}
+            autosize
+            minRows={3}
+            classNames={rowClasses({ wide: true })}
+          />
+          {data.decisions.map((f) => (
+            <FieldInput
+              key={f.id}
+              field={f}
+              label={`Decision: ${f.label}`}
+              value={decisions[f.id]}
+              onChange={(v) => setDecisions({ ...decisions, [f.id]: v })}
+            />
+          ))}
+        </div>
         <div>
           <Button onClick={record} loading={busy} disabled={!summary.trim()}>
             Record the meeting
