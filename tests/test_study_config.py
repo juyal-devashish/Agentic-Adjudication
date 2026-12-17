@@ -36,7 +36,7 @@ def test_the_defaults_are_the_study_folder_as_it_runs_today(cfg_store):
     assert not evaluate(q.rule_set("DEMO01", None), {**record, "serious": "N"})["eligible"]
     assert cfg.assignment.strategy == "manual" and cfg.assignment.manual_roles == ["data_manager"]
     assert cfg.ai.enabled is False  # study.yaml: mode off
-    assert [s.on for s in cfg.flow.steps] == [True, True, True, True]
+    assert [s.on for s in cfg.flow.steps] == [True, False, True, True]  # as today
     assert cfg_store.published() is None and cfg_store.current() == cfg
 
 

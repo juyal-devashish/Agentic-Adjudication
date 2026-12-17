@@ -350,8 +350,8 @@ class Workspace:
             ):
                 return Task(cid, "Upload the documents", "documents")  # every file removed
             return Task(cid, site_steps[state], "documents") if state in site_steps else None
-        if role in self.flow3.assigners() and state == State.READY_FOR_ADJUDICATION:
-            if current_round(self.store, cid) is None:  # P-65: assigned by hand
+        if role in self.flow3.assigners(cid) and state == State.READY_FOR_ADJUDICATION:
+            if self.flow3.waits_for_assignment(cid) and self.flow3.by_hand(cid):  # P-65, P-69
                 return Task(cid, "Assign the adjudicators", "assignments")
         if role == "safety_specialist":
             if state == State.QC_REVIEW:

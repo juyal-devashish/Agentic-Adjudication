@@ -39,6 +39,7 @@ and the earlier signed reviews stay in the record, superseded.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -47,6 +48,7 @@ from typing import Any
 
 import yaml
 
+from adjud import rules
 from adjud.ae_form import AeFormDef, related_problems
 from adjud.case_ae_form import submissions as ae_form_submissions
 from adjud.events import EventDraft, sha256_bytes
@@ -56,9 +58,13 @@ from adjud.notify import Outbox
 from adjud.signatures import SignatureRefused, sign
 from adjud.store import FileCaseStore, json_bytes
 from adjud.studies import people
+from adjud.study_config import ConfigStore, StudyConfig, pinned_version
 from adjud.workflow import State, replay
 
 SYSTEM_CEC = "system:cec"
+SYSTEM_ASSIGN = "system:assignment"  # automatic assignment by the study's strategy (P-69)
+REQUIRED_CHECKED = "adjudication.required_checked"
+BY_HAND = "assign_by_hand"  # an automatic strategy found too few adjudicators
 REVIEW_MEANING = "Adjudication assessment"
 ADJ3_MEANING = "Adjudication assessment of the disputed fields"
 CONSENSUS_MEANING = "Committee consensus"
@@ -150,14 +156,6 @@ def chosen_of(events: list[dict[str, Any]]) -> list[str]:
     return out
 
 
-def assigner_roles(cfg: dict[str, Any]) -> tuple[str, ...]:
-    """Who assigns the first round's adjudicators (P-65): the Data Manager, and the Safety
-    Specialist where `adjudication.safety_specialist_assigns` is on in study.yaml."""
-    return ("data_manager",) + (
-        ("safety_specialist",) if cfg.get("safety_specialist_assigns") else ()
-    )
-
-
 def _slot(rnd: Round | None, state: State, user_id: str) -> str | None:
     if rnd is None:
         return None
@@ -222,6 +220,14 @@ class Flow3:
         self.outbox = Outbox(self.store.paths, self.study, clock=self.store.clock)
         study = yaml.safe_load((self.config_dir / self.study / "study.yaml").read_text())
         self.cfg = study.get("adjudication") or {}
+        self.configs = ConfigStore(self.store.paths, self.study, self.store.clock)
+
+    def case_config(self, case_id: str | None = None) -> StudyConfig:
+        """The configuration a case runs on: the version it pinned (P-69); without a case,
+        the one new cases get."""
+        if case_id is None:
+            return self.configs.current()
+        return self.configs.for_case(pinned_version(self.store.events(case_id)))
 
     # -- helpers -------------------------------------------------------------------------
 
@@ -321,8 +327,10 @@ class Flow3:
         return [c for c in self._ready() if current_round(self.store, c) is not None]
 
     def awaiting_assignment(self) -> list[str]:
-        """Ready cases whose first round waits for the Data Manager to assign it (P-65)."""
-        return [c for c in self._ready() if current_round(self.store, c) is None]
+        """Ready cases whose first round waits for its adjudicators (P-65), once the
+        study's "adjudication required?" rules, if on, have said it needs them (P-69)."""
+        return [c for c in self._ready()
+                if current_round(self.store, c) is None and self._required_decided(c)]  # fmt: skip
 
     def _handoff(self, case_id: str) -> dict[str, str]:
         e = next(e for e in reversed(self.store.events(case_id))
@@ -396,20 +404,202 @@ class Flow3:
 
     # -- assignment by hand (P-65) --------------------------------------------------------------
 
-    def assigners(self) -> tuple[str, ...]:
-        return assigner_roles(self.cfg)
+    def assigners(self, case_id: str | None = None) -> tuple[str, ...]:
+        """Who may choose a first round's adjudicators by hand: the roles the study's
+        assignment names (P-69). Under an automatic strategy the Data Manager can still
+        step in, which the case asks for when too few adjudicators qualify."""
+        version = (pinned_version(self.store.events(case_id)) if case_id
+                   else (p.version if (p := self.configs.published()) else None))  # fmt: skip
+        if version is None:  # the folder's settings, as before P-69: study.yaml's switch
+            ss = ("safety_specialist",) if self.cfg.get("safety_specialist_assigns") else ()
+            return ("data_manager", *ss)
+        a = self.case_config(case_id).assignment
+        return tuple(a.manual_roles) if a.strategy == "manual" else ("data_manager",)
 
-    def _assigner(self, user_id: str) -> dict[str, Any]:
+    def by_hand(self, case_id: str) -> bool:
+        """Whether a person must assign this case: the strategy is manual, or automatic
+        assignment could not find enough adjudicators."""
+        if self.case_config(case_id).assignment.strategy == "manual":
+            return True
+        return any(e["type"] == "case.flagged" and e["data"].get("flag") == BY_HAND
+                   for e in self.store.events(case_id))  # fmt: skip
+
+    def _assigner(self, user_id: str, case_id: str | None = None) -> dict[str, Any]:
         user = self.users().get(user_id)
-        if user is None or user["role"] not in self.assigners():
-            who = " or the ".join(r.replace("_", " ") for r in self.assigners())
+        if user is None or user["role"] not in self.assigners(case_id):
+            who = " or the ".join(r.replace("_", " ") for r in self.assigners(case_id))
             raise SignatureRefused(f"only the {who} can assign adjudicators")
         return user
 
     def waits_for_assignment(self, case_id: str) -> bool:
-        """The case is ready and its first round's adjudicators are not assigned yet."""
+        """The case is ready, needs adjudication, and its first round's adjudicators are not
+        assigned yet."""
         return (self._state(case_id) == State.READY_FOR_ADJUDICATION
-                and current_round(self.store, case_id) is None)  # fmt: skip
+                and current_round(self.store, case_id) is None
+                and self._required_decided(case_id))  # fmt: skip
+
+    # -- "Adjudication required?" (P-69) --------------------------------------------------------
+
+    def _required_step(self, case_id: str) -> bool:
+        return self.case_config(case_id).flow.step("adjudication_required").on
+
+    def _required_decided(self, case_id: str) -> bool:
+        """No decision is needed (the step is off), or the case's rules were checked."""
+        if not self._required_step(case_id):
+            return True
+        return any(e["type"] == REQUIRED_CHECKED for e in self.store.events(case_id))
+
+    def pending_decisions(self) -> list[str]:
+        """Ready cases, before their first round, whose rules have not been checked."""
+        ready = [c for c in self._ready() if current_round(self.store, c) is None]
+        return [c for c in ready if not self._required_decided(c)]
+
+    def decide_required(self, case_id: str) -> bool:
+        """Check the study's "adjudication required?" rules on the case's AE record; a case
+        that does not need adjudication closes, reviewed but not adjudicated. Code decides,
+        from the rules the Database Programmer set: no judgement and no AI."""
+        events = self.store.events(case_id)
+        cfg = self.case_config(case_id)
+        ctx = self._case_record(case_id)
+        rule_set = {cfg.flow.required_match: cfg.flow.required_rules,
+                    "lists": cfg.qualification.lists}  # fmt: skip
+        result = rules.evaluate(rule_set, ctx) if cfg.flow.required_rules else None
+        required = result is None or result["eligible"]
+
+        def undecided(prior: list[dict[str, Any]]) -> None:
+            if any(e["type"] == REQUIRED_CHECKED for e in prior) or round_of(prior):
+                raise Flow3Refused("the case's need for adjudication is already decided")
+
+        data = {"required": required, "config_version": pinned_version(events),
+                "failed_rules": (result or {}).get("failed_rules", []),
+                "results": (result or {}).get("results")}  # fmt: skip
+        self._event(case_id, REQUIRED_CHECKED, SYSTEM_ASSIGN, data, undecided)
+        if not required:
+            why = "the study's adjudication rules do not apply to this case"
+            self._event(case_id, "adjudication.not_required", SYSTEM_ASSIGN, {"reason": why})
+        return required
+
+    def _case_record(self, case_id: str) -> dict[str, Any]:
+        """The case's latest AE record with the subject's demographics, as intake saw it."""
+        snaps = [e["data"]["snapshot"] for e in self.store.events(case_id)
+                 if e["type"] in ("case.created", "source.changed")]  # fmt: skip
+        record = self.store.get_json(case_id, snaps[-1]["path"])
+        related = self.store.get_json(case_id, "source/related_data.json")
+        return {**(related.get("demographics") or {}), **record}
+
+    def migrate(self, case_id: str, user_id: str, to: int, reason: str) -> None:
+        """Move a case in progress to another configuration version (P-69, CFG-01): only
+        the study's Database Programmer or Study Administrator, with a reason; an event in
+        the case's log and an entry in the configuration log."""
+        from adjud import roles
+
+        user = self.users().get(user_id)
+        if user is None or not roles.may(user["role"], roles.MANAGE_STUDY):
+            raise SignatureRefused("only the study's Database Programmer can migrate a case")
+        if not reason.strip():
+            raise Flow3Refused("give a reason for moving the case to another version")
+        if self.configs.published(to) is None:
+            raise Flow3Refused(f"there is no configuration version {to}")
+        old = pinned_version(self.store.events(case_id))
+        if old == to:
+            raise Flow3Refused(f"the case already runs on version {to}")
+
+        def unchanged(prior: list[dict[str, Any]]) -> None:
+            if pinned_version(prior) != old:
+                raise Flow3Refused("the case was migrated meanwhile")
+
+        event = EventDraft(type="flow.migrated", actor=user_id, data={"from": old, "to": to},
+                           reason=reason.strip())  # fmt: skip
+        self.store.append_event(case_id, event, expect=unchanged)
+        self.configs.record_migration(user_id, case_id, old, to, reason.strip())
+
+    # -- automatic assignment (P-69) ------------------------------------------------------------
+
+    def pending_auto(self) -> list[str]:
+        """Cases waiting for their adjudicators under an automatic strategy."""
+        return [c for c in self.awaiting_assignment() if not self.by_hand(c)]
+
+    def _open_reviews(self) -> Counter[str]:
+        """Open reviews per adjudicator across the study (counts only)."""
+        load: Counter[str] = Counter()
+        for cs in self.store.list_case_states():
+            if cs.state not in (State.ADJ_REVIEW, State.ADJ3_REVIEW):
+                continue
+            rnd = current_round(self.store, cs.case_id)
+            slots = ("1", "2") if cs.state == State.ADJ_REVIEW else ("3",)
+            for slot in slots:
+                if rnd and slot in rnd.holders and slot not in rnd.signed:
+                    load[rnd.holders[slot]] += 1
+        return load
+
+    def candidates(self, case_id: str) -> tuple[list[str], str]:
+        """The adjudicators the study's strategy offers for this case, best first, and
+        where they came from. Never one from the case's site (ASN-03)."""
+        a = self.case_config(case_id).assignment
+        eligible = self.pool(case_id)
+        site = _site_of(self.store, case_id)
+        where = "all of the study's adjudicators"
+        if a.strategy == "by_site":
+            country = a.site_countries.get(site)
+            pools = [p for p in a.pools if site in p.sites or (country and country in p.countries)]
+            names = [u for p in pools for u in p.adjudicators]
+            eligible = [u for u in dict.fromkeys(names) if u in eligible]
+            where = (
+                ("pool " + ", ".join(p.name for p in pools))
+                if pools
+                else (f"no pool for site {site}" + (f" or country {country}" if country else ""))
+            )
+        elif a.strategy == "by_rule":
+            record = self._case_record(case_id)
+            hit = next((r for r in a.pool_rules if str(record.get(r.field, "")) == r.equals), None)
+            name = hit.pool if hit else a.default_pool
+            pool = next((p for p in a.pools if p.name == name), None)
+            eligible = [u for u in (pool.adjudicators if pool else []) if u in eligible]
+            if hit:
+                where = f"pool {name} ({hit.field} is {hit.equals})"
+            else:
+                where = f"pool {name} (no rule matched)" if name else "no pool: no rule matched"
+        if a.strategy == "round_robin":
+            made = sum(1 for cid in self.store.list_cases() for e in self.store.events(cid)
+                       if e["type"] == "adjudication.assigned" and e["data"]["round"] == 1
+                       and e["data"]["pass"] == 1)  # fmt: skip
+            k = made % len(eligible) if eligible else 0
+            return eligible[k:] + eligible[:k], where
+        load = self._open_reviews()  # least loaded first, then in the pool's order
+        return sorted(eligible, key=lambda u: (load[u], eligible.index(u))), where
+
+    def auto_assign(self, case_id: str) -> list[str]:
+        """Choose and start a first round by the study's automatic strategy, as events by
+        the system (who, by which strategy, from which pool). Too few adjudicators: the case
+        is flagged once and the Data Manager is asked to assign it by hand."""
+        a = self.case_config(case_id).assignment
+        events = self.store.events(case_id)
+        self._check_assignable(events)
+        if not _package_current(events):
+            raise Flow3Refused("the Flow 3 package is still being written; try again shortly")
+        ranked, where = self.candidates(case_id)
+        if len(ranked) < a.adjudicators_per_case:
+            why = f"{len(ranked)} eligible adjudicator(s) in {where}"
+            flag = {"flag": BY_HAND, "strategy": a.strategy, "pool": where, "reason": why}
+            self._event(case_id, "case.flagged", SYSTEM_ASSIGN, flag)
+            self._notify(case_id, "role:data_manager", "adjudicators_to_assign", SYSTEM_ASSIGN)
+            return []
+        chosen = ranked[: a.adjudicators_per_case]
+        self.study_form()  # no published adjudication form: refuse before writing anything
+        for who in chosen:
+            self._event(case_id, CHOSEN, SYSTEM_ASSIGN,
+                        {"adjudicator": who, "strategy": a.strategy, "pool": where},
+                        lambda prior: self._check_assignable(prior))  # fmt: skip
+
+        def same(prior: list[dict[str, Any]]) -> None:
+            self._check_assignable(prior)
+            if chosen_of(prior) != chosen:
+                raise Flow3Refused("the choice changed meanwhile")
+
+        number = sum(e["type"] == "readjudication.started" for e in events) + 1
+        self._open(case_id, SYSTEM_ASSIGN, number, None, self._handoff(case_id),
+                   dict(zip(SLOTS, chosen, strict=True)), same)  # fmt: skip
+        return chosen
 
     def package_ready(self, case_id: str) -> bool:
         return _package_current(self.store.events(case_id))
@@ -432,7 +622,7 @@ class Flow3:
     def add_adjudicators(self, case_id: str, user_id: str, adjudicators: list[str]) -> None:
         """Choose adjudicators for the first round, one audited event each. Nobody is told
         and nobody sees the case until `start_reviews`."""
-        self._assigner(user_id)
+        self._assigner(user_id, case_id)
         self._check_assignable(self.store.events(case_id))
         if not adjudicators:
             raise Flow3Refused("choose at least one adjudicator")
@@ -455,7 +645,7 @@ class Flow3:
 
     def remove_adjudicator(self, case_id: str, user_id: str, adjudicator: str) -> None:
         """Take a chosen adjudicator off before the reviews start (audited)."""
-        self._assigner(user_id)
+        self._assigner(user_id, case_id)
 
         def still_chosen(prior: list[dict[str, Any]]) -> None:
             self._check_assignable(prior)
@@ -467,7 +657,7 @@ class Flow3:
 
     def start_reviews(self, case_id: str, user_id: str) -> None:
         """Open the first round's reviews with the adjudicators chosen and notify them."""
-        self._assigner(user_id)
+        self._assigner(user_id, case_id)
         events = self.store.events(case_id)
         self._check_assignable(events)
         if not _package_current(events):
@@ -799,7 +989,11 @@ class Flow3:
         self.store.append_event(case_id, draft, expect=same_meeting)  # checked under the lock
         self._outcome_ready(case_id, user_id)
 
+    def chair_signs(self, case_id: str) -> bool:
+        """Whether the case's flow has the Chair's signature on the outcome (P-65, P-69)."""
+        return self.case_config(case_id).flow.step("chair_signature").on
+
     def _outcome_ready(self, case_id: str, actor: str) -> None:
         """The outcome waits for the committee Chair's sign-off (P-65): tell them."""
-        if self.chair():
+        if self.chair() and self.chair_signs(case_id):
             self._notify(case_id, f"user:{self.chair()}", "outcome_to_sign", actor)

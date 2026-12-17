@@ -173,6 +173,11 @@ class Runner:
         store = self.pipeline.store
         steps = [(cid, self.flow3.start_round, "adjudication start")
                  for cid in self.flow3.pending_starts()]  # fmt: skip
+        # P-69: the study's "adjudication required?" rules, then automatic assignment
+        steps += [(cid, self.flow3.decide_required, "adjudication required?")
+                  for cid in self.flow3.pending_decisions()]  # fmt: skip
+        steps += [(cid, self.flow3.auto_assign, "automatic assignment")
+                  for cid in self.flow3.pending_auto()]  # fmt: skip
         steps += [(cid, self.flow3.compare, "comparison")
                   for cid in self.flow3.pending_comparisons()]  # fmt: skip
         steps += [(cs.case_id, self.flow3.send_more_data, "more-data query")

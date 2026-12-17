@@ -159,6 +159,7 @@ class Flow4:
 
     def waits_for_sign_off(self, case_id: str) -> bool:
         return (self.store.state(case_id).state == State.OUTCOME
+                and self.flow3.chair_signs(case_id)
                 and self.signed_off(case_id) is None)  # fmt: skip
 
     def sign_off(self, case_id: str, user_id: str, password: str, *,
@@ -191,10 +192,11 @@ class Flow4:
 
     def derive_outcome(self, case_id: str) -> dict[str, Any]:
         signed = self.signed_off(case_id)
-        if signed is None:
+        chair = self.flow3.chair_signs(case_id)  # the study's flow may leave it out (P-69)
+        if signed is None and chair:
             raise Flow4Refused("the outcome waits for the committee Chair's sign-off")
         outcome, ref = self.proposed(case_id)
-        if ref != signed["data"]["outcome"]:  # the signed answers cannot change; be sure
+        if signed is not None and ref != signed["data"]["outcome"]:  # the signed answers
             raise Flow4Refused("the outcome differs from the one the Chair signed off")
         prior = [o for o in outcomes(self.store, case_id) if o["round"] < outcome["round"]]
         rel = ref["path"]
@@ -204,7 +206,8 @@ class Flow4:
                      "derivation": DERIVATION, "related": outcome["related"],
                      "corrects": prior[-1]["outcome"] if prior else None,
                      "signed_off": {"event_seq": signed["seq"],
-                                    "signer": signed["signature"]["signer"]}})  # fmt: skip
+                                    "signer": signed["signature"]["signer"]}
+                     if signed else None})  # fmt: skip
         if outcome["related"]:  # OUT-03: the mailbox, never the case's clinical content
             self.flow3._notify(case_id, "mailbox:pharmacovigilance", "outcome_for_pv",
                                SYSTEM_OUTCOME)  # fmt: skip
@@ -268,7 +271,8 @@ class Flow4:
     def pending(self) -> list[tuple[str, str]]:
         """(case, step) for the runner: derive, export or acknowledge."""
         out = [(cs.case_id, "derive") for cs in self.store.list_case_states(State.OUTCOME)
-               if self.signed_off(cs.case_id) is not None]  # fmt: skip
+               if self.signed_off(cs.case_id) is not None
+               or not self.flow3.chair_signs(cs.case_id)]  # fmt: skip
         for cs in self.store.list_case_states(State.EXPORT):
             types = [e["type"] for e in self.store.events(cs.case_id)]
             last = max(i for i, t in enumerate(types) if t == "outcome.derived")

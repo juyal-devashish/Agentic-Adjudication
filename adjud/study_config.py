@@ -103,7 +103,10 @@ class Flow(_Model):
     """The steps after intake and de-identification, in order. The order is the engine's;
     a step that can be switched off says so (`ALWAYS_ON` cannot)."""
 
-    steps: list[Step] = Field(default_factory=lambda: [Step(key=k) for k in STEP_ORDER])
+    # today's flow: every case is adjudicated, so "adjudication required?" starts off
+    steps: list[Step] = Field(
+        default_factory=lambda: [Step(key=k, on=k != "adjudication_required") for k in STEP_ORDER]
+    )
     # "Adjudication required?": the case goes to adjudication when these rules pass;
     # otherwise it closes after the safety assessment, reviewed but not adjudicated.
     required_match: Literal["all", "any"] = "any"

@@ -32,7 +32,7 @@ from adjud.ai.gateway import AiResult, Gateway
 from adjud.ai.tools import case_toolbox, dossier_page_text, output_pages, page_text
 from adjud.dossier import build_and_record, latest_dossier
 from adjud.events import EventDraft, sha256_bytes
-from adjud.flow3 import assigner_roles
+from adjud.flow3 import Flow3
 from adjud.handoff import latest_manifest_ref
 from adjud.notify import Outbox
 from adjud.qc import Checklist, run_checks
@@ -494,7 +494,10 @@ class Flow2:
                     {"manifest": {"path": rel, "sha256": sha}})  # fmt: skip
         self._notify(case_id, "role:safety_specialist", "ready_for_adjudication", SYSTEM_QC)
         if not any(e["type"] == "adjudication.assigned" for e in self.store.events(case_id)):
-            for r in assigner_roles(self.adjudication_cfg):  # a first round: assigned by hand
+            f3 = Flow3(self.store, self.config_dir, self.study)
+            # a first round assigned by hand (P-65), when the study's strategy is manual (P-69)
+            hand = f3.assigners(case_id) if f3.by_hand(case_id) else ()
+            for r in hand:
                 self._notify(case_id, f"role:{r}", "adjudicators_to_assign", SYSTEM_QC,
                              page="assignments")  # fmt: skip
         return manifest
