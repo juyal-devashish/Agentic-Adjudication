@@ -201,3 +201,71 @@ def test_the_database_programmer_moves_a_case_to_another_version(demo):  # noqa:
     gone = {"case_id": "DEMO01-9999", "to": 1, "reason": "x"}
     assert dbp.post("/api/study-config/migrate", json=gone).status_code == 404
     assert client(demo, "dm.dana").get("/api/study-config/cases").status_code == 403
+
+
+# -- from scratch, as the Database Programmer -------------------------------------------------
+
+
+def test_a_database_programmer_builds_a_study_from_scratch_and_a_case_follows_it(demo, clock):  # noqa: F811
+    """Done-when of P-69: a new synthetic study created, staffed, given forms and a
+    configuration in the app, then a case through it as configured."""
+    from adjud.documents import upload
+    from adjud.flow3 import current_round
+    from adjud.workflow import State
+    from tests.test_flow3 import SS, pdf, to_qc_review
+
+    dbp = client(demo, DBP)
+    details = {"name": "Renal Events Study", "protocol_number": "RE-2027-04",
+               "sponsor": "Synthetic Renal plc", "settings_from": "DEMO01"}  # fmt: skip
+    assert dbp.post("/api/studies", json={"id": "RENAL04", **details}).status_code == 200
+    for m in ({"user": "dm.dana", "role": "data_manager"},
+              {"user": SS, "role": "safety_specialist"},
+              {"user": "site101.coord", "role": "site", "site": "101"},
+              {"user": "adj.okafor", "role": "adjudicator", "chair": True},
+              {"user": "adj.lindqvist", "role": "adjudicator"},
+              {"user": "adj.reyes", "role": "adjudicator"}):  # fmt: skip
+        assert dbp.post("/api/studies/RENAL04/members", json=m).status_code == 200
+    assert dbp.post("/api/studies/RENAL04/open").status_code == 200
+    for form_id, template in (("ae", "ae_generic"), ("adjudication", "adjudication_generic")):
+        r = dbp.post("/api/forms", json={"form_id": form_id, "template": template})
+        assert r.status_code == 200, r.text
+        r = dbp.post(f"/api/forms/{form_id}/publish", json={"reason": "From the library"})
+        assert r.status_code == 200, r.text
+
+    sections = {
+        "qualification": {"match": "all", "rules": [
+            {"id": "Q1", "description": "Serious", "field": "serious", "equals": "Y"},
+            {"id": "Q2", "description": "Site 101", "field": "site_id", "equals": "101"}]},
+        "flow": {"steps": [{"key": "safety_assessment"},
+                           {"key": "adjudication_required", "on": False},
+                           {"key": "adjudication", "form_id": "adjudication"},
+                           {"key": "chair_signature", "on": False}]},
+        "assignment": {"strategy": "least_loaded"},
+        "ai": {"enabled": False},
+        "edc": {"system": "synthetic", "frequency": "minutes", "every_minutes": 10},
+    }  # fmt: skip
+    for section, body in sections.items():
+        r = dbp.put(f"/api/study-config/{section}", json={"body": body})
+        assert r.status_code in (200, 409), r.text  # 409: already so ("Nothing has changed")
+    setup = dbp.get("/api/study-config").json()
+    assert setup["ready"], setup["check"]
+    r = dbp.post("/api/study-config/publish", json={"reason": "Go live"})
+    assert r.status_code == 200, r.text
+
+    runner = Runner(demo, "RENAL04", clock)
+    assert runner.scheduled_pull(0)  # the configured schedule: the synthetic EDC, at once
+    store = runner.pipeline.store
+    ids = sorted(store.list_cases())
+    assert ids == ["RENAL04-0001", "RENAL04-0002"]  # serious and at site 101 only
+    cid = runner.pipeline.case_for("RENAL04|RENAL04-101-0001|AE-001")
+    assert store.events(cid)[0]["data"]["config_version"] == 1
+    files = [("summary.pdf", pdf("DISCHARGE SUMMARY\nChest pain.")),
+             ("ecg.pdf", pdf("ECG REPORT\nST elevation."))]  # fmt: skip
+    upload(store, cid, files, "site101.coord")
+    text = to_qc_review(runner, store, cid)
+    runner.flow2.sign_qc_pass(cid, SS, "demo", text, "Documents present")
+    runner.run_case_steps()
+    runner.run_case_steps()
+    assert store.state(cid).state == State.ADJ_REVIEW  # assigned by the system
+    rnd = current_round(store, cid)
+    assert rnd.form["id"] == "adjudication" and len(rnd.holders) == 2
