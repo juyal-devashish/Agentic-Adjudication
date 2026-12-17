@@ -127,3 +127,11 @@ def test_the_whole_configuration_round_trips():
         }
     )
     assert StudyConfig.model_validate_json(cfg.model_dump_json()) == cfg
+
+
+def test_the_default_ai_switch_follows_the_mode_the_server_runs(monkeypatch):
+    """A demo run with recorded or live AI keeps it when a first version is published."""
+    monkeypatch.delenv("ADJUD_AI_MODE", raising=False)
+    assert defaults(ROOT / "data" / "config", "DEMO01").ai.enabled is False  # study.yaml: off
+    monkeypatch.setenv("ADJUD_AI_MODE", "replay")
+    assert defaults(ROOT / "data" / "config", "DEMO01").ai.enabled is True

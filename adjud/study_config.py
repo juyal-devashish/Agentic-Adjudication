@@ -17,6 +17,7 @@ here. A study with nothing published runs as before P-69, from its configuration
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -287,7 +288,9 @@ def defaults(config_dir: Path, study: str) -> StudyConfig:
                                           lists=r.get("lists") or {})  # fmt: skip
     study_yaml = folder / "study.yaml"
     s = (yaml.safe_load(study_yaml.read_text()) or {}) if study_yaml.exists() else {}
-    cfg.ai.enabled = (s.get("ai") or {}).get("mode", "off") != "off"
+    # AI as the server runs it before anything is published: ADJUD_AI_MODE over study.yaml
+    mode = os.environ.get("ADJUD_AI_MODE") or (s.get("ai") or {}).get("mode", "off")
+    cfg.ai.enabled = mode != "off"
     if (s.get("adjudication") or {}).get("safety_specialist_assigns"):
         cfg.assignment.manual_roles = ["data_manager", "safety_specialist"]
     cfg.edc.every_minutes = int(s.get("inbox_poll_minutes", 5))

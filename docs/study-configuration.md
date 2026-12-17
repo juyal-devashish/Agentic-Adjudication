@@ -193,7 +193,7 @@ A *check* finding only warns:
 | Qualification | The study's `eligibility_rules.yaml` |
 | Flow | All steps on except "adjudication required?" |
 | Assignment | By hand, by the Data Manager (and the Safety Specialist if `study.yaml` `adjudication.safety_specialist_assigns`) |
-| AI | On only if `study.yaml` `ai.mode` is not `off`; no limits beyond the budget in `study.yaml` |
+| AI | On if the server runs AI (`ADJUD_AI_MODE`, else `study.yaml` `ai.mode`, is not `off`), so a demo with recorded or live AI keeps it in its first version; no limits beyond the budget in `study.yaml` |
 | EDC | The synthetic EDC; pulled only on demand; *every N minutes* starts at `inbox_poll_minutes` |
 
 ## 5. Against the specification
