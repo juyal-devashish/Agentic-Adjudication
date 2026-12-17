@@ -91,6 +91,7 @@ def create_app(
 
     from adjud.api import (
         routes_core,
+        routes_dashboard,
         routes_flow1,
         routes_flow2,
         routes_flow34,
@@ -99,7 +100,7 @@ def create_app(
     )
 
     for module in (routes_core, routes_flow1, routes_flow2, routes_flow34, routes_forms,
-                   routes_studies):  # fmt: skip
+                   routes_studies, routes_dashboard):  # fmt: skip
         app.include_router(module.router)
 
     @app.get("/api/{rest:path}")

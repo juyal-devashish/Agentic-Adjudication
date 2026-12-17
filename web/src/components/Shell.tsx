@@ -8,7 +8,10 @@ import { personNote } from "../lib/people";
 
 /** Pages in the folder, per role, after My tasks and Cases. */
 const ROLE_LINKS: Record<string, { to: string; label: string }[]> = {
-  data_manager: [{ to: "/import", label: "AE import" }],
+  data_manager: [
+    { to: "/dashboard", label: "Dashboard" },
+    { to: "/import", label: "AE import" },
+  ],
 };
 
 export function Shell({ session, children }: { session: Session; children: ReactNode }) {

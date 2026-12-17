@@ -1,6 +1,6 @@
 import { Button, Group, Title } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Shell } from "./components/Shell";
 import { ErrorNote, Loading } from "./components/states";
@@ -16,6 +16,9 @@ import { Studies } from "./screens/Studies";
 import { StudySetup } from "./screens/StudySetup";
 import { Tasks } from "./screens/Tasks";
 import { homeOf, studyOfCase, useOpenStudy } from "./lib/studies";
+
+// Only the Data Manager opens the dashboard, so its chart library loads only with it.
+const Dashboard = lazy(() => import("./screens/Dashboard").then((m) => ({ default: m.Dashboard })));
 
 // Links in Slack and e-mail name a page of the earlier app, e.g. /documents?role=site&case=…
 // (adjud/notify.py, Workspace.link). Each opens the same step here.
@@ -119,6 +122,14 @@ export function App() {
         <Route path="/cases" element={<Cases session={s} />} />
         <Route path="/cases/:caseId/:tab?" element={<CaseScreen session={s} />} />
         <Route path="/import" element={<Import session={s} />} />
+        <Route
+          path="/dashboard"
+          element={
+            <Suspense fallback={<Loading what="the dashboard" />}>
+              <Dashboard session={s} />
+            </Suspense>
+          }
+        />
         <Route path="/:page" element={<OldLink session={s} />} />
       </Routes>
     </Shell>

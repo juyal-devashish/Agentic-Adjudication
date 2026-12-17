@@ -1098,3 +1098,68 @@ ul.tight {
   margin: var(--space-5) 0 var(--space-2);
   font-size: var(--text-lg);
 }
+
+/* The Data Manager's dashboard: filters in one row above the numbers, headline counts as
+   tiles, then the two charts side by side where there is room. */
+.dash-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+  margin-bottom: var(--space-4);
+}
+.dash-filters > * {
+  width: 16rem;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.kpi {
+  background: var(--sheet);
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  padding: var(--space-3) var(--space-4);
+}
+.kpi-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.kpi-label {
+  font-weight: 600;
+  margin-top: var(--space-1);
+}
+.kpi-hint {
+  color: var(--quiet);
+  font-size: var(--text-xs);
+  margin-top: var(--space-1);
+}
+@media (max-width: 62em) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.dash-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr));
+  gap: 0 var(--space-4);
+}
+.dash-charts > .section {
+  min-width: 0;
+}
+.chart-table {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}
+.chart-table summary {
+  cursor: pointer;
+  color: var(--quiet);
+}
+.table .num,
+.table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
