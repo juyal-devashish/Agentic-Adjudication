@@ -13,6 +13,7 @@ import { Forms } from "./screens/Forms";
 import { Import } from "./screens/Import";
 import { SignIn } from "./screens/SignIn";
 import { Studies } from "./screens/Studies";
+import { StudyConfig } from "./screens/StudyConfig";
 import { StudySetup } from "./screens/StudySetup";
 import { Tasks } from "./screens/Tasks";
 import { homeOf, studyOfCase, useOpenStudy } from "./lib/studies";
@@ -113,6 +114,7 @@ export function App() {
         <Route path="/" element={<Navigate to={s.studies.length > 1 ? "/studies" : homeOf(s)} replace />} />
         <Route path="/studies" element={<Studies session={s} />} />
         <Route path="/studies/:studyId" element={<StudySetup session={s} />} />
+        <Route path="/setup" element={<StudyConfig session={s} />} />
         <Route
           path="/tasks"
           element={s.person.permissions.includes("build_forms") ? <Navigate to="/forms" replace /> : <Tasks session={s} />}

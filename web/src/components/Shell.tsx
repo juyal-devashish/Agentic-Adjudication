@@ -41,13 +41,15 @@ export function Shell({ session, children }: { session: Session; children: React
     : person.permissions.includes("build_forms")
       ? [
           { to: "/forms", label: "Study forms" },
-          { to: `/studies/${session.study}`, label: "Study set-up" },
+          { to: "/setup", label: "Study configuration" },
+          { to: `/studies/${session.study}`, label: "Study details" },
           ...studies,
         ]
       : [
           { to: "/tasks", label: "My tasks", count },
           { to: "/cases", label: person.role === "adjudicator" ? "My cases" : "Cases" },
           ...(ROLE_LINKS[person.role] ?? []),
+          { to: "/setup", label: "Study configuration" },
           ...studies,
         ];
 

@@ -10,14 +10,16 @@ import hmac
 import os
 from typing import Annotated, Any
 
+import yaml
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
-from adjud import roles
+from adjud import roles, wording
 from adjud.ae_form import KIND_WORDS
 from adjud.api.access import Me, SessionPerson, Svc, permission, platform
 from adjud.edc_pull import EdcRefused, pull
 from adjud.form_store import FormStore
+from adjud.intake import OPTIONAL_COLUMNS, REQUIRED_COLUMNS
 from adjud.study_config import (
     ALWAYS_ON,
     EDC_WORDS,
@@ -45,6 +47,22 @@ def configs(svc: Svc) -> ConfigStore:
 def _name(svc: Svc, user_id: str) -> str:
     u = svc.user(user_id)
     return u["name"] if u else user_id
+
+
+def rule_fields(svc: Svc) -> list[dict[str, str]]:
+    """What a rule can test: the AE record's columns and the subject's demographics."""
+    labels = dict(wording.AE_FIELDS)
+    out = [{"value": c, "label": labels.get(c, c.replace("_", " ").capitalize())}
+           for c in (*REQUIRED_COLUMNS, *OPTIONAL_COLUMNS)]  # fmt: skip
+    related = svc.paths.study_config(svc.study) / "related_data.yaml"
+    demo = (
+        (yaml.safe_load(related.read_text()) or {}).get("demographics", {})
+        if related.exists()
+        else {}
+    )
+    for f in demo.get("fields") or []:
+        out.append({"value": f, "label": f"{f.replace('_', ' ').capitalize()} (demographics)"})
+    return out
 
 
 def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
@@ -77,6 +95,7 @@ def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
         "forms": [{"id": f.form_id, "kind": f.kind, "title": f.title,
                    "version": f.latest.version if f.latest else None}
                   for f in forms.forms().values()],
+        "rule_fields": rule_fields(svc),
         "variables": [{"id": f["id"], "label": f["label"], "source": f.get("source") or ""}
                       for s in (ae[1]["form"]["sections"] if ae else []) for f in s["fields"]],
     }  # fmt: skip

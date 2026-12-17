@@ -68,7 +68,7 @@ function MemberFields({ m, set, setup }: { m: Membership; set: (m: Membership) =
 
 /** One study's set-up, for its Study Administrator or Database Programmer (P-67): its
  * details, who is a member in which role, its settings, and the audit trail of every change. */
-export function StudySetup(_props: { session: Session }) {
+export function StudySetup({ session }: { session: Session }) {
   const { studyId = "" } = useParams();
   const qc = useQueryClient();
   const setup = useQuery({ queryKey: ["study-setup", studyId], queryFn: () => api<Setup>(`/studies/${studyId}/setup`) });
@@ -241,27 +241,17 @@ export function StudySetup(_props: { session: Session }) {
       <section className="section">
         <h2>Settings</h2>
         <Quiet>
-          The study's settings are its configuration files in {d.settings.folder}
-          {d.settings.copied_from ? `, copied from ${d.settings.copied_from} when the study was created` : ""}. A
-          change to them is a configuration change, which needs a second approver, so it is made there and not on this
-          screen.
+          How the study runs (its forms, flow steps, qualification rules, assignment, AI and EDC) is set under{" "}
+          {d.study.id === session.study ? (
+            <Anchor component={Link} to="/setup">
+              Study configuration
+            </Anchor>
+          ) : (
+            "Study configuration, once you open the study"
+          )}
+          , in versions, each with who changed what and why.
+          {d.settings.copied_from ? ` Its starting settings were copied from ${d.settings.copied_from}.` : ""}
         </Quiet>
-        <dl className="answers">
-          <div>
-            <dt>Sites</dt>
-            <dd>{d.settings.sites.join("; ") || "None"}</dd>
-          </div>
-          <div>
-            <dt>AI</dt>
-            <dd>{d.settings.ai_mode === "off" ? "Off" : `On (${d.settings.ai_mode})`}</dd>
-          </div>
-          {Object.entries(d.settings.forms).map(([kind, words]) => (
-            <div key={kind}>
-              <dt>{kind}</dt>
-              <dd>{words}</dd>
-            </div>
-          ))}
-        </dl>
       </section>
 
       <section className="section">
