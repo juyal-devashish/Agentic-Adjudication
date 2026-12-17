@@ -81,6 +81,11 @@ def test_by_hand_the_role_the_study_names_assigns(tmp_path, clock):
     f3.add_adjudicators(CID, SS, [A, B])
     f3.start_reviews(CID, SS)
     assert holders(store) == [A, B]
+    # AI is off in a published configuration unless switched on: every agent step was
+    # blocked, logged, and the case went on by its manual path
+    blocked = [e["data"]["function"] for e in store.events(CID) if e["type"] == "ai.blocked"]
+    assert "narrative" in blocked
+    assert not any(e["type"] == "ai.called" for e in store.events(CID))
 
 
 def test_round_robin_assigns_automatically_as_the_system(tmp_path, clock):

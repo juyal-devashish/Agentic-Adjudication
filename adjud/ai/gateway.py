@@ -14,6 +14,12 @@ Modes (`study.yaml` → `ai.mode`, plan P-27; per function `ai.modes`, P-58):
 Every call (replay or live, valid or not) is saved to `cases/<id>/ai/` and referenced by
 an `ai.called` event, and its tokens and cost go to the hash-chained ledger
 `data/ai/usage.jsonl`. Live calls stop when the ledger reaches `ai.budget_usd`.
+
+A study's published configuration (P-69) governs AI before any of that: switched off, or a
+monthly limit (calls or tokens, for the study or the person) at 0 or reached, and no call is
+made in any mode, whatever `ADJUD_AI_MODE` says. The step takes its manual path, and the
+block is logged: a ledger line with mode `blocked` and, about a case, an `ai.blocked` event.
+Every ledger line names its study, and a Slack Agent turn the person it acted for.
 A schema-invalid answer is re-asked up to `ai.max_retries` times; then the step continues
 without AI. Nothing here moves a case: the gates and the runner do.
 
@@ -52,6 +58,7 @@ from adjud.ai.tools import Toolbox, ToolError
 from adjud.chain import ChainedLog
 from adjud.events import EventDraft, canonical_json, format_time, sha256_bytes
 from adjud.store import FileCaseStore, json_bytes, write_atomic
+from adjud.study_config import AiGovernance, ConfigStore
 
 log = logging.getLogger("adjud.ai")
 ACTOR = "system:ai-gateway"
@@ -185,6 +192,10 @@ class Gateway:
     # replay inputs with no recorded output: (function, input hash, input), for tools that
     # record or simulate answers (tools/simulate_ai.py)
     missing: list[tuple[str, str, dict[str, Any]]] = field(default_factory=list)
+    study: str = "DEMO01"
+    # the published configuration's AI governance (P-69); None before the first version,
+    # when study.yaml alone decides
+    governance: AiGovernance | None = None
 
     @classmethod
     def for_study(
@@ -209,7 +220,9 @@ class Gateway:
                 agent_mode = "off"
             raw["modes"] = {**(raw.get("modes") or {}), SLACK_AGENT_NAME: agent_mode}
         cfg = AiConfig.model_validate(raw)
-        return cls(store, cfg, folder / "ai_replays", **kw)
+        published = ConfigStore(store.paths, study).published()
+        kw.setdefault("governance", published.config.ai if published else None)
+        return cls(store, cfg, folder / "ai_replays", study=study, **kw)
 
     @property
     def ledger(self) -> ChainedLog:
@@ -217,6 +230,62 @@ class Gateway:
 
     def spent_usd(self) -> float:
         return sum(float(r.get("cost_usd", 0)) for r in self.ledger.records())
+
+    # -- the study's AI governance (P-69) ----------------------------------------------------
+
+    def _ledger_study(self, rec: dict[str, Any]) -> str | None:
+        """The study of a ledger line; lines from before P-69 by their case ID's prefix."""
+        if rec.get("study"):
+            return str(rec["study"])
+        case = str(rec.get("case_id") or "")
+        return case.rsplit("-", 1)[0] if "-" in case else None
+
+    def blocked(self, person: str | None = None) -> str | None:
+        """Why the study's AI governance stops a call now, or None. Calls and tokens count
+        every recorded call (replay too: it stands in for a live call) of this calendar
+        month (UTC); blocked attempts don't count."""
+        g = self.governance
+        if g is None:
+            return None
+        if not g.enabled:
+            return "AI is switched off for this study"
+        month = format_time(self.store.clock())[:7]
+        used = [r for r in self.ledger.records()
+                if str(r.get("at", ""))[:7] == month and r.get("mode") != "blocked"
+                and self._ledger_study(r) == self.study]  # fmt: skip
+
+        def tokens(rs: list[dict[str, Any]]) -> int:
+            return sum(int(v) for r in rs for v in (r.get("usage") or {}).values())
+
+        mine = [r for r in used if person and r.get("user") == person]
+        checks = [("the study's", "calls", g.study_calls_per_month, len(used)),
+                  ("the study's", "tokens", g.study_tokens_per_month, tokens(used))]  # fmt: skip
+        if person:
+            checks += [("your", "calls", g.user_calls_per_month, len(mine)),
+                       ("your", "tokens", g.user_tokens_per_month, tokens(mine))]  # fmt: skip
+        for whose, unit, limit, n in checks:
+            if limit == 0:
+                return f"AI is off: {whose} limit of {unit} a month is 0"
+            if limit is not None and n >= limit:
+                return f"{whose.capitalize()} AI limit of {limit} {unit} a month is reached"
+        return None
+
+    def _block(self, function: str, case_id: str | None, person: str | None,
+               reason: str) -> None:  # fmt: skip
+        """Log a call the governance stopped: a ledger line, and an event on its case."""
+        self.ledger.append({
+            "case_id": case_id if case_id and self._case_exists(case_id) else None,
+            "study": self.study, "user": person, "function": function, "mode": "blocked",
+            "model": self.cfg.model, "valid": False, "usage": {}, "cost_usd": 0.0,
+            "blocked": reason,
+        })  # fmt: skip
+        if case_id and self._case_exists(case_id):
+            self.store.append_event(
+                case_id,
+                EventDraft(
+                    type="ai.blocked", actor=ACTOR, data={"function": function, "reason": reason}
+                ),
+            )
 
     # -- entry point -------------------------------------------------------------------------
 
@@ -232,6 +301,10 @@ class Gateway:
         `payload` so that the input hash, and therefore replay, covers them."""
         if function.output_model is None:
             raise ValueError(f"{function.name} is a conversation: use converse()")
+        if reason := self.blocked():
+            self._block(function.name, case_id, None, reason)
+            return AiResult(function.name, "off", "unavailable",
+                            note=f"{reason}; continuing without AI")  # fmt: skip
         if not self.cfg.enabled(function.name):
             return AiResult(function.name, "off", "unavailable", note="AI is off")
         h = input_hash(function, self.cfg.model, payload)
@@ -412,6 +485,9 @@ class Gateway:
         if not messages or messages[-1].role != "user":
             raise ValueError("a conversation turn ends with the person's message")
         mode = self.cfg.mode_for(fn.name)
+        if reason := self.blocked(context.person):
+            self._block(fn.name, context.case_id, context.person, reason)
+            return AgentReply("off", "unavailable", note=reason)
         if not self.cfg.enabled(fn.name):
             return AgentReply("off", "unavailable", note="the Agent's AI is off")
         if context.case_id is not None and not self._case_exists(context.case_id):
@@ -474,7 +550,7 @@ class Gateway:
             "note": note,
         }
         reply = AgentReply("replay", status, text, tool_calls, simulated, note)
-        reply.call = self._record(context.case_id, record)
+        reply.call = self._record(context.case_id, record, context.person)
         return reply
 
     def _converse_live(
@@ -562,7 +638,7 @@ class Gateway:
             log.warning("AI %s for %s: %s", fn.name, context.person, note or status)
         reply = AgentReply("live", status, text if status == "ok" else "", tool_calls,
                            False, note, cost_usd=cost)  # fmt: skip
-        reply.call = self._record(context.case_id, record)
+        reply.call = self._record(context.case_id, record, context.person)
         return reply
 
     @staticmethod
@@ -598,7 +674,9 @@ class Gateway:
         result.call = self._record(case_id, record)
         return result
 
-    def _record(self, case_id: str | None, record: dict[str, Any]) -> dict[str, str]:
+    def _record(
+        self, case_id: str | None, record: dict[str, Any], person: str | None = None
+    ) -> dict[str, str]:
         """Save the call record, reference it, and add its cost to the ledger. About a case:
         `cases/<id>/ai/NNNN_<function>.json` and an `ai.called` event. About no case (the
         Slack Agent, P-58): `data/ai/calls/<date>/<time>_<function>_<random>.json`,
@@ -606,11 +684,11 @@ class Gateway:
         during the call is recorded as about no case: its cost still reaches the ledger,
         and no case folder is created without a log."""
         if case_id is None:
-            return self._record_without_case(record)
+            return self._record_without_case(record, person)
         if not self._case_exists(case_id):
             log.warning("AI %s: case %s no longer exists; saved without it", record["function"],
                         case_id)  # fmt: skip
-            return self._record_without_case(record)
+            return self._record_without_case(record, person)
         content = json_bytes(record)
         folder = self.store.case_dir(case_id) / "ai"
         n = len(list(folder.glob("*.json"))) + 1 if folder.exists() else 1
@@ -639,7 +717,8 @@ class Gateway:
             ),
         )
         self.ledger.append({
-            "case_id": case_id, "function": record["function"], "mode": record["mode"],
+            "case_id": case_id, "study": self.study, "user": person,
+            "function": record["function"], "mode": record["mode"],
             "model": record["model"], "valid": record["valid"], "usage": record["usage"],
             "cost_usd": record["cost_usd"],
         })  # fmt: skip
@@ -649,7 +728,9 @@ class Gateway:
         """A case with an event log (a malformed id is no case)."""
         return case_id in self.store.list_cases()
 
-    def _record_without_case(self, record: dict[str, Any]) -> dict[str, str]:
+    def _record_without_case(
+        self, record: dict[str, Any], person: str | None = None
+    ) -> dict[str, str]:
         content = json_bytes(record)
         stamp = format_time(self.store.clock())
         name = f"{stamp[11:19].replace(':', '')}_{record['function']}_{secrets.token_hex(4)}"
@@ -657,7 +738,8 @@ class Gateway:
         write_atomic(self.store.paths.root / rel, content, overwrite=False)
         call = {"path": rel, "sha256": sha256_bytes(content)}
         self.ledger.append({
-            "case_id": None, "function": record["function"], "mode": record["mode"],
+            "case_id": None, "study": self.study, "user": person,
+            "function": record["function"], "mode": record["mode"],
             "model": record["model"], "valid": record["valid"], "usage": record["usage"],
             "cost_usd": record["cost_usd"], "call": call,
         })  # fmt: skip
