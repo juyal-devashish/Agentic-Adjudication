@@ -1,0 +1,238 @@
+# Study configuration (P-69)
+
+How a study is set up and changed from the app's own screens, without code. This covers the
+configuration model, what each setting changes in the engine, the defaults, how it maps to the
+specification, and the questions still open for Nirav.
+
+Synthetic data only. The mechanics are shown; nothing here is validated (no Part 11 / Annex 11
+claim).
+
+## 1. Who does what
+
+| Role | On *Study configuration* |
+|---|---|
+| Study Administrator, Database Programmer | Edit the draft tab by tab, see the go-live check, publish a version with a reason, move a case in progress to another version |
+| Everyone else in the study | Read the version in force, its history and every change. No edit controls |
+
+A Study Administrator or Database Programmer creates a study under *Studies* (P-67), adds its
+members, builds its forms under *Study forms* (P-62, P-66), then sets it up here.
+
+## 2. The model
+
+One configuration per study, in five sections (`adjud/study_config.py`, Pydantic models,
+`extra=forbid`):
+
+| Section | Holds |
+|---|---|
+| `qualification` | Which AE records become cases: `match` (all / any), `rules` (the declarative rule nodes of `adjud/rules.py`), `lists` (named code lists) |
+| `flow` | The four steps after intake and de-identification, in fixed order, each on or off and with its form; the "adjudication required?" rules |
+| `assignment` | The strategy, who assigns by hand, adjudicators per case, pools, site countries, pool rules, the default pool |
+| `ai` | On or off; calls and tokens a month for the study and for each person |
+| `edc` | The source system, the *names* of the environment variables for its connection, the field mapping, and when to pull |
+
+### Storage and audit
+
+Everything is under `data/studies/<STUDY>/`:
+
+- `config.jsonl`: the hash-chained log, checked by `tools.verify_log` like every other log.
+  - `config.draft_saved`: who, when, the section, and each setting's old and new value.
+  - `config.published`: the version, the reason, and the changes since the previous version.
+  - `config.case_migrated`: a case moved to another version, with the reason.
+- `config/draft_NNNN.json` and `config/vN.json`: each draft and each version, written once and
+  never overwritten, referenced from the log by path and SHA-256.
+
+### Versions and cases in progress
+
+- Before the first version, a study runs on its configuration folder
+  (`data/config/<STUDY>/`), exactly as it did before P-69. The draft starts from those
+  settings; see the defaults in §4.
+- A case created while a version is in force records it (`config_version` on `case.created`)
+  and keeps it. Publishing version 2 changes nothing for that case.
+- The Database Programmer can move a case to another version on the *History* tab, with a
+  reason. This writes a `flow.migrated` event on the case and a `config.case_migrated` entry in
+  the configuration log. The move applies from the case's next step on.
+
+Which version each part of the engine reads:
+
+| Part | Version read |
+|---|---|
+| Qualification at import | The version in force at the time of the import (new and changed records) |
+| Flow steps, assignment, the adjudication form | The case's own version |
+| AI governance | The version in force at the moment of the call. It is a spend control, so it applies to every case at once |
+| EDC pulls and schedule | The version in force |
+
+## 3. What each setting does in the engine
+
+### 3.1 Forms
+
+The study's AE, adjudication and safety assessment forms are built and published under *Study
+forms*; the *Forms* tab lists them. Each flow step that uses a form names it (§3.2). With no
+form named, a step uses the latest published form of its kind, as before.
+
+### 3.2 Flow steps
+
+The order is fixed: safety assessment, adjudication required?, adjudication, Chair's signature.
+
+| Step | Can be switched off? | Effect |
+|---|---|---|
+| Safety assessment (the Safety Specialist's Quality Check) | No: the Safety Specialist signs every case (P-37) | Its form is recorded. The Quality Check screen still uses the document checklist, not this form (open question 8) |
+| Adjudication required? | Yes (off by default) | When on, the runner tests the case (AE record, demographics, the qualification code lists) against the step's rules once the case is ready for adjudication (`Flow3.decide_required`). The result is logged as `adjudication.required_checked`. A case that fails the rules is closed (`adjudication.not_required`, an automated decision, not a signature). The dashboard counts it as "reviewed, not adjudicated" |
+| Adjudication | No | The adjudicators answer the form the step names (`Flow3.study_form`). The form is fixed for the round, as before (ADJ-01) |
+| Chair's signature | Yes | When off, the outcome is derived from the signed answers and exported without the Chair's sign-off (`Flow4.derive_outcome`, `signed_off: null`). No sign-off notice goes to the Chair |
+
+### 3.3 Qualification rules
+
+The rules editor writes the same declarative rules the eligibility file used: a condition tests
+one field (equals, not equals, in or not in a code list, filled in, a date on or after or before
+another field's date, or within N days of it), and groups combine conditions with all or any.
+There is no `eval`. Each import logs the rule set (`<STUDY>-QUAL`) and its version with every
+record's result in `data/intake/evaluations.jsonl` (`IntakePipeline.qualification`).
+
+### 3.4 Assignment
+
+| Strategy | Who picks (`Flow3.candidates`, `Flow3.auto_assign`) |
+|---|---|
+| By hand | The roles chosen (Data Manager, Safety Specialist, or both) on the *Assignments* tab, as before |
+| In turn (round-robin) | The runner, in pool order, starting one further on for each case assigned |
+| Fewest open reviews | The runner: the adjudicators with the fewest open reviews in the study, counts only |
+| By rule | The runner: the first rule the AE record matches (field is value) chooses a pool, else the default pool |
+| By site or country pool | The runner: the pool listing the case's site, or its country (via *Country of each site*) |
+
+In every strategy:
+
+- An adjudicator affiliated with the case's site is never chosen (ASN-03).
+- Each case has two adjudicators, because the engine compares two independent reviews (open
+  question 2).
+- An automatic choice is an event by `system:assignment`, never a signature.
+- When a pool has fewer than two eligible adjudicators, the case is flagged `assign_by_hand`
+  and the Data Manager is asked to assign it.
+
+### 3.5 AI governance
+
+`Gateway.blocked()` in `adjud/ai/gateway.py` runs before any AI call, in every mode. The call is
+blocked when:
+
+- AI is off for the study;
+- a limit is 0;
+- or the month's calls or tokens have reached a limit (for the study, or for the person a
+  Slack Agent turn acts for).
+
+A published "off" wins over `ADJUD_AI_MODE`. When a call is blocked:
+
+- the step takes its manual path, which every AI step already has: the Safety Specialist writes
+  the narrative, a person reads the documents;
+- the note says why, e.g. "AI is switched off for this study; continuing without AI";
+- the block is logged as a ledger line with mode `blocked` in `data/ai/usage.jsonl` and an
+  `ai.blocked` event on the case.
+
+How the limits count:
+
+- Every ledger line now names its study, and a Slack Agent turn names its person.
+- Calls and tokens count per calendar month (UTC), from the ledger.
+- Replayed answers count as calls, because they stand in for live ones. Blocked attempts don't
+  count.
+- Runner calls (the Quality Check agents) count toward the study's limit only.
+
+Turning AI on allows it. Whether it runs recorded (`replay`) or `live` answers is still the
+server's setting (`study.yaml` `ai.mode`, or `ADJUD_AI_MODE`). The go-live check warns when AI
+is allowed but the server runs it off.
+
+### 3.6 EDC integration
+
+`adjud/edc_pull.py`, the runner and `adjud/api/routes_config.py` handle this.
+
+| Setting | Effect |
+|---|---|
+| Source system | *Synthetic EDC*: the mock EDC (`data/edc_mock/`). A study other than the Demo Study gets its own synthetic subjects (the Demo Study's, under its code) at its first pull. *Medidata Rave* / *another EDC with an API*: a stub. Pulls are refused until the named environment variables are set, then the synthetic EDC answers in their place. *No connection*: pulls are refused, and records come only by file upload |
+| Connection | The names of the environment variables (e.g. `RAVE_URL`, `RAVE_SECRET`). The values stay in `.env` and are never read into the configuration, the log or the screen |
+| Field mapping | An EDC field mapped to an AE form variable is renamed, on pull, to the import column that variable is filled from (`ae.<column>` on the published AE form) |
+| When to pull | *Only when someone pulls* (the Data Manager's **Pull AE records now** on *AE import*); *Every N minutes* or *Once a day at HH:MM UTC* (the runner, `Runner.scheduled_pull`); *Live, when the EDC calls us*: `POST /api/edc/<STUDY>/webhook` with header `X-Webhook-Token` equal to `ADJUD_EDC_WEBHOOK_TOKEN` |
+
+Pulls go to the study's own import queue (`inbox/<STUDY>/` for any study but the first). Before
+this, every pull went to the first study's queue.
+
+### 3.7 The same fields whatever the source
+
+Every case is checked against the study's published AE form, whether it came from a file, an
+EDC pull or manual entry (`IntakePipeline.source_check`). The check flags:
+
+- a form field whose source column is absent, or that is required and empty (*missing*);
+- a column neither the form nor the import template knows (*extra*).
+
+A flagged case gets a `case.flagged` event (`source_fields`) with its origin, the form version
+and the lists.
+
+### 3.8 The go-live check
+
+`adjud/study_setup.py` checks the draft together with the study's forms and members. A
+*must fix* finding blocks publishing:
+
+- no published AE or adjudication form;
+- a step naming a form that is not published;
+- "adjudication required?" on without rules;
+- fewer than two adjudicators;
+- nobody holds the role that assigns by hand;
+- pools without adjudicators, or with someone who is not an adjudicator in the study;
+- the Chair's signature on with no Chair;
+- a connected EDC without the names of its address and secret variables;
+- a field mapped to a variable that is not on the AE form.
+
+A *check* finding only warns:
+
+- no qualification rules;
+- a pool too small;
+- a site in no pool;
+- no default pool;
+- AI off, or allowed while the server runs it off;
+- connection variables or the webhook token not set yet.
+
+## 4. Defaults (before anything is published)
+
+| Setting | Default |
+|---|---|
+| Qualification | The study's `eligibility_rules.yaml` |
+| Flow | All steps on except "adjudication required?" |
+| Assignment | By hand, by the Data Manager (and the Safety Specialist if `study.yaml` `adjudication.safety_specialist_assigns`) |
+| AI | On only if `study.yaml` `ai.mode` is not `off`; no limits beyond the budget in `study.yaml` |
+| EDC | The synthetic EDC; pulled only on demand; *every N minutes* starts at `inbox_poll_minutes` |
+
+## 5. Against the specification
+
+| Requirement | Status in the demo |
+|---|---|
+| CFG-01 Versioned configuration per study | Covered for eligibility rules, EDC mapping, form choice, workflow options, AI switches and the adjudicator pool. The related-data list, document checklist, dossier order, narrative template, service levels and notification matrix are still files in `data/config/<STUDY>/` |
+| CFG-02 Second approver and effective date; cases keep their version unless migrated | Versions, pinning and audited migration are built. **One person publishes, with a reason. There is no second approver and no effective date** (open question 1) |
+| CFG-03 Export and import | Not built. Each version is a JSON file under `data/studies/<STUDY>/config/` |
+| ADJ-14 Workflow options | The Chair's signature and "adjudication required?" can be switched |
+| ASN-01 Automatic assignment (round-robin or workload) | Built, plus pools by rule and by site or country |
+| ASN-03 Conflict of interest; configurable country exclusion | The site exclusion always applies. Countries are used to choose pools, not to exclude |
+| ASN-04 Specialty matching | Possible with *by rule* (e.g. a preferred-term code sends the case to a cardiology pool) |
+| INT-01 Pluggable EDC adapter | A synthetic adapter and a stub for connected systems. No real vendor connection |
+
+## 6. Open questions for Nirav
+
+1. **Second approver (CFG-02).** Should publishing a version need a second person, and should a
+   version carry an effective date? Today one Study Administrator or Database Programmer
+   publishes, with a reason.
+2. **More than two adjudicators per case.** The engine compares two independent reviews, then
+   Adjudicator 3 and the committee. Is a study with three first-round reviewers needed?
+3. **Whose AI limit.** Runner calls (the Quality Check agents) count toward the study's limit
+   only. Should they also count against the person whose action started them, for example the
+   site's submission?
+4. **Recorded answers and limits.** Replayed answers count as calls. Should only live calls
+   count?
+5. **AI mode.** Turning AI on allows it, and the server still decides between recorded and live
+   answers. Should the Database Programmer choose that too?
+6. **Who assigns by hand.** The Data Manager, the Safety Specialist, or both. Should the CEC
+   Coordinator be a choice as well (ASN-02)?
+7. **New rules and old records.** A new qualification version applies to records imported or
+   changed after it. Should publishing re-test the records already logged as not eligible?
+8. **The safety assessment form.** It can be named on its step, but the Quality Check screen
+   still shows the document checklist. Should the Safety Specialist fill the safety assessment
+   form there?
+9. **Step order.** The order is fixed. Is any study expected to run its steps in another order?
+10. **"Adjudication required?"** A case that fails the rules closes automatically, as an
+    automated decision without a signature. Should a person confirm it first, since deciding
+    that a case needs no adjudication may be a medical judgement (P-37)?
+11. **Moving cases.** Any open case can be moved to another version, and the move applies from
+    its next step. Should moving be limited, for example to cases not yet in adjudication?
