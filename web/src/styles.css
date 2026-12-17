@@ -734,6 +734,11 @@ body:has(.signin) {
 
 /* -- case body: the tabs, and the files panel on the right for those who may read files ----- */
 
+/* below the fixed header when a cover link scrolls the tabs into view */
+.case-body {
+  scroll-margin-top: calc(var(--app-shell-header-offset, 80px) + var(--space-3));
+}
+
 .case-body.with-files {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--files-width);

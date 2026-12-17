@@ -1,6 +1,6 @@
 import { Tabs } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CaseCover } from "../components/CaseCover";
 import { FilesPanel } from "../components/FilesPanel";
@@ -17,6 +17,7 @@ export function CaseScreen({ session }: { session: Session }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const body = useRef<HTMLDivElement>(null);
   const q = useQuery({
     queryKey: ["case", caseId],
     queryFn: () => api<CaseHead>(`/cases/${caseId}`),
@@ -45,11 +46,18 @@ export function CaseScreen({ session }: { session: Session }) {
   if (tab && !keys.includes(tab)) return <Navigate to={`/cases/${caseId}/${current}`} replace />;
   const Screen = TAB_SCREENS[current];
   const withFiles = keys.includes("documents");
+  // A link on the cover (Open the AE form, the next step) opens its tab below the cover,
+  // which is often below the fold: bring the tabs into view, or the click seems to do nothing.
+  const openFromCover = (t: string) => {
+    navigate(`/cases/${caseId}/${t}`);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    body.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  };
 
   return (
     <>
-      <CaseCover head={head} tab={current} onAction={(t) => navigate(`/cases/${caseId}/${t}`)} />
-      <div className={withFiles ? "case-body with-files" : "case-body"}>
+      <CaseCover head={head} tab={current} onAction={openFromCover} />
+      <div ref={body} className={withFiles ? "case-body with-files" : "case-body"}>
       <Tabs
         className="case-main"
         value={current}
