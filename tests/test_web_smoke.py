@@ -8,6 +8,8 @@ from __future__ import annotations
 import socket
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 import uvicorn
@@ -26,12 +28,13 @@ ROLES = [  # (person to choose, words on their case screen)
 ]
 
 
-@pytest.fixture
-def server(demo):  # noqa: F811
+@contextmanager
+def serving(paths) -> Iterator[str]:
+    """The web app and its API on a free local port, for a browser test."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    config = uvicorn.Config(create_app(demo, env={}), host="127.0.0.1", port=port,
+    config = uvicorn.Config(create_app(paths, env={}), host="127.0.0.1", port=port,
                             log_level="warning")  # fmt: skip
     srv = uvicorn.Server(config)
     thread = threading.Thread(target=srv.run, daemon=True)
@@ -40,9 +43,17 @@ def server(demo):  # noqa: F811
         if srv.started:
             break
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}"
-    srv.should_exit = True
-    thread.join(5)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        srv.should_exit = True
+        thread.join(5)
+
+
+@pytest.fixture
+def server(demo):  # noqa: F811
+    with serving(demo) as url:
+        yield url
 
 
 def test_every_role_signs_in_and_opens_its_screens(server):

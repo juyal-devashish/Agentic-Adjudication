@@ -721,18 +721,90 @@ body:has(.signin) {
 }
 
 /* Form fields pair up side by side; long text and checkbox lists take the whole row. */
-.field-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--space-3) var(--space-5);
+/* -- forms: each question on the left, its answer on the right, one row each (Nirav, 16 Dec
+   2026). The Mantine input's own wrapper is the row (AeFields.rowClasses), so its label stays
+   tied to the input. Long text takes the whole width, its label above it. The rows stack when
+   the form itself is narrow (a phone, or beside the files panel), not only the window. ---- */
+
+.qa-list {
+  container-type: inline-size;
   max-width: 980px;
 }
 
-.field-grid .wide {
-  grid-column: 1 / -1;
+.qa {
+  display: grid;
+  grid-template-columns: minmax(10rem, 2fr) minmax(0, 3fr);
+  grid-template-rows: auto 1fr auto;
+  column-gap: var(--space-6);
+  align-items: start;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--hair);
+}
+
+.qa-list > .qa:first-child {
+  border-top: 0;
+}
+
+.qa > * {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.qa > .qa-label {
+  grid-column: 1;
+  grid-row: 1;
+  padding-top: 7px;
+}
+
+.qa > .qa-help {
+  grid-column: 1;
+  grid-row: 2;
+  margin-top: 2px;
+}
+
+.qa > .qa-error {
+  grid-column: 2;
+  grid-row: 3;
+}
+
+.qa-short {
+  max-width: 14rem;
+}
+
+.qa.qa-wide {
+  display: block;
+}
+
+.qa.qa-wide > .qa-label {
+  padding-top: 0;
+}
+
+.qa.qa-wide > .qa-input {
+  margin-top: var(--space-1);
+}
+
+@container (max-width: 34rem) {
+  .qa {
+    display: block;
+  }
+
+  .qa > .qa-label {
+    padding-top: 0;
+  }
+
+  .qa > .qa-input {
+    margin-top: var(--space-1);
+  }
 }
 
 /* -- case body: the tabs, and the files panel on the right for those who may read files ----- */
+
+/* below the fixed header when a cover link scrolls the tabs into view */
+.case-body {
+  scroll-margin-top: calc(var(--app-shell-header-offset, 80px) + var(--space-3));
+}
 
 .case-body.with-files {
   display: grid;

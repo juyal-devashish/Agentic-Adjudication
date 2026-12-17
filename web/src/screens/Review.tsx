@@ -2,6 +2,7 @@ import { Alert, Button, Collapse, Grid, Group, Pagination, Radio, Stack, Text, T
 import { useDisclosure } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { rowClasses } from "../components/AeFields";
 import { DataTable } from "../components/DataTable";
 import { SignDialog } from "../components/SignDialog";
 import { Empty, ErrorNote, Loading, Quiet } from "../components/states";
@@ -52,7 +53,8 @@ export function shownFields(fields: FormField[], answers: Record<string, string>
   return fields.filter((f) => Object.entries(f.show_if ?? {}).every(([k, v]) => answers[k] === v));
 }
 
-/** One answer of the form: a choice, a date or text. */
+/** One answer of the form: a choice, a date or text, as one row of the form (question left,
+ * answer right); free text takes the whole width. */
 export function FieldInput({
   field,
   value,
@@ -64,11 +66,15 @@ export function FieldInput({
   onChange: (v: string) => void;
   label?: string;
 }) {
-  const text = label ?? field.label;
-  const help = field.help || undefined;
+  const common = {
+    label: label ?? field.label,
+    description: field.help || undefined,
+    withAsterisk: field.required,
+    classNames: rowClasses({ wide: field.type === "text", short: field.type === "date" }),
+  };
   if (field.type === "enum")
     return (
-      <Radio.Group label={text} description={help} value={value ?? null} onChange={onChange} withAsterisk={field.required}>
+      <Radio.Group {...common} value={value ?? null} onChange={onChange}>
         <Group gap="lg" mt={6}>
           {field.options.map((o) => (
             <Radio key={o.value} value={o.value} label={o.label} />
@@ -77,28 +83,9 @@ export function FieldInput({
       </Radio.Group>
     );
   if (field.type === "date")
-    return (
-      <TextInput
-        type="date"
-        label={text}
-        description={help}
-        value={value ?? ""}
-        onChange={(e) => onChange(e.currentTarget.value)}
-        withAsterisk={field.required}
-        w={220}
-      />
-    );
+    return <TextInput {...common} type="date" value={value ?? ""} onChange={(e) => onChange(e.currentTarget.value)} />;
   return (
-    <Textarea
-      label={text}
-      description={help}
-      value={value ?? ""}
-      onChange={(e) => onChange(e.currentTarget.value)}
-      autosize
-      minRows={3}
-      withAsterisk={field.required}
-      className="measure"
-    />
+    <Textarea {...common} value={value ?? ""} onChange={(e) => onChange(e.currentTarget.value)} autosize minRows={3} />
   );
 }
 
@@ -246,14 +233,16 @@ export function Review({ caseId, session, refresh }: TabProps) {
             <p className="measure" style={{ margin: 0 }}>
               {d.text}
             </p>
-            {shown.map((f) => (
-              <FieldInput
-                key={f.id}
-                field={f}
-                value={answers[f.id]}
-                onChange={(v) => setAnswers({ ...answers, [f.id]: v })}
-              />
-            ))}
+            <div className="qa-list">
+              {shown.map((f) => (
+                <FieldInput
+                  key={f.id}
+                  field={f}
+                  value={answers[f.id]}
+                  onChange={(v) => setAnswers({ ...answers, [f.id]: v })}
+                />
+              ))}
+            </div>
             <Group>
               <Button onClick={openSign} disabled={missing.length > 0}>
                 Sign my review
