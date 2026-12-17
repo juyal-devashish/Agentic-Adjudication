@@ -10,6 +10,8 @@ import os
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 
+import yaml
+
 from adjud.form_store import FormStore
 from adjud.paths import DataPaths
 from adjud.studies import people
@@ -103,6 +105,13 @@ def check(paths: DataPaths, study: str, cfg: StudyConfig,
         warn("ai", "AI is on, but a study limit of 0 keeps it off.")
     if not g.enabled:
         warn("ai", "AI is off: every AI step is done by hand.")
+    else:
+        study_yaml = paths.study_config(study) / "study.yaml"
+        raw = (yaml.safe_load(study_yaml.read_text()) or {}) if study_yaml.exists() else {}
+        mode = env.get("ADJUD_AI_MODE") or (raw.get("ai") or {}).get("mode", "off")
+        if mode == "off":
+            warn("ai", "AI is allowed, but this server runs AI off (study.yaml ai.mode, or "
+                       "ADJUD_AI_MODE): no AI step runs until it is replay or live.")  # fmt: skip
 
     e = cfg.edc
     if e.system in CONNECTED:
