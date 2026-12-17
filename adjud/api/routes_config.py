@@ -65,31 +65,50 @@ def rule_fields(svc: Svc) -> list[dict[str, str]]:
     return out
 
 
+# Blinding (ACC-02): a site and an adjudicator never learn who adjudicates, so the pools'
+# members, the adjudicators and the case moves are left out of what they read.
+BLINDED = ("site", "adjudicator")
+
+
+def _scrub(cfg: dict[str, Any]) -> dict[str, Any]:
+    out = {**cfg, "assignment": {**cfg["assignment"]}}
+    out["assignment"]["pools"] = [{**p, "adjudicators": []} for p in cfg["assignment"]["pools"]]
+    return out
+
+
 def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
     store = configs(svc)
+    may_edit = roles.may(me["role"], roles.MANAGE_STUDY)
+    blinded = me["role"] in BLINDED
     draft, changed = store.draft()
     in_force = store.published()
     findings = check(svc.paths, svc.study, draft)
+    if not may_edit:  # the version in force only: an unpublished draft is not theirs to read
+        draft, changed = store.current(), False
+        findings = check(svc.paths, svc.study, draft)
     members = svc.users()
     forms = FormStore(svc.paths, svc.study)
     ae = forms.in_use("ae")
+    scrub = _scrub if blinded else (lambda c: c)
     return {
         "study": svc.study,
-        "may_edit": roles.may(me["role"], roles.MANAGE_STUDY),
-        "draft": draft.model_dump(mode="json"),
-        "draft_changed": changed or in_force is None,
+        "may_edit": may_edit,
+        "blinded": blinded,
+        "draft": scrub(draft.model_dump(mode="json")),
+        "draft_changed": may_edit and (changed or in_force is None),
         "in_force": None if in_force is None else {
             "version": in_force.version, "at": in_force.at, "by": _name(svc, in_force.by),
-            "reason": in_force.reason, "config": in_force.config.model_dump(mode="json")},
+            "reason": in_force.reason, "config": scrub(in_force.config.model_dump(mode="json"))},
         "versions": [{"version": v.version, "at": v.at, "by": _name(svc, v.by),
                       "reason": v.reason} for v in store.versions()],
-        "check": [f.as_dict() for f in findings],
+        "check": [f.as_dict() for f in findings if not (blinded and f.tab == "assignment")],
         "ready": not blocking(findings),
         "words": {"sections": SECTION_WORDS, "steps": STEP_WORDS, "always_on": ALWAYS_ON,
                   "strategies": STRATEGY_WORDS, "edc": EDC_WORDS,
                   "frequencies": FREQUENCY_WORDS, "forms": KIND_WORDS},
-        "adjudicators": [{"id": u["id"], "name": u["name"], "chair": bool(u.get("chair"))}
-                         for u in members if u["role"] == "adjudicator"],
+        "adjudicators": [] if blinded else [
+            {"id": u["id"], "name": u["name"], "chair": bool(u.get("chair"))}
+            for u in members if u["role"] == "adjudicator"],
         "sites": sorted({str(u["site"]) for u in members
                          if u["role"] == "site" and u.get("site")}),
         "forms": [{"id": f.form_id, "kind": f.kind, "title": f.title,
@@ -133,15 +152,21 @@ def audit(me: Me, svc: Svc) -> dict[str, Any]:
     """Who changed what, when, and why: the configuration log, newest first."""
     words = {"config.draft_saved": "Draft saved", "config.published": "Version published",
              "config.case_migrated": "Case moved to another version"}  # fmt: skip
+    blinded = me["role"] in BLINDED
     out = []
     for e in reversed(configs(svc).entries()):
         d = e.get("data") or {}
+        changes = d.get("changes") or []
+        if blinded:
+            if e["type"] == "config.case_migrated":
+                continue
+            changes = [c for c in changes if not c["setting"].startswith("assignment.pools")]
         out.append({"at": e["at"], "by": _name(svc, e["actor"]),
                     "what": words.get(e["type"], e["type"]),
                     "section": SECTION_WORDS.get(d.get("section", ""), ""),
                     "version": d.get("version"), "case": d.get("case"),
                     "from": d.get("from"), "to": d.get("to"), "reason": e.get("reason") or "",
-                    "changes": d.get("changes") or []})  # fmt: skip
+                    "changes": changes})  # fmt: skip
     return {"entries": out}
 
 

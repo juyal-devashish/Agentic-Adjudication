@@ -282,3 +282,22 @@ def test_a_database_programmer_builds_a_study_from_scratch_and_a_case_follows_it
     assert store.state(cid).state == State.ADJ_REVIEW  # assigned by the system
     rnd = current_round(store, cid)
     assert rnd.form["id"] == "adjudication" and len(rnd.holders) == 2
+
+
+@pytest.mark.parametrize("reader", ["site101.coord", "adj.reyes"])
+def test_a_site_or_adjudicator_never_reads_who_adjudicates(demo, reader):  # noqa: F811
+    pool = {"name": "Larkfield", "sites": ["101"], "adjudicators": ["adj.okafor", "adj.lindqvist"]}
+    publish(demo, assignment={"strategy": "by_site", "pools": [pool]})
+    configs = ConfigStore(demo, "DEMO01")
+    configs.save_section(DBP, "assignment", {"strategy": "manual"})  # a draft, unpublished
+    client(demo, DBP).post("/api/study-config/migrate",
+                           json={"case_id": "DEMO01-0001", "to": 1, "reason": "Pilot"})  # fmt: skip
+    c = client(demo, reader)
+    body = c.get("/api/study-config").json()
+    text = str(body) + str(c.get("/api/study-config/audit").json())
+    assert body["blinded"] and body["adjudicators"] == []
+    assert body["draft"]["assignment"]["strategy"] == "by_site"  # the version in force only
+    assert body["draft"]["assignment"]["pools"][0]["adjudicators"] == []
+    assert "okafor" not in text and "lindqvist" not in text and "DEMO01-0001" not in text
+    dm = client(demo, "dm.dana").get("/api/study-config").json()  # not blinded
+    assert dm["draft"]["assignment"]["pools"][0]["adjudicators"] == ["adj.okafor", "adj.lindqvist"]

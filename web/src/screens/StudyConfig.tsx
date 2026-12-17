@@ -62,6 +62,7 @@ type Finding = { tab: string; text: string; blocking: boolean };
 type Setup = {
   study: string;
   may_edit: boolean;
+  blinded: boolean;
   draft: Cfg;
   draft_changed: boolean;
   in_force: { version: number; at: string; by: string; reason: string; config: Cfg } | null;
@@ -587,6 +588,7 @@ export function StudyConfig({ session }: { session: Session }) {
           {(a.strategy === "by_site" || a.strategy === "by_rule") && (
             <>
               <h3 className="subhead">Pools</h3>
+              {d.blinded && <Quiet>Who is in each pool is not shown to your role: adjudication is blinded.</Quiet>}
               <Stack gap="sm">
                 {a.pools.map((p, i) => {
                   const setPool = (np: Pool) => put("assignment", { ...a, pools: a.pools.map((x, j) => (j === i ? np : x)) });
@@ -600,7 +602,9 @@ export function StudyConfig({ session }: { session: Session }) {
                             <TagsInput label="Countries" value={p.countries} readOnly={ro} onChange={(v) => setPool({ ...p, countries: v })} />
                           </>
                         )}
-                        <MultiSelect label="Adjudicators" data={adjudicatorOptions} value={p.adjudicators} disabled={ro} onChange={(v) => setPool({ ...p, adjudicators: v })} />
+                        {!d.blinded && (
+                          <MultiSelect label="Adjudicators" data={adjudicatorOptions} value={p.adjudicators} disabled={ro} onChange={(v) => setPool({ ...p, adjudicators: v })} />
+                        )}
                         {!ro && (
                           <Button variant="subtle" color="red" onClick={() => put("assignment", { ...a, pools: a.pools.filter((_, j) => j !== i) })}>
                             Remove pool
