@@ -522,9 +522,9 @@ Storage, intake, de-identification (text PDFs, spreadsheets, scans), site review
 ### Step 41 — Nirav's open questions answered by assumption (P-70) on branch `feat/assumed-answers`
 
 - [x] "Adjudication required?": a case the rules say needs no adjudication waits for the Safety Specialist, who signs that it closes or sends it to adjudication, each with a reason (`Flow3.confirm_not_required`, `send_to_adjudication`; the *Adjudication needed?* tab)
-- [ ] The CEC Coordinator can be chosen to assign by hand (ASN-02)
-- [ ] A configuration version is approved by a second person and takes effect from its effective date (CFG-02)
-- [ ] The Safety Specialist fills the study's safety assessment form at the Quality Check stop, under its one signature
+- [x] The CEC Coordinator can be chosen to assign by hand (ASN-02): a choice under *Who assigns by hand*; they get the task and the notice
+- [x] A configuration version is approved by a second person and takes effect from its effective date (CFG-02): `ConfigStore.submit`, `approve`, `reject`, `withdraw`; the *Go-live check* tab's submit bar and waiting submission; both names and the date in *History*
+- [x] The Safety Specialist fills the study's safety assessment form at the Quality Check stop, under its one signature, when the configuration names the form on the safety assessment step (`Flow2.assessment_form`; `safety/assessment_vN.json` in the Flow 3 manifest); both seeded studies name it
 - [x] The assumptions recorded for Nirav in [study-configuration.md](study-configuration.md) §6
 
 **Done when:** each assumption that needs code works in the app and its tests, and §6 lists every assumption for Nirav to confirm or overturn.
