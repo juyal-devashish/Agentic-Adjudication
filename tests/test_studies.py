@@ -20,6 +20,7 @@ from adjud.runner import Runner, StudyRunners
 from adjud.signatures import SignatureRefused
 from adjud.store import CaseNotFound, FileCaseStore
 from adjud.studies import LEGACY_STUDY, StudyRefused, StudyStore
+from tests.committed_config import copy_config
 from tests.test_api import client
 from tests.test_ui import ROOT
 from tools.reset_demo import DEMO_AES, reset
@@ -35,7 +36,7 @@ def demo(tmp_path, monkeypatch) -> DataPaths:
     """The short demo (three Demo Study cases) in a folder with its own copy of the config:
     creating a study writes a settings folder into config/, never the repository's."""
     data = tmp_path / "data"
-    shutil.copytree(ROOT / "data" / "config", data / "config")
+    copy_config(data / "config")
     monkeypatch.setenv("ADJUD_DATA_DIR", str(data))
     paths = DataPaths(data)
     reset(paths, preload=True, only=DEMO_AES)
@@ -84,7 +85,7 @@ def test_a_folder_from_before_becomes_the_demo_study_without_touching_a_case(tmp
     """Migration: users.yaml's roles become the Demo Study's members; no case log changes;
     once only."""
     data = tmp_path / "data"
-    shutil.copytree(ROOT / "data" / "config", data / "config")
+    copy_config(data / "config")
     paths = DataPaths(data)
     reset(paths, preload=True, only=DEMO_AES)
     shutil.rmtree(data / "studies")  # as a data folder written before P-67
@@ -270,3 +271,18 @@ def test_a_demo_reset_removes_the_studies_created_in_the_app(demo):
     assert list(StudyStore(demo).studies()) == [LEGACY_STUDY]
     with pytest.raises(StudyRefused):
         StudyStore(demo).study(NEW)
+
+
+def test_a_separate_demo_folder_never_takes_the_studies_created_in_the_repository(
+    demo, tmp_path, monkeypatch
+):
+    """A study created in the repository's own demo writes its settings into data/config/;
+    a separate demo folder (P-57) follows the committed config only, without that study."""
+    import tools.reset_demo as reset_demo
+
+    second_study(demo)  # the "repository": its config/ now holds the created study
+    monkeypatch.setattr(reset_demo, "CONFIG", demo.config)
+    target = tmp_path / "separate" / "config"
+    reset_demo.sync_config(target)
+    assert (target / LEGACY_STUDY / "study.yaml").exists()
+    assert not (target / NEW).exists()

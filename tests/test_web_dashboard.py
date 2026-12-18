@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 
 from adjud.api.app import WEB_DIST
+from tests.committed_config import copy_config
 from tests.test_ae_forms import demo  # noqa: F401 - fixture
 from tests.test_web_forms import browser, sign_in  # noqa: F401 - fixture
 from tests.test_web_smoke import serving
@@ -55,16 +56,14 @@ def test_other_roles_have_no_dashboard(demo, browser, user):  # noqa: F811
 @pytest.fixture
 def two_studies(tmp_path, monkeypatch):
     """The short demo, and CARD02 with the same Data Manager and one imported case."""
-    import shutil
 
     from adjud.paths import DataPaths
     from adjud.runner import Runner
     from tests.test_studies import DETAILS, NEW, import_one
-    from tests.test_ui import ROOT
     from tools.reset_demo import DEMO_AES, reset
 
     data = tmp_path / "data"
-    shutil.copytree(ROOT / "data" / "config", data / "config")
+    copy_config(data / "config")
     monkeypatch.setenv("ADJUD_DATA_DIR", str(data))
     paths = DataPaths(data)
     reset(paths, preload=True, only=DEMO_AES)

@@ -18,7 +18,7 @@ from adjud.paths import DataPaths
 from adjud.store import FileCaseStore
 from adjud.studies import LEGACY_STUDY, StudyStore
 from adjud.workflow import State
-from tests.test_ui import ROOT
+from tests.committed_config import copy_config
 from tools.reset_demo import KIT
 
 NOW = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
@@ -56,7 +56,7 @@ def folder(tmp_path) -> DataPaths:
     """A data folder with its own copy of the config and the kit's synthetic mock EDC, and
     the Demo Study registered; no cases."""
     data = tmp_path / "data"
-    shutil.copytree(ROOT / "data" / "config", data / "config")
+    copy_config(data / "config")
     shutil.copytree(KIT / "edc_mock", data / "edc_mock")
     paths = DataPaths(data)
     assert StudyStore(paths).migrate()

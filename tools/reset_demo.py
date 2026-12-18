@@ -112,8 +112,13 @@ def sync_config(target: Path) -> list[str]:
     copied = json.loads(record.read_text()) if record.exists() else None
     now: dict[str, str] = {}
     said: list[str] = []
+    # studies created in the app write their settings into data/config/ (P-67): runtime
+    # data of the repository's own demo, never committed config to bring along
+    runtime = set(created_studies(DataPaths(CONFIG.parent)))
     for src in sorted(p for p in CONFIG.rglob("*") if p.is_file()):
         rel = src.relative_to(CONFIG).as_posix()
+        if rel.split("/", 1)[0] in runtime:
+            continue
         dst = target / rel
         now[rel] = _sha(src)
         if dst.exists():
