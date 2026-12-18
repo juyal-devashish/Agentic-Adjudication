@@ -21,10 +21,13 @@ I checked the Microsoft sources listed in section 6 on **15 Dec 2026**.
 
 **Options that don't work with a personal account:** Teams webhooks of either kind, Power Automate and Workflows, Teams bots, Graph Teams messages, SMTP with a password on Outlook.com, and Graph mail without your own tenant. A personal account alone can't test Teams. Section 5 covers how to test without IT.
 
-**Not yet confirmed; check in the first test:**
-- The highest Adaptive Card version Workflows shows. The app sends 1.4, which is safe.
-- Whether the Teams webhook trigger passes on the extra fields the app adds (`recipient`, `to`, `subject`, `text`).
-- Whether the HTTP request trigger is premium. We don't use it.
+**Confirmed in the Tech Observer tenant on 18 Dec 2026** (a channel flow made by Devashish with his work account, no IT ticket):
+- A staff account can create the flow: the Workflows app and the Teams connector were not blocked, so item 1 of section 3 was not needed for the demo.
+- Cards at Adaptive Card version 1.4 render in the channel, with *For:*, the case, the task and the *Open* button.
+- The extra field `recipient` does not stop the channel template. Whether a flow can read it to post into a person's chat is still untried.
+- 22 notices from two cases, one per seeded study, all arrived. With the URL broken on purpose, each try failed with `Teams HTTP 401 AuthorizationFailed`; after 3 tries the notice stayed *Failed* while e-mail and Slack delivered it, and the URL was never logged.
+
+**Still not confirmed:** the e-mail flow's fields (`to`, `subject`, `text`), posting to a person's chat with the Flow bot, and whether the HTTP request trigger is premium (we don't use it).
 
 ## 2. Recommendation
 
@@ -116,7 +119,8 @@ All values go in `.env` only; `.env.example` lists the names. They are never com
 ## 6. Known limits
 
 - A Teams notice to several people (e.g. every user of one site) is one card each. If the post fails partway, the next try sends the whole notice again, so earlier people get a second card. The demo roles have one person each.
-- The extra fields `recipient`, `to`, `subject` and `text` have not yet been tried against a real Workflows trigger.
+- The extra fields `to`, `subject` and `text` (the e-mail flow) have not yet been tried against a real Workflows trigger; `recipient` passes through the channel template (18 Dec 2026).
+- A notice that used up its 3 Teams tries is not sent again after the URL is fixed. E-mail and the case's Record still have it.
 
 ## 7. Sources
 
