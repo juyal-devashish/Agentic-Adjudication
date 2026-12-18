@@ -11,7 +11,7 @@ claim).
 
 | Role | On *Study configuration* |
 |---|---|
-| Study Administrator, Database Programmer | Edit the draft tab by tab, see the go-live check, publish a version with a reason, move a case in progress to another version |
+| Study Administrator, Database Programmer | Edit the draft tab by tab, see the go-live check, submit a version with a reason, approve or reject a version someone else submitted (CFG-02), move a case in progress to another version |
 | Everyone else in the study | Read the version in force, its history and every change. No edit controls |
 
 A Study Administrator or Database Programmer creates a study under *Studies* (P-67), adds its
@@ -36,18 +36,30 @@ Everything is under `data/studies/<STUDY>/`:
 
 - `config.jsonl`: the hash-chained log, checked by `tools.verify_log` like every other log.
   - `config.draft_saved`: who, when, the section, and each setting's old and new value.
-  - `config.published`: the version, the reason, and the changes since the previous version.
+  - `config.submitted`: a draft sent for approval, with the reason and the changes.
+  - `config.published`: the approved version, the reason, the changes since the previous
+    version, who submitted it, who approved it and, when set, its effective date.
+  - `config.rejected` (with the reason) and `config.withdrawn`: a submission that did not
+    become a version; the draft stays for its author.
   - `config.case_migrated`: a case moved to another version, with the reason.
-- `config/draft_NNNN.json` and `config/vN.json`: each draft and each version, written once and
-  never overwritten, referenced from the log by path and SHA-256.
+- `config/draft_NNNN.json`, `config/submitted_NNNN.json` and `config/vN.json`: each draft,
+  submission and version, written once and never overwritten, referenced from the log by path
+  and SHA-256.
 
 ### Versions and cases in progress
 
 - Before the first version, a study runs on its configuration folder
   (`data/config/<STUDY>/`), exactly as it did before P-69. The draft starts from those
   settings; see the defaults in §4.
+- A version needs two people (CFG-02, P-70): a Study Administrator or Database Programmer
+  submits the draft with a reason, and a *different* one approves it or rejects it with a
+  reason; the author can withdraw it. One submission waits at a time. The screen warns when
+  the study has only one person who could approve.
+- The approver may set an effective date and time (UTC). Until then the version before stays
+  in force for new cases; *History* marks the new one *scheduled*. Without a date it is in
+  force at once.
 - A case created while a version is in force records it (`config_version` on `case.created`)
-  and keeps it. Publishing version 2 changes nothing for that case.
+  and keeps it. Approving version 2 changes nothing for that case.
 - The Database Programmer can move a case to another version on the *History* tab, with a
   reason. This writes a `flow.migrated` event on the case and a `config.case_migrated` entry in
   the configuration log. The move applies from the case's next step on.
@@ -67,7 +79,11 @@ Which version each part of the engine reads:
 
 The study's AE, adjudication and safety assessment forms are built and published under *Study
 forms*; the *Forms* tab lists them. Each flow step that uses a form names it (§3.2). With no
-form named, a step uses the latest published form of its kind, as before.
+form named, the adjudication step uses the latest published adjudication form, as before. The
+safety assessment step uses a form only when it names one (P-70, Nirav's Q8): the Safety
+Specialist then fills it at the Quality Check, and the one signature that passes QC and the
+narrative covers the answers too (`safety/assessment_vN.json`, listed in the Flow 3 manifest).
+With none named the Quality Check is as before.
 
 ### 3.2 Flow steps
 
@@ -76,7 +92,7 @@ The order is fixed: safety assessment, adjudication required?, adjudication, Cha
 | Step | Can be switched off? | Effect |
 |---|---|---|
 | Safety assessment (the Safety Specialist's Quality Check) | No: the Safety Specialist signs every case (P-37) | Its form is recorded. The Quality Check screen still uses the document checklist, not this form (open question 8) |
-| Adjudication required? | Yes (off by default) | When on, the runner tests the case (AE record, demographics, the qualification code lists) against the step's rules once the case is ready for adjudication (`Flow3.decide_required`). The result is logged as `adjudication.required_checked`. A case that fails the rules is closed (`adjudication.not_required`, an automated decision, not a signature). The dashboard counts it as "reviewed, not adjudicated" |
+| Adjudication required? | Yes (off by default) | When on, the runner tests the case (AE record, demographics, the qualification code lists) against the step's rules once the case is ready for adjudication (`Flow3.decide_required`). The result is logged as `adjudication.required_checked`. A case that fails the rules is not closed by code (P-70): the Safety Specialist gets a task and a notice, and on the case's *Adjudication needed?* tab either signs that it needs no adjudication (`adjudication.not_required`, with a reason; the case closes and the dashboard counts it as "reviewed, not adjudicated") or sends it to adjudication anyway (`adjudication.required_overridden`, with a reason) |
 | Adjudication | No | The adjudicators answer the form the step names (`Flow3.study_form`). The form is fixed for the round, as before (ADJ-01) |
 | Chair's signature | Yes | When off, the outcome is derived from the signed answers and exported without the Chair's sign-off (`Flow4.derive_outcome`, `signed_off: null`). No sign-off notice goes to the Chair |
 
@@ -165,7 +181,7 @@ and the lists.
 ### 3.8 The go-live check
 
 `adjud/study_setup.py` checks the draft together with the study's forms and members. A
-*must fix* finding blocks publishing:
+*must fix* finding blocks submitting and approving a version:
 
 - no published AE or adjudication form;
 - a step naming a form that is not published;
@@ -201,7 +217,7 @@ A *check* finding only warns:
 | Requirement | Status in the demo |
 |---|---|
 | CFG-01 Versioned configuration per study | Covered for eligibility rules, EDC mapping, form choice, workflow options, AI switches and the adjudicator pool. The related-data list, document checklist, dossier order, narrative template, service levels and notification matrix are still files in `data/config/<STUDY>/` |
-| CFG-02 Second approver and effective date; cases keep their version unless migrated | Versions, pinning and audited migration are built. **One person publishes, with a reason. There is no second approver and no effective date** (open question 1) |
+| CFG-02 Second approver and effective date; cases keep their version unless migrated | Built (P-70, assumed answer to open question 1): one person submits, a different one approves with an optional effective date, or rejects; versions, pinning and audited migration as before |
 | CFG-03 Export and import | Not built. Each version is a JSON file under `data/studies/<STUDY>/config/` |
 | ADJ-14 Workflow options | The Chair's signature and "adjudication required?" can be switched |
 | ASN-01 Automatic assignment (round-robin or workload) | Built, plus pools by rule and by site or country |
@@ -209,30 +225,26 @@ A *check* finding only warns:
 | ASN-04 Specialty matching | Possible with *by rule* (e.g. a preferred-term code sends the case to a cardiology pool) |
 | INT-01 Pluggable EDC adapter | A synthetic adapter and a stub for connected systems. No real vendor connection |
 
-## 6. Open questions for Nirav
+## 6. Open questions for Nirav, and the answers assumed meanwhile (P-70)
 
-1. **Second approver (CFG-02).** Should publishing a version need a second person, and should a
-   version carry an effective date? Today one Study Administrator or Database Programmer
-   publishes, with a reason.
-2. **More than two adjudicators per case.** The engine compares two independent reviews, then
-   Adjudicator 3 and the committee. Is a study with three first-round reviewers needed?
-3. **Whose AI limit.** Runner calls (the Quality Check agents) count toward the study's limit
-   only. Should they also count against the person whose action started them, for example the
-   site's submission?
-4. **Recorded answers and limits.** Replayed answers count as calls. Should only live calls
-   count?
-5. **AI mode.** Turning AI on allows it, and the server still decides between recorded and live
-   answers. Should the Database Programmer choose that too?
-6. **Who assigns by hand.** The Data Manager, the Safety Specialist, or both. Should the CEC
-   Coordinator be a choice as well (ASN-02)?
-7. **New rules and old records.** A new qualification version applies to records imported or
-   changed after it. Should publishing re-test the records already logged as not eligible?
-8. **The safety assessment form.** It can be named on its step, but the Quality Check screen
-   still shows the document checklist. Should the Safety Specialist fill the safety assessment
-   form there?
-9. **Step order.** The order is fixed. Is any study expected to run its steps in another order?
-10. **"Adjudication required?"** A case that fails the rules closes automatically, as an
-    automated decision without a signature. Should a person confirm it first, since deciding
-    that a case needs no adjudication may be a medical judgement (P-37)?
-11. **Moving cases.** Any open case can be moved to another version, and the move applies from
-    its next step. Should moving be limited, for example to cases not yet in adjudication?
+On 18 Dec 2026 Devashish asked to build on best guesses rather than wait. Where the
+specification answers a question it decides; where it is silent, today's behaviour stays.
+Each row is an assumption Nirav can overturn.
+
+| # | Question | Assumed answer | Why | Built |
+|---|---|---|---|---|
+| 1 | Second approver and effective date | Yes to both: a second person (Study Administrator or Database Programmer, not the one who submitted it) approves a version, and it takes effect from a date and time they set, now by default | CFG-02 is a Must: "a second person's approval and an effective date" | Built, Step 41 |
+| 2 | More than two adjudicators per case | No: two, as today | ADJ-14 asks for one or two independent reviewers, never three | No change |
+| 3 | Whose AI limit runner calls count against | The study's only, as today | The spec is silent | No change |
+| 4 | Whether recorded (replay) answers count | Yes, as today | The spec is silent; counting them keeps a replay demo within the same limits as a live one | No change |
+| 5 | Whether the Database Programmer chooses the AI mode | No: the server's setting decides between recorded and live answers, as today | The spec is silent; keys and cost stay with whoever runs the server | No change |
+| 6 | Who assigns by hand | The Data Manager, the Safety Specialist and now the CEC Coordinator can be chosen | ASN-02: "The CEC Coordinator can assign manually" | Built, Step 41 |
+| 7 | Re-testing records logged as not eligible | No automatic re-test, as today | The spec is silent; a re-import tests them again | No change |
+| 8 | The safety assessment form at the Quality Check | Yes: the Safety Specialist fills the study's safety assessment form at the Quality Check stop, covered by the same signature, when the study's configuration names the form on its safety assessment step | P-66 gave the form its own kind so that it is filled; its step names it | Built, Step 41 |
+| 9 | Step order | Fixed, as today | No study needs another order yet | No change |
+| 10 | "Adjudication required?" closing a case | A person decides: the Safety Specialist signs that the case needs no adjudication, or sends it on | P-37: deciding that a case needs no adjudication is a medical judgement | Built, Step 41 |
+| 11 | Limits on moving cases | None beyond today's (a reason, an existing version) | The spec is silent (CFG-02 only says "explicitly migrated") | No change |
+
+Also assumed: the Data Manager's dashboard tiles mean what P-68 says ("awaiting safety
+assessment" is the Quality Check, "signed" the Chair's sign-off), and every Teams notice goes
+to the one shared channel for now ([teams-outlook-requirements.md](teams-outlook-requirements.md)).

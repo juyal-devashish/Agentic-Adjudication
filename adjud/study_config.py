@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -28,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from adjud import rules
 from adjud.chain import ChainedLog
-from adjud.events import Clock, sha256_bytes, utc_now
+from adjud.events import Clock, format_time, sha256_bytes, utc_now
 from adjud.paths import DataPaths
 from adjud.store import json_bytes, write_atomic
 
@@ -170,7 +171,8 @@ class PoolRule(_Model):
 
 class Assignment(_Model):
     strategy: Strategy = "manual"
-    manual_roles: list[Literal["data_manager", "safety_specialist"]] = Field(
+    # who assigns by hand; the CEC Coordinator too (P-70, Nirav's Q6 / ASN-02)
+    manual_roles: list[Literal["data_manager", "safety_specialist", "cec_coordinator"]] = Field(
         default_factory=lambda: ["data_manager"]
     )
     adjudicators_per_case: int = 2
@@ -297,6 +299,12 @@ def defaults(config_dir: Path, study: str) -> StudyConfig:
     return cfg
 
 
+def parse_time(text: str) -> datetime:
+    """An ISO date and time; one without a zone is UTC."""
+    dt = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
 def _flatten(obj: Any, prefix: str = "") -> dict[str, Any]:
     """{"a": {"b": 1}} -> {"a.b": 1}; lists stay whole (a rule list is one setting)."""
     if isinstance(obj, dict) and obj:
@@ -327,10 +335,27 @@ class Published:
     version: int
     path: str
     sha256: str
+    at: str  # when it was approved
+    by: str  # who submitted it
+    reason: str
+    config: StudyConfig
+    approved_by: str | None = None  # None: published before approvals (P-70)
+    effective_from: str = ""  # ISO UTC; new cases take it from then on (CFG-02)
+    deferred: bool = False  # approved with a later effective date
+
+
+@dataclass
+class Submission:
+    """A draft submitted for a second person's approval (CFG-02)."""
+
+    number: int
+    path: str
+    sha256: str
     at: str
     by: str
     reason: str
     config: StudyConfig
+    changes: list[Record]
 
 
 @dataclass
@@ -364,16 +389,40 @@ class ConfigStore:
             if e["type"] == "config.published":
                 d = e["data"]
                 out.append(Published(d["version"], d["file"]["path"], d["file"]["sha256"],
-                                     e["at"], e["actor"], e.get("reason") or "",
-                                     self._read(d["file"])))  # fmt: skip
+                                     e["at"], d.get("submitted_by") or e["actor"],
+                                     e.get("reason") or "", self._read(d["file"]),
+                                     d.get("approved_by"),
+                                     d.get("effective_from") or e["at"],
+                                     "effective_from" in d))  # fmt: skip
         return out
 
     def published(self, version: int | None = None) -> Published | None:
-        """The version in force (the latest), or a given one; None before the first."""
+        """The version in force (the latest one whose effective date has come), or a given
+        version, in force or not; None before the first."""
         vs = self.versions()
-        if version is None:
-            return vs[-1] if vs else None
-        return next((v for v in vs if v.version == version), None)
+        if version is not None:
+            return next((v for v in vs if v.version == version), None)
+        now = self.clock()
+        due = [v for v in vs if not v.deferred or parse_time(v.effective_from) <= now]
+        return due[-1] if due else None
+
+    def latest(self) -> Published | None:
+        """The newest approved version, even one whose effective date is still to come."""
+        vs = self.versions()
+        return vs[-1] if vs else None
+
+    def pending(self) -> Submission | None:
+        """The submission waiting for approval, if any (one at a time)."""
+        waiting: Submission | None = None
+        for e in self.entries():
+            if e["type"] == "config.submitted":
+                d = e["data"]
+                waiting = Submission(d["number"], d["file"]["path"], d["file"]["sha256"],
+                                     e["at"], e["actor"], e.get("reason") or "",
+                                     self._read(d["file"]), d["changes"])  # fmt: skip
+            elif e["type"] in ("config.published", "config.rejected", "config.withdrawn"):
+                waiting = None
+        return waiting
 
     def current(self) -> StudyConfig:
         """The configuration the engine uses for new cases: the latest published version,
@@ -387,15 +436,20 @@ class ConfigStore:
         p = self.published(version) if version else None
         return p.config if p else defaults(self.paths.config, self.study)
 
+    def _base(self) -> StudyConfig:
+        """What a draft is compared with: the newest approved version, else the folder."""
+        p = self.latest()
+        return p.config if p else defaults(self.paths.config, self.study)
+
     def draft(self) -> tuple[StudyConfig, bool]:
-        """The working copy and whether it differs from the version in force."""
+        """The working copy and whether it differs from the newest approved version."""
         last = next((e for e in reversed(self.entries())
                      if e["type"] in ("config.draft_saved", "config.published")), None)  # fmt: skip
         if last is None:
             return self.current(), False
         ref = last["data"]["file"]
         draft = self._read(ref)
-        return draft, draft != self.current()
+        return draft, draft != self._base()
 
     def _write(self, rel: str, cfg: StudyConfig) -> Record:
         content = json_bytes(cfg.model_dump(mode="json"))
@@ -422,27 +476,104 @@ class ConfigStore:
                                   "changes": diff}})  # fmt: skip
         return new
 
-    def publish(self, actor: str, reason: str, problems: list[str]) -> Published:
-        """The draft becomes version n + 1. `problems` are the go-live check's blocking
-        findings (adjud/study_setup.py): any of them refuses the publish."""
+    def submit(self, actor: str, reason: str, problems: list[str]) -> Submission:
+        """The draft goes to a second person for approval (CFG-02). `problems` are the
+        go-live check's blocking findings (adjud/study_setup.py): any of them refuses it."""
         if not reason.strip():
             raise ConfigRefused("Give a reason for this version.")
         if problems:
             raise ConfigRefused("Fix these first: " + " ".join(problems))
+        if self.pending() is not None:
+            raise ConfigRefused("A version is already waiting for approval: approve, reject or "
+                                "withdraw it first.")  # fmt: skip
         draft, changed = self.draft()
-        before = self.published()
-        if before is not None and not changed:
-            raise ConfigRefused("The draft is the version in force: nothing to publish.")
+        if self.latest() is not None and not changed:
+            raise ConfigRefused("The draft is the newest version: nothing to submit.")
+        number = sum(e["type"] == "config.submitted" for e in self.entries()) + 1
+        ref = self._write(f"config/submitted_{number:04d}.json", draft)
+        diff = changes(self._base().model_dump(mode="json"), draft.model_dump(mode="json"))
+        self.log.append({"type": "config.submitted", "actor": actor, "reason": reason.strip(),
+                         "data": {"study": self.study, "number": number, "file": ref,
+                                  "changes": diff}})  # fmt: skip
+        waiting = self.pending()
+        assert waiting is not None
+        return waiting
+
+    def approve(self, actor: str, problems: list[str],
+                effective_from: str | None = None) -> Published:  # fmt: skip
+        """A second person approves the submission: it becomes version n + 1, in force from
+        `effective_from` (ISO UTC; now when not given, never in the past)."""
+        waiting = self.pending()
+        if waiting is None:
+            raise ConfigRefused("No version is waiting for approval.")
+        if actor == waiting.by:
+            raise ConfigRefused("A second person approves a version: not the one who "
+                                "submitted it (CFG-02).")  # fmt: skip
+        if problems:
+            raise ConfigRefused("Fix these first: " + " ".join(problems))
+        now = self.clock()
+        when = None
+        if effective_from:
+            try:
+                when = parse_time(effective_from)
+            except ValueError as exc:
+                raise ConfigRefused("The effective date is a date and time (UTC).") from exc
+            if when < now:
+                raise ConfigRefused("The effective date cannot be in the past.")
+            if when <= now:
+                when = None
+        before = self.latest()
         version = (before.version if before else 0) + 1
-        ref = self._write(f"config/v{version}.json", draft)
-        old = before.config if before else defaults(self.paths.config, self.study)
-        self.log.append({"type": "config.published", "actor": actor, "reason": reason.strip(),
+        ref = self._write(f"config/v{version}.json", waiting.config)
+        self.log.append({"type": "config.published", "actor": actor, "reason": waiting.reason,
                          "data": {"study": self.study, "version": version, "file": ref,
-                                  "changes": changes(old.model_dump(mode="json"),
-                                                     draft.model_dump(mode="json"))}})  # fmt: skip
+                                  "changes": waiting.changes, "submitted_by": waiting.by,
+                                  "submitted_at": waiting.at, "submission": waiting.number,
+                                  "approved_by": actor,
+                                  **({} if when is None else
+                                     {"effective_from": format_time(when)})}})  # fmt: skip
         published = self.published(version)
         assert published is not None
         return published
+
+    def reject(self, actor: str, reason: str) -> None:
+        """A second person sends the submission back, with a reason; the draft stays."""
+        waiting = self.pending()
+        if waiting is None:
+            raise ConfigRefused("No version is waiting for approval.")
+        if actor == waiting.by:
+            raise ConfigRefused("Withdraw your own submission instead of rejecting it.")
+        if not reason.strip():
+            raise ConfigRefused("Say why the version is rejected.")
+        self.log.append(
+            {
+                "type": "config.rejected",
+                "actor": actor,
+                "reason": reason.strip(),
+                "data": {"study": self.study, "submission": waiting.number},
+            }
+        )
+
+    def withdraw(self, actor: str) -> None:
+        """The person who submitted it takes the submission back."""
+        waiting = self.pending()
+        if waiting is None:
+            raise ConfigRefused("No version is waiting for approval.")
+        if actor != waiting.by:
+            raise ConfigRefused("Only the person who submitted it withdraws it.")
+        self.log.append(
+            {
+                "type": "config.withdrawn",
+                "actor": actor,
+                "data": {"study": self.study, "submission": waiting.number},
+            }
+        )
+
+    def publish(self, actor: str, reason: str, problems: list[str], *, approver: str,
+                effective_from: str | None = None) -> Published:  # fmt: skip
+        """Submit and approve in one go, by two people: for set-up scripts and tests."""
+        self.submit(actor, reason, problems)
+        return self.approve(approver, problems, effective_from)
 
     def record_migration(self, actor: str, case_id: str, old: int | None, new: int,
                          reason: str) -> None:  # fmt: skip

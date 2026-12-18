@@ -64,6 +64,9 @@ from adjud.workflow import State, replay
 SYSTEM_CEC = "system:cec"
 SYSTEM_ASSIGN = "system:assignment"  # automatic assignment by the study's strategy (P-69)
 REQUIRED_CHECKED = "adjudication.required_checked"
+REQUIRED_OVERRIDDEN = "adjudication.required_overridden"  # the Safety Specialist sends it on
+NOT_REQUIRED = "adjudication.not_required"
+NOT_REQUIRED_MEANING = "No adjudication needed: the case closes reviewed, not adjudicated"
 BY_HAND = "assign_by_hand"  # an automatic strategy found too few adjudicators
 REVIEW_MEANING = "Adjudication assessment"
 ADJ3_MEANING = "Adjudication assessment of the disputed fields"
@@ -78,7 +81,8 @@ UNCHOSEN = "adjudication.adjudicator_removed"
 
 # The page a notice opens, where it is not the person's usual one
 PAGES = {"consensus_to_sign": "committee", "committee_needed": "committee",
-         "adjudicators_to_assign": "assignments", "outcome_to_sign": "outcome"}  # fmt: skip
+         "adjudicators_to_assign": "assignments", "outcome_to_sign": "outcome",
+         "no_adjudication_to_confirm": "required"}  # fmt: skip
 
 
 class Flow3Refused(Exception):
@@ -452,10 +456,30 @@ class Flow3:
         return self.case_config(case_id).flow.step("adjudication_required").on
 
     def _required_decided(self, case_id: str) -> bool:
-        """No decision is needed (the step is off), or the case's rules were checked."""
+        """The case goes to adjudication: the step is off, the rules say it is needed, or
+        the Safety Specialist sent it on although they said it is not."""
         if not self._required_step(case_id):
             return True
-        return any(e["type"] == REQUIRED_CHECKED for e in self.store.events(case_id))
+        checked = self.required_check(case_id)
+        return checked is not None and (
+            checked["data"]["required"]
+            or any(e["type"] == REQUIRED_OVERRIDDEN for e in self.store.events(case_id))
+        )
+
+    def required_check(self, case_id: str) -> dict[str, Any] | None:
+        """The rules' check of whether the case needs adjudication, once made."""
+        return next((e for e in self.store.events(case_id) if e["type"] == REQUIRED_CHECKED),
+                    None)  # fmt: skip
+
+    def waits_for_required_confirmation(self, case_id: str) -> bool:
+        """The rules say the case needs no adjudication and the Safety Specialist has not
+        yet confirmed it (it closes) or sent it to adjudication anyway (P-37: closing a case
+        without adjudication is a medical judgement, so a person decides it, not code)."""
+        if self._state(case_id) != State.READY_FOR_ADJUDICATION or not self._required_step(case_id):
+            return False
+        checked = self.required_check(case_id)
+        return (checked is not None and not checked["data"]["required"]
+                and not self._required_decided(case_id))  # fmt: skip
 
     def pending_decisions(self) -> list[str]:
         """Ready cases, before their first round, whose rules have not been checked."""
@@ -463,9 +487,9 @@ class Flow3:
         return [c for c in ready if not self._required_decided(c)]
 
     def decide_required(self, case_id: str) -> bool:
-        """Check the study's "adjudication required?" rules on the case's AE record; a case
-        that does not need adjudication closes, reviewed but not adjudicated. Code decides,
-        from the rules the Database Programmer set: no judgement and no AI."""
+        """Check the study's "adjudication required?" rules on the case's AE record. Code
+        checks the rules the Database Programmer set (no AI); a case they say needs no
+        adjudication waits for the Safety Specialist to confirm it or send it on."""
         events = self.store.events(case_id)
         cfg = self.case_config(case_id)
         ctx = self._case_record(case_id)
@@ -483,9 +507,46 @@ class Flow3:
                 "results": (result or {}).get("results")}  # fmt: skip
         self._event(case_id, REQUIRED_CHECKED, SYSTEM_ASSIGN, data, undecided)
         if not required:
-            why = "the study's adjudication rules do not apply to this case"
-            self._event(case_id, "adjudication.not_required", SYSTEM_ASSIGN, {"reason": why})
+            self._notify(case_id, "role:safety_specialist", "no_adjudication_to_confirm",
+                         SYSTEM_ASSIGN)  # fmt: skip
         return required
+
+    def _confirmable(self, prior: list[dict[str, Any]]) -> None:
+        if replay(prior).state != State.READY_FOR_ADJUDICATION or round_of(prior):
+            raise Flow3Refused("the case is no longer waiting for this decision")
+        if any(e["type"] in (REQUIRED_OVERRIDDEN, NOT_REQUIRED) for e in prior):
+            raise Flow3Refused("the case's need for adjudication is already decided")
+
+    def confirm_not_required(self, case_id: str, user_id: str, password: str,
+                             reason: str) -> None:  # fmt: skip
+        """The Safety Specialist signs that the case needs no adjudication: it closes,
+        reviewed but not adjudicated."""
+        user = self._user(user_id, "safety_specialist")
+        if not self.waits_for_required_confirmation(case_id):
+            raise Flow3Refused("the case is not waiting for this decision")
+        if not reason.strip():
+            raise Flow3Refused("say why the case needs no adjudication")
+        checked = self.required_check(case_id)
+        assert checked is not None
+        signature = sign(user, password, NOT_REQUIRED_MEANING, [])  # nothing written yet
+        self._event(case_id, NOT_REQUIRED, user_id,
+                    {"reason": reason.strip(), "check_seq": checked["seq"],
+                     "failed_rules": checked["data"].get("failed_rules", [])},
+                    self._confirmable, signature=signature, reason=reason.strip())  # fmt: skip
+
+    def send_to_adjudication(self, case_id: str, user_id: str, reason: str) -> None:
+        """The Safety Specialist sends the case to adjudication although the rules say it is
+        not needed; it is then assigned as any other case."""
+        self._user(user_id, "safety_specialist")
+        if not self.waits_for_required_confirmation(case_id):
+            raise Flow3Refused("the case is not waiting for this decision")
+        if not reason.strip():
+            raise Flow3Refused("say why the case should be adjudicated")
+        self._event(case_id, REQUIRED_OVERRIDDEN, user_id, {"reason": reason.strip()},
+                    self._confirmable, reason=reason.strip())  # fmt: skip
+        if self.by_hand(case_id):
+            for r in self.assigners(case_id):
+                self._notify(case_id, f"role:{r}", "adjudicators_to_assign", user_id)
 
     def _case_record(self, case_id: str) -> dict[str, Any]:
         """The case's latest AE record with the subject's demographics, as intake saw it."""

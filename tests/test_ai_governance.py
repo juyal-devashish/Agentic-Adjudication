@@ -112,6 +112,6 @@ def test_the_published_switch_wins_over_the_environments_mode(case, monkeypatch)
     # published while the gateway is in use (a running runner or web app): applies at once
     configs = ConfigStore(store.paths, "DEMO01")
     configs.save_section("dbp.omar", "ai", {"enabled": False, "study_calls_per_month": 10})
-    configs.publish("dbp.omar", "AI is not in this study's contract", [])
+    configs.publish("dbp.omar", "AI is not in this study's contract", [], approver="admin.lena")
     r = run(gw, store, cid)
     assert r.status == "unavailable" and "switched off" in r.note and client.requests == []

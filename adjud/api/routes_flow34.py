@@ -38,7 +38,8 @@ def _assigner(case_id: str, me: Me, svc: Svc) -> SessionPerson:
     """Who assigns a first round's adjudicators (P-65): the roles the case's configuration
     names (P-69), by default the Data Manager."""
     if me["role"] not in svc.flow3.assigners(case_id):
-        raise HTTPException(403, "Adjudicators are assigned by the Data Manager.")
+        who = " or the ".join(wording.ROLE_NAMES.get(r, r) for r in svc.flow3.assigners(case_id))
+        raise HTTPException(403, f"Adjudicators are assigned by the {who}.")
     return me
 
 
@@ -548,3 +549,61 @@ def _flow2_package(svc: Svc, cid: str) -> dict[str, Any] | None:
         files.append(d["path"].rsplit("/", 1)[-1] + pages)
     return {"signed": f"Signed by {s['signer']} on {_when(s['signed_at'])}: "
                       f"{s['meaning'].split('— ')[-1]}.", "files": files}  # fmt: skip
+
+
+# -- "Adjudication needed?" (P-69, confirmed by a person since P-70) -----------------------------
+
+SafetySpecialist = Annotated[SessionPerson, Depends(role("safety_specialist"))]
+
+
+@router.get("/cases/{case_id}/required")
+def required(cid: CaseId, me: SafetySpecialist, svc: Svc) -> dict[str, Any]:
+    """What the study's rules said about the case's need for adjudication, and what the
+    Safety Specialist decided: confirm it closes, or send it to adjudication."""
+    checked = svc.flow3.required_check(cid)
+    if checked is None:
+        return {"checked": False, "text": "The study's rules have not been checked on this case."}
+    events = svc.store.events(cid)
+    decided = next((e for e in events if e["type"] in ("adjudication.not_required",
+                                                        "adjudication.required_overridden")),
+                   None)  # fmt: skip
+    results = checked["data"].get("results") or []
+    names = _names(svc)
+    return {
+        "checked": True,
+        "required": checked["data"]["required"],
+        "rules": [{"Rule": r.get("description") or r.get("id", ""),
+                   "Result": "Met" if r.get("passed") else "Not met"}
+                  for r in results if isinstance(r, dict)],  # fmt: skip
+        "can_decide": svc.flow3.waits_for_required_confirmation(cid),
+        "decided": None if decided is None else {
+            "closed": decided["type"] == "adjudication.not_required",
+            "by": names.get(decided["actor"], decided["actor"]),
+            "when": _when(decided["at"]),
+            "reason": decided["data"].get("reason", ""),
+        },
+    }  # fmt: skip
+
+
+class NotRequired(BaseModel):
+    password: str
+    reason: str
+
+
+@router.post("/cases/{case_id}/required/confirm")
+def confirm_not_required(cid: CaseId, body: NotRequired, me: SafetySpecialist,
+                         svc: Svc) -> dict[str, str]:  # fmt: skip
+    svc.flow3.confirm_not_required(cid, me["id"], body.password, body.reason)
+    return {"text": "Signed: the case needs no adjudication. It is closed, reviewed but not "
+                    "adjudicated."}  # fmt: skip
+
+
+class SendOn(BaseModel):
+    reason: str
+
+
+@router.post("/cases/{case_id}/required/send")
+def send_to_adjudication(cid: CaseId, body: SendOn, me: SafetySpecialist,
+                         svc: Svc) -> dict[str, str]:  # fmt: skip
+    svc.flow3.send_to_adjudication(cid, me["id"], body.reason)
+    return {"text": "Sent to adjudication. Its adjudicators are assigned next."}

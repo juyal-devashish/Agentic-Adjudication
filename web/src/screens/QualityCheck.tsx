@@ -16,6 +16,7 @@ import {
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { AeFieldInput, type AeFormBody, type Value } from "../components/AeFields";
 import { DataTable } from "../components/DataTable";
 import { SignDialog } from "../components/SignDialog";
 import { Empty, ErrorNote, Loading, Quiet, StatusWord } from "../components/states";
@@ -73,6 +74,9 @@ type QC = {
   dossier: { version: number; contents: string; pages: number; sha256: string } | null;
   review: Review | null;
   narrative: Narrative | null;
+  // the study's safety assessment form, filled under the same signature (P-70)
+  assessment: { form_id: string; version: number; form: AeFormBody } | null;
+  assessed: { at: string; by: string; answers: Record<string, Value> } | null;
 };
 type Sheets = { sheets: { title: string; hidden: boolean; head: string[]; rows: string[][] }[] };
 
@@ -399,6 +403,12 @@ function ReviewStop({ caseId, d, review, signer, onDone }: {
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [decision, setDecision] = useState<string | null>(review.preselect);
   const [reason, setReason] = useState("");
+  const [answers, setAnswers] = useState<Record<string, Value>>({});
+  const assessmentFields = d.assessment ? d.assessment.form.sections.flatMap((s) => s.fields) : [];
+  const assessmentMissing = assessmentFields.some((f) => {
+    const v = answers[f.id];
+    return f.required && (v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0));
+  });
   const [codes, setCodes] = useState<string[]>(review.query_codes);
   const [qtext, setQtext] = useState(review.query_text);
   const [error, setError] = useState<string | null>(null);
@@ -497,11 +507,26 @@ function ReviewStop({ caseId, d, review, signer, onDone }: {
         {decision !== null && (
           <Stack gap="md" mt="lg" className="measure">
             {isPass ? (
-              <TextInput
-                label={review.suggested_query ? "Why you pass despite the suggested query (required)" : "Note for the audit trail (optional)"}
-                value={reason}
-                onChange={(e) => setReason(e.currentTarget.value)}
-              />
+              <>
+                {d.assessment && (
+                  <div>
+                    <h3 className="subhead">{d.assessment.form.title || "Safety assessment"}</h3>
+                    <Quiet>Signed with the pass and the narrative (version {d.assessment.version} of the study's form).</Quiet>
+                    {d.assessment.form.sections.map((sec) => (
+                      <div key={sec.title} className="qa-list">
+                        {sec.fields.map((f) => (
+                          <AeFieldInput key={f.id} field={f} value={answers[f.id] ?? null} onChange={(v) => setAnswers({ ...answers, [f.id]: v })} />
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <TextInput
+                  label={review.suggested_query ? "Why you pass despite the suggested query (required)" : "Note for the audit trail (optional)"}
+                  value={reason}
+                  onChange={(e) => setReason(e.currentTarget.value)}
+                />
+              </>
             ) : (
               <>
                 <MultiSelect label="Query reasons" data={review.codes} value={codes} onChange={setCodes} placeholder="Choose at least one" />
@@ -520,7 +545,7 @@ function ReviewStop({ caseId, d, review, signer, onDone }: {
               </Alert>
             )}
             <Group>
-              <Button onClick={open} disabled={needReason || queryIncomplete}>
+              <Button onClick={open} disabled={needReason || queryIncomplete || (isPass && assessmentMissing)}>
                 {isPass ? "Sign the pass and the narrative" : "Sign the query"}
               </Button>
               {!isPass && (
@@ -542,7 +567,7 @@ function ReviewStop({ caseId, d, review, signer, onDone }: {
               <p>
                 One signature covers both: the documents are complete and fit for adjudication, and the narrative above, as
                 you edited it, is a factual summary for the adjudicators. The dossier version {d.dossier?.version} is fixed
-                for them.
+                for them.{d.assessment ? " It also covers your safety assessment as filled in above." : ""}
               </p>
             ) : (
               <p>
@@ -553,7 +578,7 @@ function ReviewStop({ caseId, d, review, signer, onDone }: {
           }
           onSign={async (password) => {
             if (isPass) {
-              await api(`/cases/${caseId}/qc/pass`, { body: { password, narrative: text, reason: reason || null } });
+              await api(`/cases/${caseId}/qc/pass`, { body: { password, narrative: text, reason: reason || null, assessment: d.assessment ? answers : null } });
               onDone("Quality check passed and narrative signed.");
             } else {
               await api(`/cases/${caseId}/qc/query`, { body: { password, codes, text: qtext } });

@@ -34,6 +34,7 @@ TEMPLATES = {
     "upload_rejected": "An uploaded ZIP file could not be used",
     # Flows 3 and 4
     "adjudicators_to_assign": "A case is ready: assign its adjudicators",
+    "no_adjudication_to_confirm": "Confirm that a case needs no adjudication",
     "adjudication_assigned": "An adjudication review is assigned to you",
     "adj3_assigned": "Disputed fields of an adjudication need your review",
     "more_data_requested": "More information was requested for an adjudication",

@@ -66,7 +66,19 @@ type Setup = {
   draft: Cfg;
   draft_changed: boolean;
   in_force: { version: number; at: string; by: string; reason: string; config: Cfg } | null;
-  versions: { version: number; at: string; by: string; reason: string }[];
+  versions: {
+    version: number;
+    at: string;
+    by: string;
+    reason: string;
+    approved_by: string | null;
+    effective_from: string;
+    in_force: boolean;
+    scheduled: boolean;
+  }[];
+  next_version: number;
+  pending: { number: number; at: string; by: string; mine: boolean; reason: string; changes: { setting: string; old: unknown; new: unknown }[] } | null;
+  approvers: number;
   check: Finding[];
   ready: boolean;
   words: {
@@ -123,6 +135,7 @@ const OP_KEYS = OPS.map((o) => o.value);
 const ROLE_WORDS: Option[] = [
   { value: "data_manager", label: "Data Manager" },
   { value: "safety_specialist", label: "Safety Specialist" },
+  { value: "cec_coordinator", label: "CEC Coordinator" },
 ];
 const CONNECTED = ["medidata_rave", "other_api"];
 const STEP_FORM: Record<string, string> = { safety_assessment: "safety_assessment", adjudication: "adjudication" };
@@ -303,6 +316,8 @@ export function StudyConfig({ session }: { session: Session }) {
   const [error, setError] = useState<{ where: string; text: string } | null>(null);
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
+  const [effective, setEffective] = useState("");
+  const [rejectWhy, setRejectWhy] = useState("");
 
   if (setup.isLoading) return <Loading what="the study's configuration" />;
   if (setup.isError) return <ErrorNote error={setup.error} retry={() => setup.refetch()} />;
@@ -377,7 +392,7 @@ export function StudyConfig({ session }: { session: Session }) {
   const adjudicatorOptions = d.adjudicators.map((x) => ({ value: x.id, label: x.name }));
   const formOptions = (kind: string) => d.forms.filter((f) => f.kind === kind && f.version).map((f) => ({ value: f.id, label: `${f.title || f.id} (version ${f.version})` }));
   const pools = a.pools.map((p) => p.name).filter(Boolean);
-  const nextVersion = (d.in_force?.version ?? 0) + 1;
+  const nextVersion = d.next_version;
 
   return (
     <>
@@ -387,13 +402,13 @@ export function StudyConfig({ session }: { session: Session }) {
       <p className="lede">
         {ro
           ? `How study ${d.study} runs: the version in force${d.in_force ? ` (version ${d.in_force.version})` : " (the study's starting settings: nothing published yet)"}. Only the Study Administrator and the Database Programmer change it.`
-          : `Set up how study ${d.study} runs. Changes go to a draft; publishing the draft makes a new version for new cases. Cases already in progress keep their version unless you move them (History).`}
+          : `Set up how study ${d.study} runs. Changes go to a draft; you submit the draft and a second person approves it as a new version for new cases. Cases already in progress keep their version unless you move them (History).`}
       </p>
       <Group gap="sm" mb="md">
         <span className={`status ${d.ready ? "good" : "bad"}`}>{d.ready ? "Ready to go live" : "Not ready to go live"}</span>
         <Quiet>
           {d.in_force ? `Version ${d.in_force.version} in force since ${timeWords(d.in_force.at)}, by ${d.in_force.by}.` : "No version published yet."}
-          {!ro && d.draft_changed && d.in_force ? " The draft has changes not yet published." : ""}
+          {!ro && d.pending ? ` Version ${nextVersion} is waiting for approval.` : !ro && d.draft_changed && d.in_force ? " The draft has changes not yet approved." : ""}
         </Quiet>
       </Group>
 
@@ -479,7 +494,7 @@ export function StudyConfig({ session }: { session: Session }) {
                           aria-label={`Form for ${d.words.steps[s.key]}`}
                           data={formOptions(kind)}
                           value={s.form_id}
-                          placeholder={`The latest published ${d.words.forms[kind].toLowerCase()}`}
+                          placeholder={kind === "safety_assessment" ? "None: the Quality Check asks for no assessment" : `The latest published ${d.words.forms[kind].toLowerCase()}`}
                           clearable
                           disabled={ro}
                           onChange={(v) => put("flow", { ...flow, steps: flow.steps.map((x) => (x.key === s.key ? { ...x, form_id: v } : x)) })}
@@ -827,31 +842,97 @@ export function StudyConfig({ session }: { session: Session }) {
               ))}
             </ul>
           )}
-          {!ro && (
+          {!ro && d.pending && (
             <section className="section">
-              <h3 className="subhead">Publish version {nextVersion}</h3>
-              <Quiet>New cases run on the new version. Cases in progress keep theirs.</Quiet>
+              <h3 className="subhead">Version {nextVersion} is waiting for approval</h3>
+              <Quiet>
+                Submitted by {d.pending.by} {timeWords(d.pending.at)}. Why: {d.pending.reason}
+              </Quiet>
+              <ul className="findings">
+                {d.pending.changes.map((c, i) => (
+                  <li key={i}>
+                    {c.setting}: {JSON.stringify(c.old)} → {JSON.stringify(c.new)}
+                  </li>
+                ))}
+              </ul>
+              {d.pending.mine ? (
+                <>
+                  <Quiet>A second person with set-up rights approves it: not you (CFG-02).</Quiet>
+                  <Group mt="sm">
+                    <Button variant="default" onClick={() => send("withdraw", "/study-config/withdraw", {})}>
+                      Withdraw the submission
+                    </Button>
+                  </Group>
+                </>
+              ) : (
+                <>
+                  <Group align="flex-end" mt="sm">
+                    <TextInput
+                      label="Takes effect (UTC, optional)"
+                      description="Leave empty for now; else a later date and time, e.g. 2027-01-04T09:00"
+                      value={effective}
+                      onChange={(e) => setEffective(e.currentTarget.value)}
+                      w={320}
+                    />
+                    <Button
+                      onClick={async () => {
+                        if (await send("approve", "/study-config/approve", { effective_from: effective.trim() || null })) setEffective("");
+                      }}
+                    >
+                      Approve version {nextVersion}
+                    </Button>
+                  </Group>
+                  <Group align="flex-end" mt="sm">
+                    <TextInput label="Why it goes back" value={rejectWhy} onChange={(e) => setRejectWhy(e.currentTarget.value)} style={{ flex: 1 }} maxLength={200} />
+                    <Button
+                      variant="default"
+                      disabled={!rejectWhy.trim()}
+                      onClick={async () => {
+                        if (await send("approve", "/study-config/reject", { reason: rejectWhy })) setRejectWhy("");
+                      }}
+                    >
+                      Reject
+                    </Button>
+                  </Group>
+                </>
+              )}
+              {(error?.where === "approve" || error?.where === "withdraw") && (
+                <Alert color="red" variant="light" mt="sm">
+                  {error.text}
+                </Alert>
+              )}
+            </section>
+          )}
+          {!ro && !d.pending && (
+            <section className="section">
+              <h3 className="subhead">Submit version {nextVersion} for approval</h3>
+              <Quiet>A second person with set-up rights approves it; then new cases run on it. Cases in progress keep theirs.</Quiet>
+              {d.approvers < 2 && (
+                <Alert color="yellow" variant="light" mt="sm">
+                  Only one person in this study can approve set-up changes. Add a second Study Administrator or Database Programmer under Studies first.
+                </Alert>
+              )}
               <Group align="flex-end">
                 <TextInput label="Why this version" value={reason} onChange={(e) => setReason(e.currentTarget.value)} style={{ flex: 1 }} maxLength={200} />
                 <Button
                   disabled={!d.ready || !d.draft_changed || !reason.trim() || Object.keys(edits).length > 0}
                   onClick={async () => {
-                    if (await send("publish", "/study-config/publish", { reason })) setReason("");
+                    if (await send("publish", "/study-config/submit", { reason })) setReason("");
                   }}
                 >
-                  Publish version {nextVersion}
+                  Submit version {nextVersion} for approval
                 </Button>
               </Group>
               {Object.keys(edits).length > 0 && <Quiet>Save or discard the changes on the other tabs first.</Quiet>}
-              {!d.draft_changed && <Quiet>The draft is the version in force: change something first.</Quiet>}
+              {!d.draft_changed && <Quiet>The draft is the newest version: change something first.</Quiet>}
               {error?.where === "publish" && (
                 <Alert color="red" variant="light" mt="sm">
                   {error.text}
                 </Alert>
               )}
-              {note.startsWith("Version") && <span className="status good">{note}</span>}
             </section>
           )}
+          {!ro && note && error === null && Object.keys(edits).length === 0 && <span className="status good">{note}</span>}
         </Tabs.Panel>
 
         <Tabs.Panel value="history" pt="md">
@@ -914,8 +995,10 @@ function History({ setup }: { setup: Setup }) {
             <thead>
               <tr>
                 <th>Version</th>
-                <th>Published</th>
-                <th>By</th>
+                <th>Approved</th>
+                <th>Submitted by</th>
+                <th>Approved by</th>
+                <th>In force from</th>
                 <th>Why</th>
               </tr>
             </thead>
@@ -925,6 +1008,11 @@ function History({ setup }: { setup: Setup }) {
                   <td className="num">{v.version}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{timeWords(v.at)}</td>
                   <td>{v.by}</td>
+                  <td>{v.approved_by ?? "Not needed then"}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    {timeWords(v.effective_from)}
+                    {v.in_force ? " (in force)" : v.scheduled ? " (scheduled)" : ""}
+                  </td>
                   <td>{v.reason}</td>
                 </tr>
               ))}

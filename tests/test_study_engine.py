@@ -39,7 +39,7 @@ def publish(paths: DataPaths, reason: str = "Set up in the app", **sections) -> 
     store = ConfigStore(paths, "DEMO01")
     for section, body in sections.items():
         store.save_section(DBP, section, body)
-    return store.publish(DBP, reason, []).version
+    return store.publish(DBP, reason, [], approver="admin.lena").version
 
 
 def cases(paths: DataPaths) -> list:

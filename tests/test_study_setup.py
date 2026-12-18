@@ -22,13 +22,14 @@ from tests.test_api import client
 from tests.test_studies import NEW, demo, second_study  # noqa: F401 - fixture
 
 DBP = "dbp.omar"
+ADMIN = "admin.lena"
 
 
 def publish(paths: DataPaths, study: str = "DEMO01", reason: str = "test", **sections) -> int:
     store = ConfigStore(paths, study)
     for section, body in sections.items():
         store.save_section(DBP, section, body)
-    return store.publish(DBP, reason, []).version
+    return store.publish(DBP, reason, [], approver=ADMIN).version
 
 
 def pipe(paths: DataPaths, study: str = "DEMO01", clock=None) -> IntakePipeline:
@@ -172,7 +173,8 @@ def test_every_member_reads_the_setup_only_the_set_up_roles_change_it(demo):  # 
     assert body["draft"]["assignment"]["strategy"] == "manual"
     put = site.put("/api/study-config/assignment", json={"body": {"strategy": "round_robin"}})
     assert put.status_code == 403
-    assert site.post("/api/study-config/publish", json={"reason": "x"}).status_code == 403
+    assert site.post("/api/study-config/submit", json={"reason": "x"}).status_code == 403
+    assert site.post("/api/study-config/approve", json={}).status_code == 403
 
     dbp = client(demo, DBP)
     bad = dbp.put("/api/study-config/ai", json={"body": {"enabled": True,
@@ -180,18 +182,31 @@ def test_every_member_reads_the_setup_only_the_set_up_roles_change_it(demo):  # 
     assert bad.status_code == 409 and "0 or more" in bad.json()["detail"]
     ok = dbp.put("/api/study-config/assignment", json={"body": {"strategy": "round_robin"}})
     assert ok.status_code == 200 and ok.json()["draft_changed"]
-    blocked = dbp.post("/api/study-config/publish", json={"reason": "Automatic assignment"})
+    blocked = dbp.post("/api/study-config/submit", json={"reason": "Automatic assignment"})
     assert blocked.status_code == 409 and "Publish an AE form" in blocked.json()["detail"]
 
     publish_generic(demo)
-    assert dbp.post("/api/study-config/publish", json={"reason": " "}).status_code == 409
-    done = dbp.post("/api/study-config/publish", json={"reason": "Automatic assignment"})
+    assert dbp.post("/api/study-config/submit", json={"reason": " "}).status_code == 409
+    sent = dbp.post("/api/study-config/submit", json={"reason": "Automatic assignment"})
+    assert sent.status_code == 200 and sent.json()["in_force"] is None
+    assert sent.json()["pending"]["mine"] and sent.json()["approvers"] == 2
+    assert dbp.post("/api/study-config/approve", json={}).status_code == 409  # not their own
+    admin = client(demo, ADMIN)
+    assert admin.get("/api/study-config").json()["pending"]["mine"] is False
+    done = admin.post("/api/study-config/approve", json={})
     assert done.status_code == 200 and done.json()["in_force"]["version"] == 1
-    assert "Version 1 is in force" in done.json()["message"]
+    assert "Version 1 approved: in force now." in done.json()["message"]
+    [v1] = done.json()["versions"]
+    assert (v1["by"], v1["approved_by"], v1["in_force"]) == (
+        "Database Programmer", "Study Administrator", True)  # fmt: skip
 
     trail = site.get("/api/study-config/audit").json()["entries"]
-    by = "Database Programmer"
-    assert [(e["what"], e["by"]) for e in trail] == [("Version published", by), ("Draft saved", by)]
+    by, ok = "Database Programmer", "Study Administrator"
+    assert [(e["what"], e["by"]) for e in trail] == [
+        ("Version approved", ok),
+        ("Version submitted for approval", by),
+        ("Draft saved", by),
+    ]
     assert {"setting": "assignment.strategy", "old": "manual", "new": "round_robin"} in (
         trail[0]["changes"])  # fmt: skip
     assert trail[0]["reason"] == "Automatic assignment"
@@ -236,7 +251,8 @@ def test_a_database_programmer_builds_a_study_from_scratch_and_a_case_follows_it
               {"user": "site101.coord", "role": "site", "site": "101"},
               {"user": "adj.okafor", "role": "adjudicator", "chair": True},
               {"user": "adj.lindqvist", "role": "adjudicator"},
-              {"user": "adj.reyes", "role": "adjudicator"}):  # fmt: skip
+              {"user": "adj.reyes", "role": "adjudicator"},
+              {"user": ADMIN, "role": "study_admin"}):  # the second approver (CFG-02)  # fmt: skip
         assert dbp.post("/api/studies/RENAL04/members", json=m).status_code == 200
     assert dbp.post("/api/studies/RENAL04/open").status_code == 200
     for form_id, template in (("ae", "ae_generic"), ("adjudication", "adjudication_generic")):
@@ -262,7 +278,11 @@ def test_a_database_programmer_builds_a_study_from_scratch_and_a_case_follows_it
         assert r.status_code in (200, 409), r.text  # 409: already so ("Nothing has changed")
     setup = dbp.get("/api/study-config").json()
     assert setup["ready"], setup["check"]
-    r = dbp.post("/api/study-config/publish", json={"reason": "Go live"})
+    r = dbp.post("/api/study-config/submit", json={"reason": "Go live"})
+    assert r.status_code == 200, r.text
+    admin = client(demo, ADMIN)
+    assert admin.post("/api/studies/RENAL04/open").status_code == 200
+    r = admin.post("/api/study-config/approve", json={})
     assert r.status_code == 200, r.text
 
     runner = Runner(demo, "RENAL04", clock)

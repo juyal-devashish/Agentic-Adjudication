@@ -111,6 +111,7 @@ Python 3.12 managed by `uv` (P-08 in the plan). Tools run as modules from the re
 | Reset the demo (wipes runtime data, loads the short demo: 3 cases and 1 record that isn't eligible; `--preload` puts `01_initial.csv` in the inbox; `--all` loads the whole kit) | `uv run python -m tools.reset_demo` |
 | Flow 2 QC scenarios (also staged by reset) | `uv run python -m tools.make_flow2_fixtures --out <dir>` |
 | Rewrite the simulated replay answers for the demo cases (no API calls) | `uv run python -m tools.simulate_ai` |
+| Take cases end to end through the running app as the demo users (default: two waiting for documents) | `uv run python -m tools.drive_cases [CASE ...]` |
 | Run the UI or runner with recorded agent answers | `ADJUD_AI_MODE=replay uv run python -m adjud.runner` |
 
 Before each commit: `uv run ruff check . && uv run ruff format --check . && uv run pytest`, plus the kit cases the change touches. After each plan step, run the whole kit. The committed hook `.githooks/pre-commit` runs the first three automatically once switched on with `git config core.hooksPath .githooks` (once per clone).

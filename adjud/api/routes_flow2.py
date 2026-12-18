@@ -274,6 +274,27 @@ def quality_check(cid: CaseId, _me: SafetySpecialist, svc: Svc) -> dict[str, Any
         out["narrative"] = None
     else:
         out["narrative"] = _narrative(svc, cid, state, events)
+    form = svc.flow2.assessment_form(cid) if state == State.QC_REVIEW else None
+    out["assessment"] = (
+        None
+        if form is None
+        else {  # P-70: filled under the QC signature
+            "form_id": form[0]["form_id"],
+            "version": form[0]["version"],
+            "form": form[1].model_dump(mode="json"),
+        }
+    )
+    signed = next((e for e in reversed(events) if e["type"] == "quality_check.signed"
+                   and e["data"].get("assessment")), None)  # fmt: skip
+    out["assessed"] = (
+        None
+        if signed is None
+        else {
+            "at": when(signed["at"]),
+            "by": _by_whom(signed),
+            "answers": store.get_json(cid, signed["data"]["assessment"]["path"])["answers"],
+        }
+    )
     return out
 
 
@@ -356,12 +377,14 @@ class Pass(BaseModel):
     password: str
     narrative: str
     reason: str | None = None
+    assessment: dict[str, Any] | None = None  # the safety assessment form's answers (P-70)
 
 
 @router.post("/cases/{case_id}/qc/pass")
 def sign_pass(cid: CaseId, body: Pass, me: SafetySpecialist, svc: Svc) -> dict[str, str]:
     """One signature (P-39): the QC pass and the narrative as edited, together."""
-    svc.flow2.sign_qc_pass(cid, me["id"], body.password, body.narrative, body.reason)
+    svc.flow2.sign_qc_pass(cid, me["id"], body.password, body.narrative, body.reason,
+                           body.assessment)  # fmt: skip
     return {"text": "Quality check passed and narrative signed"}
 
 

@@ -120,6 +120,7 @@ TRANSITIONS: dict[str, dict[State | None, State | str]] = {
     "adjudication.assigned": {State.READY_FOR_ADJUDICATION: State.ADJ_REVIEW},
     # P-69: the study's "adjudication required?" rules, checked by code before assignment
     "adjudication.required_checked": {State.READY_FOR_ADJUDICATION: SAME},
+    "adjudication.required_overridden": {State.READY_FOR_ADJUDICATION: SAME},
     "adjudication.not_required": {State.READY_FOR_ADJUDICATION: State.CLOSED},
     "adjudication.reassigned": {State.ADJ_REVIEW: SAME, State.ADJ3_REVIEW: SAME},
     "adjudication.draft_saved": {State.ADJ_REVIEW: SAME, State.ADJ3_REVIEW: SAME},

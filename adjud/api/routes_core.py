@@ -196,6 +196,8 @@ def tabs_for(me: SessionPerson, state: State, svc: Services, cid: str) -> list[d
     elif role == "safety_specialist":
         out = [("qc", "Quality check"), ("documents", "Documents"), ("ae_form", "AE form"),
                ("outcome", "Outcome")]  # fmt: skip
+        if svc.flow3.required_check(cid) is not None:  # "adjudication required?" was checked
+            out.insert(1, ("required", "Adjudication needed?"))
     elif role == "data_manager":
         out = [("ae_form", "AE form"), ("documents", "Documents"), ("outcome", "Outcome")]
     elif role == "cec_coordinator":

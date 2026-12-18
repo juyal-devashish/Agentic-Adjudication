@@ -26,6 +26,7 @@ from typing import Any
 
 import yaml
 
+from adjud.ae_form import AeFormDef
 from adjud.ai.functions import DOCUMENT_TYPE, NARRATIVE, QC_SUGGESTION
 from adjud.ai.gates import GateResult, gate
 from adjud.ai.gateway import AiResult, Gateway
@@ -33,6 +34,7 @@ from adjud.ai.tools import case_toolbox, dossier_page_text, output_pages, page_t
 from adjud.dossier import build_and_record, latest_dossier
 from adjud.events import EventDraft, sha256_bytes
 from adjud.flow3 import Flow3
+from adjud.form_store import FormStore
 from adjud.handoff import latest_manifest_ref
 from adjud.notify import Outbox
 from adjud.qc import Checklist, run_checks
@@ -480,6 +482,8 @@ class Flow2:
                 "simulated_ai": bool(approval["data"].get("simulated")),
             },
         }  # fmt: skip
+        if qc_pass["data"].get("assessment"):  # signed with the QC pass (P-70)
+            manifest["safety_assessment"] = qc_pass["data"]["assessment"]
         content = json_bytes(manifest)
         n = _rounds(self.store, case_id, "handoff.flow3_ready") + 1
         rel = "handoff/flow3_manifest.json" if n == 1 else f"handoff/flow3_manifest_v{n}.json"
@@ -528,11 +532,31 @@ class Flow2:
                 "is still in it"
             )
 
+    def assessment_form(self, case_id: str) -> tuple[dict[str, Any], AeFormDef] | None:
+        """The safety assessment form the Safety Specialist fills at the Quality Check: the
+        one the case's configuration names for its safety assessment step (P-70, Nirav's
+        Q8), at its latest published version, as ({form_id, version, sha256}, form). None
+        when the configuration names none: the Quality Check is as before."""
+        named = Flow3(self.store, self.config_dir, self.study).case_config(
+            case_id).flow.step("safety_assessment").form_id  # fmt: skip
+        if not named:
+            return None
+        forms = FormStore(self.store.paths, self.study, clock=self.store.clock)
+        f = forms.forms().get(named)
+        if f is None or f.kind != "safety_assessment" or f.latest is None:
+            raise Flow2Refused(f"the safety assessment step uses form {named}, which is not "
+                               "a published safety assessment form of this study")  # fmt: skip
+        meta, body = forms.version(named, f.latest.version)
+        ref = {"form_id": meta.form_id, "version": meta.version, "sha256": meta.sha256}
+        return ref, AeFormDef(**body["form"])
+
     def sign_qc_pass(self, case_id: str, user_id: str, password: str, narrative: str,
-                     reason: str | None = None) -> None:  # fmt: skip
+                     reason: str | None = None,
+                     assessment: dict[str, Any] | None = None) -> None:  # fmt: skip
         """The Safety Specialist's one signature at the Quality Check (P-39): the QC pass
-        and the narrative as edited, together. Refused while a check failed in code; a
-        pass against a suggested query (an AI-found problem) needs a reason."""
+        and the narrative as edited, together, and the safety assessment form's answers
+        when the case's configuration names one (P-70). Refused while a check failed in
+        code; a pass against a suggested query (an AI-found problem) needs a reason."""
         if self.store.state(case_id).state != State.QC_REVIEW:
             raise Flow2Refused("the case is not waiting for a QC review")
         checks = self._checks_ref(case_id)
@@ -550,6 +574,16 @@ class Flow2:
         if draft is None:
             raise Flow2Refused("this round has no narrative draft")
         self._check_narrative(narrative)
+        form = self.assessment_form(case_id)
+        filled: bytes | None = None
+        if form is not None:
+            ref, body = form
+            values, errors = body.check(assessment or {}, self.store.clock().date())
+            if errors:
+                field, error = next(iter(errors.items()))
+                label = next(f.label for f in body.fields if f.id == field)
+                raise Flow2Refused(f"complete the safety assessment: {label}: {error}")
+            filled = json_bytes({"form": ref, "answers": values})
         user = _safety_specialist(self.users(), user_id)
         n = (
             _rounds(self.store, case_id, "quality_check.signed")
@@ -564,9 +598,21 @@ class Flow2:
         records = [{"name": "qc results", **checks}, {"name": "flow2 manifest", **manifest},
                    {"name": "dossier", **dossier}, {"name": "narrative", "path": rel,
                                                      "sha256": sha}]  # fmt: skip
+        assessed: dict[str, Any] | None = None
+        if filled is not None and form is not None:
+            assessed = {
+                "path": f"safety/assessment_v{n}.json",
+                "sha256": sha256_bytes(filled),
+                "form_id": form[0]["form_id"],
+                "version": form[0]["version"],
+            }
+            records.append({"name": "safety assessment", "path": assessed["path"],
+                            "sha256": assessed["sha256"]})  # fmt: skip
         signature = sign(user, password, REVIEW_MEANING, records)
         expect = _still_in(State.QC_REVIEW, "the case is not waiting for a QC review")
         self._put_signed(case_id, rel, content, expect)
+        if assessed is not None and filled is not None:
+            self._put_signed(case_id, assessed["path"], filled, expect)
         # What was edited: this round's draft, or what carried over from an earlier round
         # (the AI draft from before a query, or the draft a carried edit started from)
         carried = qc_drafts(self.store, case_id)
@@ -581,6 +627,8 @@ class Flow2:
         }  # fmt: skip
         if carried.narrative_base:
             data["carried_from_round"] = carried.narrative_round
+        if assessed is not None:
+            data["assessment"] = assessed
         self._event(case_id, "quality_check.signed", user_id, data, expect,
                     signature=signature, reason=reason)  # fmt: skip
 
