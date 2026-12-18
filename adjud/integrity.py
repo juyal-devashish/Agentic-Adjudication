@@ -58,7 +58,9 @@ def verify_all(paths: DataPaths) -> list[VerifyReport]:
     talks = ChainedLog(paths.root / "slack" / "conversations.jsonl")  # the Agent (P-58, Q18)
     ledger = ChainedLog(paths.ai / "usage.jsonl")
     register = ChainedLog(paths.root / "studies" / "studies.jsonl")  # studies (P-67)
-    for chained in (intake_log(paths), ledger, slack, talks, register):
+    teams = ChainedLog(paths.root / "teams" / "conversations.jsonl")  # Teams Agent (P-71)
+    teams_done = ChainedLog(paths.root / "teams" / "actions.jsonl")
+    for chained in (intake_log(paths), ledger, slack, talks, register, teams, teams_done):
         if chained.path.exists():
             check = check_chain(chained)
             report = VerifyReport(chained.path, check.records, list(check.problems))
