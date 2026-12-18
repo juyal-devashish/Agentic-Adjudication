@@ -494,7 +494,7 @@ export function StudyConfig({ session }: { session: Session }) {
                           aria-label={`Form for ${d.words.steps[s.key]}`}
                           data={formOptions(kind)}
                           value={s.form_id}
-                          placeholder={`The latest published ${d.words.forms[kind].toLowerCase()}`}
+                          placeholder={kind === "safety_assessment" ? "None: the Quality Check asks for no assessment" : `The latest published ${d.words.forms[kind].toLowerCase()}`}
                           clearable
                           disabled={ro}
                           onChange={(v) => put("flow", { ...flow, steps: flow.steps.map((x) => (x.key === s.key ? { ...x, form_id: v } : x)) })}

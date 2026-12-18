@@ -10,6 +10,7 @@ import pytest
 
 from adjud.dashboard import case_facts, kpis
 from adjud.documents import upload
+from adjud.flow2 import Flow2Refused
 from adjud.flow3 import BY_HAND, SYSTEM_ASSIGN, Flow3Refused, current_round
 from adjud.paths import DataPaths
 from adjud.runner import Runner
@@ -106,6 +107,44 @@ def test_the_cec_coordinator_can_be_the_one_who_assigns(tmp_path, clock):
     f3.add_adjudicators(CID, CEC, [A, B])
     f3.start_reviews(CID, CEC)
     assert holders(store) == [A, B]
+
+
+ASSESSMENT = {"serious": "Y", "seriousness_criteria": ["hospitalisation"],
+              "expectedness": "unexpected", "causality_drug": "related",
+              "assessment_date": "2026-11-05"}  # fmt: skip
+
+
+def test_the_safety_specialist_signs_the_safety_assessment_with_the_qc_pass(tmp_path, clock):
+    """P-70 (Nirav's Q8): when the configuration names a safety assessment form, the Safety
+    Specialist fills it at the Quality Check and one signature covers it with the pass and
+    the narrative; the Flow 3 manifest lists it by path and hash."""
+    steps = [{"key": "safety_assessment", "form_id": "safety_assessment"},
+             {"key": "adjudication_required", "on": False}, {"key": "adjudication"},
+             {"key": "chair_signature"}]  # fmt: skip
+    runner, store = start(tmp_path, clock, flow={"steps": steps})
+    text = to_qc_review(runner, store, CID)
+    f2 = runner.flow2
+    with pytest.raises(Flow2Refused, match="complete the safety assessment: Is the event serious"):
+        f2.sign_qc_pass(CID, SS, "demo", text, "Documents present")
+    with pytest.raises(Flow2Refused, match="complete the safety assessment"):
+        f2.sign_qc_pass(CID, SS, "demo", text, "Documents present", {**ASSESSMENT, "serious": "X"})
+    f2.sign_qc_pass(CID, SS, "demo", text, "Documents present", ASSESSMENT)
+    signed = next(e for e in store.events(CID) if e["type"] == "quality_check.signed")
+    ref = signed["data"]["assessment"]
+    assert (ref["path"], ref["form_id"]) == ("safety/assessment_v1.json", "safety_assessment")
+    assert {"name": "safety assessment", "path": ref["path"], "sha256": ref["sha256"]} in (
+        signed["signature"]["records"])  # fmt: skip
+    filled = store.get_json(CID, ref["path"])
+    assert filled["answers"]["causality_drug"] == "related"
+    assert filled["answers"]["comment"] is None  # every field, empty ones as None
+    runner.run_case_steps()
+    ready = next(e for e in store.events(CID) if e["type"] == "handoff.flow3_ready")
+    assert store.get_json(CID, ready["data"]["manifest"]["path"])["safety_assessment"] == ref
+
+
+def test_without_a_named_form_the_quality_check_is_as_before(tmp_path, clock):
+    runner, store = start(tmp_path, clock)  # the folder's settings: no form named
+    assert runner.flow2.assessment_form(CID) is None
 
 
 def test_round_robin_assigns_automatically_as_the_system(tmp_path, clock):

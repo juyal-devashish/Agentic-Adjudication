@@ -15,6 +15,7 @@ from adjud.study_config import ConfigStore
 from adjud.workflow import State
 from tests.test_flow3 import SS, pdf, to_qc_review
 from tests.test_studies import demo  # noqa: F401 - fixture
+from tests.test_study_flow import ASSESSMENT
 from tools.make_flow3_fixtures import SCENARIOS
 from tools.seed_studies import STUDIES, seed
 
@@ -34,7 +35,9 @@ def through_qc(paths, study: str, clock) -> tuple[Runner, str]:
              ("ecg.pdf", pdf("ECG REPORT\nST elevation."))]  # fmt: skip
     upload(store, cid, files, "site101.coord")
     text = to_qc_review(runner, store, cid)
-    runner.flow2.sign_qc_pass(cid, SS, "demo", text, "Documents present")
+    # both seeded studies name a safety assessment form (P-70): filled with the pass
+    assert runner.flow2.assessment_form(cid) is not None
+    runner.flow2.sign_qc_pass(cid, SS, "demo", text, "Documents present", ASSESSMENT)
     runner.run_case_steps()  # Flow 3 handoff
     runner.run_case_steps()  # and the configured next step
     return runner, cid

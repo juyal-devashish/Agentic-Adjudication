@@ -175,7 +175,11 @@ class Driver:
         self.wait(case_id, {"QC_REVIEW"})
         user = self.one(study, "safety_specialist")
         c = self.client(user, study)
-        review = ok(c.get(f"/cases/{case_id}/qc")).get("review") or {}
+        qc = ok(c.get(f"/cases/{case_id}/qc"))
+        review = qc.get("review") or {}
+        form = qc.get("assessment")  # the study's safety assessment form, if it names one
+        assessment = (answers([f for s in form["form"]["sections"] for f in s["fields"]])
+                      if form else None)  # fmt: skip
         narrative = review.get("narrative") or COURSE
         narrative = re.sub(r"\[[^\]]*\]", COURSE, narrative)  # the template's instructions
         ok(
@@ -185,10 +189,14 @@ class Driver:
                     "password": PASSWORD,
                     "narrative": narrative,
                     "reason": "Documents present and consistent with the AE",
+                    "assessment": assessment,
                 },
             )
         )
-        say(f"  {user} signed the Quality Check and the narrative")
+        say(
+            f"  {user} signed the Quality Check and the narrative"
+            + (" with the safety assessment" if form else "")
+        )
 
     def assign(self, case_id: str, study: str) -> None:
         st = self.wait(case_id, {"READY_FOR_ADJUDICATION", "ADJ_REVIEW", "CLOSED"})

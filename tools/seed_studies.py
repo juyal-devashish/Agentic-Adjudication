@@ -52,6 +52,9 @@ STUDIES: dict[str, dict[str, Any]] = {
         "chair": "adj.okafor",
         "reason": "Go live: AI on with limits, adjudicators by site pool, EDC every 15 minutes",
         "config": {
+            "flow": {"steps": [{"key": "safety_assessment", "form_id": "safety_assessment"},
+                               {"key": "adjudication_required", "on": False},
+                               {"key": "adjudication"}, {"key": "chair_signature"}]},
             "assignment": {
                 "strategy": "by_site",
                 "site_countries": {"101": "UK", "102": "UK", "104": "DE"},
@@ -75,7 +78,7 @@ STUDIES: dict[str, dict[str, Any]] = {
             "qualification": {"match": "all", "rules": [
                 {"id": "Q1", "description": "Serious adverse event", "field": "serious",
                  "equals": "Y"}]},
-            "flow": {"steps": [{"key": "safety_assessment"},
+            "flow": {"steps": [{"key": "safety_assessment", "form_id": "safety_assessment"},
                                {"key": "adjudication_required", "on": False},
                                {"key": "adjudication"},
                                {"key": "chair_signature", "on": False}]},
