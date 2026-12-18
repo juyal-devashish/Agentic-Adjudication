@@ -76,7 +76,7 @@ The order is fixed: safety assessment, adjudication required?, adjudication, Cha
 | Step | Can be switched off? | Effect |
 |---|---|---|
 | Safety assessment (the Safety Specialist's Quality Check) | No: the Safety Specialist signs every case (P-37) | Its form is recorded. The Quality Check screen still uses the document checklist, not this form (open question 8) |
-| Adjudication required? | Yes (off by default) | When on, the runner tests the case (AE record, demographics, the qualification code lists) against the step's rules once the case is ready for adjudication (`Flow3.decide_required`). The result is logged as `adjudication.required_checked`. A case that fails the rules is closed (`adjudication.not_required`, an automated decision, not a signature). The dashboard counts it as "reviewed, not adjudicated" |
+| Adjudication required? | Yes (off by default) | When on, the runner tests the case (AE record, demographics, the qualification code lists) against the step's rules once the case is ready for adjudication (`Flow3.decide_required`). The result is logged as `adjudication.required_checked`. A case that fails the rules is not closed by code (P-70): the Safety Specialist gets a task and a notice, and on the case's *Adjudication needed?* tab either signs that it needs no adjudication (`adjudication.not_required`, with a reason; the case closes and the dashboard counts it as "reviewed, not adjudicated") or sends it to adjudication anyway (`adjudication.required_overridden`, with a reason) |
 | Adjudication | No | The adjudicators answer the form the step names (`Flow3.study_form`). The form is fixed for the round, as before (ADJ-01) |
 | Chair's signature | Yes | When off, the outcome is derived from the signed answers and exported without the Chair's sign-off (`Flow4.derive_outcome`, `signed_off: null`). No sign-off notice goes to the Chair |
 
@@ -209,30 +209,26 @@ A *check* finding only warns:
 | ASN-04 Specialty matching | Possible with *by rule* (e.g. a preferred-term code sends the case to a cardiology pool) |
 | INT-01 Pluggable EDC adapter | A synthetic adapter and a stub for connected systems. No real vendor connection |
 
-## 6. Open questions for Nirav
+## 6. Open questions for Nirav, and the answers assumed meanwhile (P-70)
 
-1. **Second approver (CFG-02).** Should publishing a version need a second person, and should a
-   version carry an effective date? Today one Study Administrator or Database Programmer
-   publishes, with a reason.
-2. **More than two adjudicators per case.** The engine compares two independent reviews, then
-   Adjudicator 3 and the committee. Is a study with three first-round reviewers needed?
-3. **Whose AI limit.** Runner calls (the Quality Check agents) count toward the study's limit
-   only. Should they also count against the person whose action started them, for example the
-   site's submission?
-4. **Recorded answers and limits.** Replayed answers count as calls. Should only live calls
-   count?
-5. **AI mode.** Turning AI on allows it, and the server still decides between recorded and live
-   answers. Should the Database Programmer choose that too?
-6. **Who assigns by hand.** The Data Manager, the Safety Specialist, or both. Should the CEC
-   Coordinator be a choice as well (ASN-02)?
-7. **New rules and old records.** A new qualification version applies to records imported or
-   changed after it. Should publishing re-test the records already logged as not eligible?
-8. **The safety assessment form.** It can be named on its step, but the Quality Check screen
-   still shows the document checklist. Should the Safety Specialist fill the safety assessment
-   form there?
-9. **Step order.** The order is fixed. Is any study expected to run its steps in another order?
-10. **"Adjudication required?"** A case that fails the rules closes automatically, as an
-    automated decision without a signature. Should a person confirm it first, since deciding
-    that a case needs no adjudication may be a medical judgement (P-37)?
-11. **Moving cases.** Any open case can be moved to another version, and the move applies from
-    its next step. Should moving be limited, for example to cases not yet in adjudication?
+On 18 Dec 2026 Devashish asked to build on best guesses rather than wait. Where the
+specification answers a question it decides; where it is silent, today's behaviour stays.
+Each row is an assumption Nirav can overturn.
+
+| # | Question | Assumed answer | Why | Built |
+|---|---|---|---|---|
+| 1 | Second approver and effective date | Yes to both: a second person (Study Administrator or Database Programmer, not the one who submitted it) approves a version, and it takes effect from a date and time they set, now by default | CFG-02 is a Must: "a second person's approval and an effective date" | Step 41 |
+| 2 | More than two adjudicators per case | No: two, as today | ADJ-14 asks for one or two independent reviewers, never three | No change |
+| 3 | Whose AI limit runner calls count against | The study's only, as today | The spec is silent | No change |
+| 4 | Whether recorded (replay) answers count | Yes, as today | The spec is silent; counting them keeps a replay demo within the same limits as a live one | No change |
+| 5 | Whether the Database Programmer chooses the AI mode | No: the server's setting decides between recorded and live answers, as today | The spec is silent; keys and cost stay with whoever runs the server | No change |
+| 6 | Who assigns by hand | The Data Manager, the Safety Specialist and now the CEC Coordinator can be chosen | ASN-02: "The CEC Coordinator can assign manually" | Step 41 |
+| 7 | Re-testing records logged as not eligible | No automatic re-test, as today | The spec is silent; a re-import tests them again | No change |
+| 8 | The safety assessment form at the Quality Check | Yes: the Safety Specialist fills the study's safety assessment form at the Quality Check stop, covered by the same signature | P-66 gave the form its own kind so that it is filled; its step names it | Step 41 |
+| 9 | Step order | Fixed, as today | No study needs another order yet | No change |
+| 10 | "Adjudication required?" closing a case | A person decides: the Safety Specialist signs that the case needs no adjudication, or sends it on | P-37: deciding that a case needs no adjudication is a medical judgement | Step 41 |
+| 11 | Limits on moving cases | None beyond today's (a reason, an existing version) | The spec is silent (CFG-02 only says "explicitly migrated") | No change |
+
+Also assumed: the Data Manager's dashboard tiles mean what P-68 says ("awaiting safety
+assessment" is the Quality Check, "signed" the Chair's sign-off), and every Teams notice goes
+to the one shared channel for now ([teams-outlook-requirements.md](teams-outlook-requirements.md)).
