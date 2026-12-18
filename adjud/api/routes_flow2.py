@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from adjud import wording
 from adjud.api.access import CaseId, SessionPerson, Svc, role
+from adjud.api.routes_forms import form_json
 from adjud.dossier import latest_dossier
 from adjud.flow2 import QC_QUERY_CODES, QUERY_CODES, REVIEW_MEANING, qc_drafts
 from adjud.handoff import latest_manifest_ref
@@ -281,7 +282,7 @@ def quality_check(cid: CaseId, _me: SafetySpecialist, svc: Svc) -> dict[str, Any
         else {  # P-70: filled under the QC signature
             "form_id": form[0]["form_id"],
             "version": form[0]["version"],
-            "form": form[1].model_dump(mode="json"),
+            "form": form_json(form[1]),
         }
     )
     signed = next((e for e in reversed(events) if e["type"] == "quality_check.signed"

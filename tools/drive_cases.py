@@ -247,8 +247,10 @@ class Driver:
         end = time.time() + 30  # with no Chair's signature the runner derives the outcome
         while self.state(case_id) == "OUTCOME" and time.time() < end:
             for user in self.holders(study, "adjudicator"):
-                out = ok(self.client(user, study).get(f"/cases/{case_id}/outcome"))
-                sign = out.get("sign_off") or {}
+                r = self.client(user, study).get(f"/cases/{case_id}/outcome")
+                if r.status_code == 404:  # not one of this adjudicator's cases
+                    continue
+                sign = ok(r).get("sign_off") or {}
                 if sign.get("can_sign"):
                     ok(
                         self.client(user, study).post(

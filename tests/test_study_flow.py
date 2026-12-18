@@ -142,6 +142,28 @@ def test_the_safety_specialist_signs_the_safety_assessment_with_the_qc_pass(tmp_
     assert store.get_json(CID, ready["data"]["manifest"]["path"])["safety_assessment"] == ref
 
 
+def test_the_quality_check_page_sends_the_form_and_takes_the_answers(tmp_path, clock):
+    """Through the API, as the web app does: options as {value, label}, like every form the
+    app shows (routes_forms.form_json)."""
+    from tests.test_api import client
+
+    steps = [{"key": "safety_assessment", "form_id": "safety_assessment"},
+             {"key": "adjudication_required", "on": False}, {"key": "adjudication"},
+             {"key": "chair_signature"}]  # fmt: skip
+    runner, store = start(tmp_path, clock, flow={"steps": steps})
+    text = to_qc_review(runner, store, CID)
+    ss = client(store.paths, SS)
+    page = ss.get(f"/api/cases/{CID}/qc").json()
+    fields = {f["id"]: f for s in page["assessment"]["form"]["sections"] for f in s["fields"]}
+    assert fields["serious"]["options"] == [{"value": "Y", "label": "Yes"},
+                                            {"value": "N", "label": "No"}]  # fmt: skip
+    body = {"password": "demo", "narrative": text, "reason": "Documents present"}
+    refused = ss.post(f"/api/cases/{CID}/qc/pass", json=body)
+    assert refused.status_code == 409 and "safety assessment" in refused.json()["detail"]
+    done = ss.post(f"/api/cases/{CID}/qc/pass", json={**body, "assessment": ASSESSMENT})
+    assert done.status_code == 200, done.text
+
+
 def test_without_a_named_form_the_quality_check_is_as_before(tmp_path, clock):
     runner, store = start(tmp_path, clock)  # the folder's settings: no form named
     assert runner.flow2.assessment_form(CID) is None
