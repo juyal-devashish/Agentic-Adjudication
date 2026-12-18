@@ -1,8 +1,8 @@
 """Study configuration in a real browser (P-69): the Database Programmer changes assignment,
-AI and the EDC schedule tab by tab, sees the study ready to go live, publishes a version
-with a reason and finds every change in the history; a site user reads the version in
-force and cannot change it. Local only, as test_web_smoke; skipped when web/dist is not
-built or Playwright's Chromium is not installed."""
+AI and the EDC schedule tab by tab, sees the study ready to go live, submits a version
+with a reason, the Study Administrator approves it (CFG-02) and every change is in the
+history; a site user reads the version in force and cannot change it. Local only, as
+test_web_smoke; skipped when web/dist is not built or Playwright's Chromium is not installed."""
 
 from __future__ import annotations
 
@@ -51,18 +51,32 @@ def test_the_database_programmer_sets_up_and_publishes_a_version(demo, browser):
         page.get_by_role("tab", name="Go-live check").click()
         page.get_by_text("Ready to go live", exact=True).wait_for()
         page.get_by_label("Why this version").fill("Automatic assignment and AI for the pilot")
-        page.get_by_role("button", name="Publish version 1").click()
-        page.get_by_text("Version 1 is in force for new cases.").wait_for()
+        page.get_by_role("button", name="Submit version 1 for approval").click()
+        page.get_by_text("Version 1 is waiting for approval").first.wait_for()
+        page.get_by_text("A second person with set-up rights approves it: not you").wait_for()
+        assert page.get_by_role("button", name="Approve version 1").count() == 0
 
+        admin = browser.new_page(viewport={"width": 1280, "height": 900})
+        admin.on("pageerror", lambda e: errors.append(str(e)))
+        sign_in(admin, url, "admin.lena")
+        admin.get_by_role("navigation", name="Main").get_by_role(
+            "link", name="Study configuration"
+        ).click()
+        admin.get_by_role("tab", name="Go-live check").click()
+        admin.get_by_role("button", name="Approve version 1").click()
+        admin.get_by_text("Version 1 approved: in force now.").wait_for()
+
+        page.reload()
         page.get_by_role("tab", name="History").click()
         page.get_by_text(
             "assignment.strategy: manual → round_robin"
         ).first.wait_for()  # saved, published
-        assert page.get_by_text("Why: Automatic assignment and AI for the pilot").is_visible()
+        why = page.get_by_text("Why: Automatic assignment and AI for the pilot")
+        assert why.count() == 2  # on the submission and on the approval
         assert errors == []
 
     v1 = ConfigStore(demo, "DEMO01").published(1)
-    assert v1 is not None and v1.by == "dbp.omar"
+    assert v1 is not None and (v1.by, v1.approved_by) == ("dbp.omar", "admin.lena")
     assert (v1.config.assignment.strategy, v1.config.ai.enabled) == ("round_robin", True)
     assert (v1.config.ai.study_calls_per_month, v1.config.edc.every_minutes) == (100, 15)
 
@@ -70,7 +84,7 @@ def test_the_database_programmer_sets_up_and_publishes_a_version(demo, browser):
 def test_other_roles_read_the_version_in_force(demo, browser):  # noqa: F811
     store = ConfigStore(demo, "DEMO01")
     store.save_section("dbp.omar", "assignment", {"strategy": "least_loaded"})
-    store.publish("dbp.omar", "Fewest open reviews first", [])
+    store.publish("dbp.omar", "Fewest open reviews first", [], approver="admin.lena")
     store.save_section("dbp.omar", "assignment", {"strategy": "round_robin"})  # a draft only
     with serving(demo) as url:
         page = browser.new_page()
@@ -84,7 +98,7 @@ def test_other_roles_read_the_version_in_force(demo, browser):  # noqa: F811
         assert chosen.is_checked() and chosen.is_disabled()  # the version in force, not the draft
         assert page.get_by_role("button", name="Save to the draft").count() == 0
         page.get_by_role("tab", name="Go-live check").click()
-        assert page.get_by_role("button", name="Publish version 2").count() == 0
+        assert page.get_by_role("button", name="Submit version 2 for approval").count() == 0
 
 
 def pick(page, label, option: str, nth: int = -1) -> None:

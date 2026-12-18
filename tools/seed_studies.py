@@ -107,7 +107,7 @@ def seed_study(paths: DataPaths, study: str, spec: dict[str, Any]) -> int:
             configs.save_section(DBP, section, body)
     draft, _ = configs.draft()
     problems = blocking(check(paths, study, draft, env={}))
-    version = configs.publish(DBP, spec["reason"], problems).version
+    version = configs.publish(DBP, spec["reason"], problems, approver=ADMIN).version  # CFG-02
     ensure_synthetic(paths.edc_mock, study)
     return version
 

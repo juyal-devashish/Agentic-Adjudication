@@ -1,7 +1,8 @@
 """Study setup in the web app (P-69, docs/study-configuration.md): the study's versioned
 configuration. Every member reads it; the Study Administrator and the Database Programmer
-edit the draft one tab at a time, see the go-live check and publish a version with a
-reason, and move a case in progress to another version. The EDC's webhook is here too: it
+edit the draft one tab at a time, see the go-live check and submit a version with a
+reason; a second of them approves it, with the date it takes effect, or rejects it (CFG-02,
+P-70); and they move a case in progress to another version. The EDC's webhook is here too: it
 starts a pull, authenticated by a token from the environment, without a session."""
 
 from __future__ import annotations
@@ -82,6 +83,9 @@ def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
     blinded = me["role"] in BLINDED
     draft, changed = store.draft()
     in_force = store.published()
+    latest = store.latest()
+    waiting = store.pending() if may_edit else None
+    managers = [u for u in svc.users() if roles.may(u["role"], roles.MANAGE_STUDY)]
     findings = check(svc.paths, svc.study, draft)
     if not may_edit:  # the version in force only: an unpublished draft is not theirs to read
         draft, changed = store.current(), False
@@ -100,7 +104,18 @@ def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
             "version": in_force.version, "at": in_force.at, "by": _name(svc, in_force.by),
             "reason": in_force.reason, "config": scrub(in_force.config.model_dump(mode="json"))},
         "versions": [{"version": v.version, "at": v.at, "by": _name(svc, v.by),
-                      "reason": v.reason} for v in store.versions()],
+                      "reason": v.reason,
+                      "approved_by": _name(svc, v.approved_by) if v.approved_by else None,
+                      "effective_from": v.effective_from,
+                      "in_force": in_force is not None and v.version == in_force.version,
+                      "scheduled": in_force is None or v.version > in_force.version}
+                     for v in store.versions()],
+        "next_version": (latest.version if latest else 0) + 1,
+        "pending": None if waiting is None else {
+            "number": waiting.number, "at": waiting.at, "by": _name(svc, waiting.by),
+            "mine": waiting.by == me["id"], "reason": waiting.reason,
+            "changes": waiting.changes},
+        "approvers": len(managers),
         "check": [f.as_dict() for f in findings if not (blinded and f.tab == "assignment")],
         "ready": not blocking(findings),
         "words": {"sections": SECTION_WORDS, "steps": STEP_WORDS, "always_on": ALWAYS_ON,
@@ -135,22 +150,56 @@ def save_section(section: str, req: SectionBody, me: Manager, svc: Svc) -> dict[
     return _setup(svc, me)
 
 
-class PublishBody(BaseModel):
+class ReasonBody(BaseModel):
     reason: str
 
 
-@router.post("/study-config/publish")
-def publish(req: PublishBody, me: Manager, svc: Svc) -> dict[str, Any]:
+class ApproveBody(BaseModel):
+    effective_from: str | None = None  # ISO UTC; now when left out
+
+
+@router.post("/study-config/submit")
+def submit(req: ReasonBody, me: Manager, svc: Svc) -> dict[str, Any]:
     store = configs(svc)
     draft, _ = store.draft()
-    v = store.publish(me["id"], req.reason, blocking(check(svc.paths, svc.study, draft)))
-    return {**_setup(svc, me), "message": f"Version {v.version} is in force for new cases."}
+    store.submit(me["id"], req.reason, blocking(check(svc.paths, svc.study, draft)))
+    return {
+        **_setup(svc, me),
+        "message": "Submitted: a second person approves it before it is in force.",
+    }
+
+
+@router.post("/study-config/approve")
+def approve(req: ApproveBody, me: Manager, svc: Svc) -> dict[str, Any]:
+    store = configs(svc)
+    waiting = store.pending()
+    problems = blocking(check(svc.paths, svc.study, waiting.config)) if waiting else []
+    v = store.approve(me["id"], problems, req.effective_from)
+    now = store.published()
+    when = ("now" if now is not None and now.version == v.version
+            else f"from {v.effective_from}")  # fmt: skip
+    return {**_setup(svc, me), "message": f"Version {v.version} approved: in force {when}."}
+
+
+@router.post("/study-config/reject")
+def reject(req: ReasonBody, me: Manager, svc: Svc) -> dict[str, Any]:
+    configs(svc).reject(me["id"], req.reason)
+    return {**_setup(svc, me), "message": "Rejected: the draft stays for its author to change."}
+
+
+@router.post("/study-config/withdraw")
+def withdraw(me: Manager, svc: Svc) -> dict[str, Any]:
+    configs(svc).withdraw(me["id"])
+    return {**_setup(svc, me), "message": "Withdrawn: the draft is yours to change."}
 
 
 @router.get("/study-config/audit")
 def audit(me: Me, svc: Svc) -> dict[str, Any]:
     """Who changed what, when, and why: the configuration log, newest first."""
-    words = {"config.draft_saved": "Draft saved", "config.published": "Version published",
+    words = {"config.draft_saved": "Draft saved",
+             "config.submitted": "Version submitted for approval",
+             "config.published": "Version approved", "config.rejected": "Version rejected",
+             "config.withdrawn": "Submission withdrawn",
              "config.case_migrated": "Case moved to another version"}  # fmt: skip
     blinded = me["role"] in BLINDED
     out = []

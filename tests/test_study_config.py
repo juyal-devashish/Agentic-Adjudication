@@ -5,6 +5,7 @@ change, and an audit trail of every change with who, when and old -> new. Offlin
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 import pytest
 
@@ -12,9 +13,11 @@ from adjud.integrity import verify_all
 from adjud.paths import DataPaths
 from adjud.rules import evaluate
 from adjud.study_config import ConfigRefused, ConfigStore, StudyConfig, defaults, pinned_version
+from tests.conftest import FakeClock
 from tests.test_ui import ROOT
 
 DBP = "dbp.omar"
+ADMIN = "admin.lena"
 
 
 @pytest.fixture
@@ -81,15 +84,17 @@ def test_an_invalid_section_is_refused_and_nothing_is_written(cfg_store, section
 
 def test_published_versions_never_change_and_say_what_changed(cfg_store):
     with pytest.raises(ConfigRefused, match="reason"):
-        cfg_store.publish(DBP, " ", [])
+        cfg_store.publish(DBP, " ", [], approver=ADMIN)
     with pytest.raises(ConfigRefused, match="Fix these first"):
-        cfg_store.publish(DBP, "first", ["The adjudication form is not published."])
-    v1 = cfg_store.publish(DBP, "Configured in the app", [])  # the folder's settings
+        cfg_store.publish(DBP, "first", ["The adjudication form is not published."],
+                          approver=ADMIN)  # fmt: skip
+    v1 = cfg_store.publish(DBP, "Configured in the app", [], approver=ADMIN)  # the folder's
     assert v1.version == 1 and cfg_store.current() == v1.config
-    with pytest.raises(ConfigRefused, match="nothing to publish"):
-        cfg_store.publish(DBP, "again", [])
+    assert (v1.by, v1.approved_by) == (DBP, ADMIN)
+    with pytest.raises(ConfigRefused, match="nothing to submit"):
+        cfg_store.publish(DBP, "again", [], approver=ADMIN)
     cfg_store.save_section(DBP, "edc", {"frequency": "minutes", "every_minutes": 15})
-    v2 = cfg_store.publish(DBP, "Pull every 15 minutes", [])
+    v2 = cfg_store.publish(DBP, "Pull every 15 minutes", [], approver=ADMIN)
     assert v2.version == 2 and cfg_store.published(1).config.edc.frequency == "manual"
     entry = cfg_store.entries()[-1]
     assert entry["type"] == "config.published" and entry["reason"] == "Pull every 15 minutes"
@@ -98,8 +103,71 @@ def test_published_versions_never_change_and_say_what_changed(cfg_store):
     assert all(r.ok for r in verify_all(cfg_store.paths))
 
 
+def test_a_second_person_approves_what_one_submits(cfg_store):
+    """CFG-02 (P-70): a version is in force only once someone other than its author approves
+    it; until then new cases keep the version before."""
+    cfg_store.save_section(DBP, "edc", {"frequency": "minutes", "every_minutes": 15})
+    waiting = cfg_store.submit(DBP, "Pull every 15 minutes", [])
+    assert cfg_store.pending() == waiting and cfg_store.published() is None
+    assert [c["setting"] for c in waiting.changes] == ["edc.every_minutes", "edc.frequency"]
+    with pytest.raises(ConfigRefused, match="already waiting"):
+        cfg_store.submit(DBP, "again", [])
+    with pytest.raises(ConfigRefused, match="second person"):
+        cfg_store.approve(DBP, [])
+    with pytest.raises(ConfigRefused, match="Fix these first"):
+        cfg_store.approve(ADMIN, ["The adjudication form is not published."])
+    v1 = cfg_store.approve(ADMIN, [])
+    assert v1.version == 1 and cfg_store.published() == v1 and cfg_store.pending() is None
+    data = cfg_store.entries()[-1]["data"]
+    assert (data["submitted_by"], data["approved_by"], data["submission"]) == (DBP, ADMIN, 1)
+    assert "effective_from" not in data  # in force at once
+    with pytest.raises(ConfigRefused, match="No version is waiting"):
+        cfg_store.approve(ADMIN, [])
+    assert all(r.ok for r in verify_all(cfg_store.paths))
+
+
+def test_a_submission_can_be_rejected_or_withdrawn_and_the_draft_stays(cfg_store):
+    cfg_store.save_section(DBP, "edc", {"frequency": "minutes", "every_minutes": 15})
+    cfg_store.submit(DBP, "Pull every 15 minutes", [])
+    with pytest.raises(ConfigRefused, match="Withdraw your own"):
+        cfg_store.reject(DBP, "no")
+    with pytest.raises(ConfigRefused, match="why"):
+        cfg_store.reject(ADMIN, " ")
+    cfg_store.reject(ADMIN, "Daily is enough for this study")
+    assert cfg_store.pending() is None and cfg_store.draft()[1]  # still the author's to change
+    cfg_store.submit(DBP, "Pull every 15 minutes", [])
+    with pytest.raises(ConfigRefused, match="Only the person who submitted"):
+        cfg_store.withdraw(ADMIN)
+    cfg_store.withdraw(DBP)
+    assert cfg_store.pending() is None and cfg_store.versions() == []
+    types = [e["type"] for e in cfg_store.entries()]
+    assert types == ["config.draft_saved", "config.submitted", "config.rejected",
+                     "config.submitted", "config.withdrawn"]  # fmt: skip
+
+
+def test_an_approved_version_waits_for_its_effective_date(tmp_path):
+    clock = FakeClock()
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "config").symlink_to(ROOT / "data" / "config")
+    store = ConfigStore(DataPaths(data), "DEMO01", clock=clock)
+    v1 = store.publish(DBP, "Configured in the app", [], approver=ADMIN)
+    store.save_section(DBP, "edc", {"frequency": "minutes", "every_minutes": 15})
+    store.submit(DBP, "Pull every 15 minutes", [])
+    with pytest.raises(ConfigRefused, match="past"):
+        store.approve(ADMIN, [], "2026-11-01T00:00:00Z")
+    with pytest.raises(ConfigRefused, match="date and time"):
+        store.approve(ADMIN, [], "next week")
+    v2 = store.approve(ADMIN, [], "2026-11-06T09:00:00Z")
+    assert v2.deferred and v2.effective_from == "2026-11-06T09:00:00Z"
+    assert store.published() == v1 and store.latest() == v2  # new cases: still version 1
+    assert not store.draft()[1]  # the draft is the newest version: nothing left to submit
+    clock.now = datetime(2026, 11, 6, 9, 0, 0, tzinfo=UTC)
+    assert store.published() == v2 and store.current() == v2.config
+
+
 def test_a_changed_version_file_is_detected(cfg_store):
-    cfg_store.publish(DBP, "first", [])
+    cfg_store.publish(DBP, "first", [], approver=ADMIN)
     file = cfg_store.root / "config" / "v1.json"
     body = json.loads(file.read_text())
     body["ai"]["enabled"] = True
