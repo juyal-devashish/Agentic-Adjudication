@@ -14,6 +14,7 @@ from adjud.flow3 import BY_HAND, SYSTEM_ASSIGN, Flow3Refused, current_round
 from adjud.paths import DataPaths
 from adjud.runner import Runner
 from adjud.signatures import SignatureRefused
+from adjud.slack_app.core import Workspace
 from adjud.study_config import ConfigStore
 from adjud.workflow import State
 from tests.test_flow3 import ROOT, SS, answers, pdf, publish_form, templates, to_qc_review
@@ -154,20 +155,55 @@ def test_too_few_adjudicators_in_the_pool_falls_back_to_the_data_manager(tmp_pat
     assert holders(store) == [A, C]
 
 
-def test_a_case_the_rules_do_not_need_adjudicated_closes_reviewed(tmp_path, clock):
-    runner, store = start(tmp_path, clock, flow={
-        "steps": [{"key": "safety_assessment"}, {"key": "adjudication_required", "on": True},
-                  {"key": "adjudication"}, {"key": "chair_signature"}],
-        "required_rules": [{"id": "F1", "description": "Fatal", "field": "outcome",
-                            "equals": "FATAL"}]})  # fmt: skip
+NOT_FATAL = {
+    "steps": [{"key": "safety_assessment"}, {"key": "adjudication_required", "on": True},
+              {"key": "adjudication"}, {"key": "chair_signature"}],
+    "required_rules": [{"id": "F1", "description": "Fatal", "field": "outcome",
+                        "equals": "FATAL"}]}  # fmt: skip
+
+
+def test_a_case_the_rules_do_not_need_adjudicated_waits_for_the_safety_specialist(tmp_path, clock):
+    """P-70: code checks the rules; closing without adjudication is the Safety Specialist's
+    signed decision (P-37), never an automatic one."""
+    runner, store = start(tmp_path, clock, flow=NOT_FATAL)
     to_ready(runner, store)
     runner.run_case_steps()  # the rules are checked: AE-001 recovered, not fatal
-    assert store.state(CID).state == State.CLOSED
+    runner.run_case_steps()  # and nothing closes it on a later tick
+    assert store.state(CID).state == State.READY_FOR_ADJUDICATION
     checked = next(e for e in store.events(CID) if e["type"] == "adjudication.required_checked")
     assert checked["data"]["required"] is False and checked["data"]["failed_rules"] == ["F1"]
     assert checked["data"]["config_version"] == 1
+    f3 = runner.flow3
+    assert f3.waits_for_required_confirmation(CID) and not f3.waits_for_assignment(CID)
+    assert ("no_adjudication_to_confirm", "role:safety_specialist") in templates(store)
+    ws = Workspace(store.paths)
+    (task,) = [t for t in ws.tasks(ws.people.by_id[SS]) if t.case_id == CID]
+    assert (task.words, task.page) == ("Confirm the case needs no adjudication", "required")
+    with pytest.raises(Flow3Refused, match="say why"):
+        f3.confirm_not_required(CID, SS, "demo", " ")
+    with pytest.raises(SignatureRefused, match="wrong password"):
+        f3.confirm_not_required(CID, SS, "nope", "Recovered, not serious")
+    with pytest.raises(SignatureRefused):
+        f3.confirm_not_required(CID, "dm.dana", "demo", "Recovered, not serious")
+    f3.confirm_not_required(CID, SS, "demo", "Recovered, not serious")
+    assert store.state(CID).state == State.CLOSED
+    closed = store.events(CID)[-1]
+    assert closed["type"] == "adjudication.not_required" and closed["actor"] == SS
+    assert closed["signature"]["signer_id"] == SS and closed["reason"] == "Recovered, not serious"
     assert current_round(store, CID) is None  # no adjudicator ever saw it
     assert kpis([case_facts(store, CID)])["reviewed_not_adjudicated"] == 1
+
+
+def test_the_safety_specialist_can_send_such_a_case_to_adjudication(tmp_path, clock):
+    runner, store = start(tmp_path, clock, flow=NOT_FATAL)
+    to_ready(runner, store)
+    runner.run_case_steps()
+    f3 = runner.flow3
+    f3.send_to_adjudication(CID, SS, "Troponin pattern worth a review")
+    assert not f3.waits_for_required_confirmation(CID) and f3.waits_for_assignment(CID)
+    with pytest.raises(Flow3Refused):  # decided once
+        f3.confirm_not_required(CID, SS, "demo", "changed my mind")
+    assert ("adjudicators_to_assign", "role:data_manager") in templates(store)
 
 
 def test_a_case_the_rules_need_adjudicated_goes_on(tmp_path, clock):
@@ -229,3 +265,25 @@ def test_a_case_keeps_its_version_until_the_database_programmer_migrates_it(tmp_
 
     other = "DEMO01-0002"  # created under version 1 too, and not migrated
     assert f3.case_config(other).assignment.strategy == "manual"
+
+
+def test_the_decision_screen_is_the_safety_specialists_own(tmp_path, clock):
+    from tests.test_api import client
+
+    runner, store = start(tmp_path, clock, flow=NOT_FATAL)
+    to_ready(runner, store)
+    runner.run_case_steps()
+    ss = client(store.paths, SS)
+    tabs = [t["key"] for t in ss.get(f"/api/cases/{CID}").json()["tabs"]]
+    assert tabs[:2] == ["qc", "required"]
+    shown = ss.get(f"/api/cases/{CID}/required").json()
+    assert shown["can_decide"] and shown["required"] is False and shown["decided"] is None
+    assert shown["rules"] == [{"Rule": "Fatal", "Result": "Not met"}]
+    assert client(store.paths, "dm.dana").get(f"/api/cases/{CID}/required").status_code == 403
+    r = ss.post(f"/api/cases/{CID}/required/confirm", json={"password": "nope", "reason": "x"})
+    assert r.status_code == 403  # a wrong password writes nothing
+    r = ss.post(f"/api/cases/{CID}/required/send", json={"reason": "Worth a review"})
+    assert r.status_code == 200, r.text
+    shown = ss.get(f"/api/cases/{CID}/required").json()
+    assert not shown["can_decide"] and shown["decided"]["closed"] is False
+    assert shown["decided"]["reason"] == "Worth a review"

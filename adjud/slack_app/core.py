@@ -359,6 +359,8 @@ class Workspace:
                 return Task(cid, f"Review the Quality Check and sign · suggested: {word}", "qc")
             if state == State.NARRATIVE_REVIEW:
                 return Task(cid, "Check and sign the narrative", "qc")
+            if self.flow3.waits_for_required_confirmation(cid):  # P-70: a person decides it
+                return Task(cid, "Confirm the case needs no adjudication", "required")
             return None
         if role == "cec_coordinator" and state == State.CEC_MEETING:
             rnd = current_round(self.store, cid)
