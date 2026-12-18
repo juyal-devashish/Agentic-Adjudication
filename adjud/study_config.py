@@ -171,7 +171,8 @@ class PoolRule(_Model):
 
 class Assignment(_Model):
     strategy: Strategy = "manual"
-    manual_roles: list[Literal["data_manager", "safety_specialist"]] = Field(
+    # who assigns by hand; the CEC Coordinator too (P-70, Nirav's Q6 / ASN-02)
+    manual_roles: list[Literal["data_manager", "safety_specialist", "cec_coordinator"]] = Field(
         default_factory=lambda: ["data_manager"]
     )
     adjudicators_per_case: int = 2

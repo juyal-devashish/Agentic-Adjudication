@@ -135,6 +135,7 @@ const OP_KEYS = OPS.map((o) => o.value);
 const ROLE_WORDS: Option[] = [
   { value: "data_manager", label: "Data Manager" },
   { value: "safety_specialist", label: "Safety Specialist" },
+  { value: "cec_coordinator", label: "CEC Coordinator" },
 ];
 const CONNECTED = ["medidata_rave", "other_api"];
 const STEP_FORM: Record<string, string> = { safety_assessment: "safety_assessment", adjudication: "adjudication" };

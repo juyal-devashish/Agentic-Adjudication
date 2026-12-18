@@ -20,7 +20,7 @@ from adjud.workflow import State
 from tests.test_flow3 import ROOT, SS, answers, pdf, publish_form, templates, to_qc_review
 from tools.reset_demo import reset
 
-DBP, DM = "dbp.omar", "dm.dana"
+DBP, DM, CEC = "dbp.omar", "dm.dana", "cec.sofia"
 A, B, C = "adj.okafor", "adj.lindqvist", "adj.reyes"
 CID = "DEMO01-0001"  # AE-001, site 101
 
@@ -87,6 +87,25 @@ def test_by_hand_the_role_the_study_names_assigns(tmp_path, clock):
     blocked = [e["data"]["function"] for e in store.events(CID) if e["type"] == "ai.blocked"]
     assert "narrative" in blocked
     assert not any(e["type"] == "ai.called" for e in store.events(CID))
+
+
+def test_the_cec_coordinator_can_be_the_one_who_assigns(tmp_path, clock):
+    """P-70 (Nirav's Q6, ASN-02): the study can name the CEC Coordinator to assign by hand;
+    they get the task, and the Data Manager is refused."""
+    runner, store = start(tmp_path, clock, assignment={
+        "strategy": "manual", "manual_roles": ["cec_coordinator"]})  # fmt: skip
+    to_ready(runner, store)
+    f3 = runner.flow3
+    assert f3.assigners(CID) == ("cec_coordinator",)
+    ws = Workspace(store.paths)
+    (task,) = [t for t in ws.tasks(ws.people.by_id[CEC]) if t.case_id == CID]
+    assert (task.words, task.page) == ("Assign the adjudicators", "assignments")
+    assert ("adjudicators_to_assign", "role:cec_coordinator") in templates(store)
+    with pytest.raises(SignatureRefused, match="only the cec coordinator"):
+        f3.add_adjudicators(CID, DM, [A])
+    f3.add_adjudicators(CID, CEC, [A, B])
+    f3.start_reviews(CID, CEC)
+    assert holders(store) == [A, B]
 
 
 def test_round_robin_assigns_automatically_as_the_system(tmp_path, clock):

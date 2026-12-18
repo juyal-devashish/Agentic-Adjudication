@@ -38,7 +38,8 @@ def _assigner(case_id: str, me: Me, svc: Svc) -> SessionPerson:
     """Who assigns a first round's adjudicators (P-65): the roles the case's configuration
     names (P-69), by default the Data Manager."""
     if me["role"] not in svc.flow3.assigners(case_id):
-        raise HTTPException(403, "Adjudicators are assigned by the Data Manager.")
+        who = " or the ".join(wording.ROLE_NAMES.get(r, r) for r in svc.flow3.assigners(case_id))
+        raise HTTPException(403, f"Adjudicators are assigned by the {who}.")
     return me
 
 
