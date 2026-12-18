@@ -89,6 +89,8 @@ After a reset, `docker compose run --rm runner python -m tools.seed_studies` (or
 
 Run the same case through both to show the difference: in CARD02 the case goes straight to review, while in NEURO03 it waits for the Safety Specialist and every AI step shows "AI is switched off for this study".
 
+To fill the studies with data for every role, `uv run python -m tools.drive_cases` takes two cases waiting for documents (one per study where it can) through Flows 1-4 against the running app, each step as the person whose step it is (password from `ADJUD_DEMO_PASSWORD`, default `demo`); the runner does the automatic steps and sends the notices. Name cases to take those (`tools.drive_cases CARD02-0004 NEURO03-0004`); a case resumes from the step it is at. Keep back the cases you will show live.
+
 Afterwards, optionally: `docker compose run --rm runner python -m tools.verify_log` (all logs verified) and `docker compose run --rm runner python -m tools.notify_parity` (ends *CLEAN*).
 
 ### Teams notices (P-63, confirmed 18 Dec 2026)
