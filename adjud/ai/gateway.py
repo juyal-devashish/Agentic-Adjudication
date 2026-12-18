@@ -52,7 +52,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from adjud.ai.config import SLACK_AGENT_NAME, AiConfig, Mode
+from adjud.ai.config import SLACK_AGENT_NAME, TEAMS_AGENT_NAME, AiConfig, Mode
 from adjud.ai.functions import SLACK_AGENT, AgentFunction
 from adjud.ai.tools import Toolbox, ToolError
 from adjud.chain import ChainedLog
@@ -218,7 +218,8 @@ class Gateway:
                 log.warning("ADJUD_AGENT_MODE=%r is not off, replay or live; the Agent is off",
                             os.environ["ADJUD_AGENT_MODE"])  # fmt: skip
                 agent_mode = "off"
-            raw["modes"] = {**(raw.get("modes") or {}), SLACK_AGENT_NAME: agent_mode}
+            raw["modes"] = {**(raw.get("modes") or {}), SLACK_AGENT_NAME: agent_mode,
+                            TEAMS_AGENT_NAME: agent_mode}  # fmt: skip
         cfg = AiConfig.model_validate(raw)
         return cls(store, cfg, folder / "ai_replays", study=study, **kw)
 
@@ -478,11 +479,15 @@ class Gateway:
     # -- the Slack Agent (P-58) ------------------------------------------------------------
 
     def converse(
-        self, context: AgentContext, messages: list[ChatMessage], toolbox: Toolbox
+        self,
+        context: AgentContext,
+        messages: list[ChatMessage],
+        toolbox: Toolbox,
+        fn: AgentFunction = SLACK_AGENT,
     ) -> AgentReply:
-        """One turn of the Agent: `messages` is the conversation so far, ending with the
-        person's message. Never raises for AI trouble: the reply says what happened."""
-        fn = SLACK_AGENT
+        """One turn of the Agent (in Slack, or `fn` TEAMS_AGENT in Teams, P-71): `messages`
+        is the conversation so far, ending with the person's message. Never raises for AI
+        trouble: the reply says what happened."""
         if not messages or messages[-1].role != "user":
             raise ValueError("a conversation turn ends with the person's message")
         mode = self.cfg.mode_for(fn.name)
