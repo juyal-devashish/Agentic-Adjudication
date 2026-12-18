@@ -24,6 +24,7 @@ ai:                          # plan §2 and P-26 to P-28; adjud/ai/config.py
   mode: "off"                # off | replay | live (live also needs ANTHROPIC_API_KEY)
   modes:                     # a function's own mode, over `mode` (P-58)
     slack_agent: "off"       # the Agent in Slack; ADJUD_AGENT_MODE overrides it
+    teams_agent: "off"       # the Agent in Teams (P-71); ADJUD_AGENT_MODE overrides it
   model: "claude-opus-5-5"   # pinned (P-26, revised: see the plan's decisions table)
   effort: medium
   max_tokens: 16000
@@ -42,6 +43,7 @@ ai:                          # plan §2 and P-26 to P-28; adjud/ai/config.py
     narrative: true          # AI-4: facts-only narrative, every statement cited
     phi_detection: false     # AI-1: unredacted page images, synthetic data only
     slack_agent: true        # P-58: the Agent in Slack (runs only when its mode is not off)
+    teams_agent: true        # P-71: the Agent in Teams (runs only when its mode is not off)
 # Synthetic data only: verification also searches each output
 # for the generator's seeded identifiers of the case's subject. Relative to the data dir.
 seeded_identities: flow1-testkit/identities/identities_SYNTHETIC.json

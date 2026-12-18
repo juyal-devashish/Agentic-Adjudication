@@ -104,6 +104,20 @@ Afterwards, optionally: `docker compose run --rm runner python -m tools.verify_l
 
 **If a card doesn't arrive:** the case's Record shows *Failed* with the reason (for example `Teams HTTP 401` for a wrong URL, `HTTP 404` for a deleted flow). Microsoft accepts a post before it builds the card, so a *Sent* notice with no card means the flow itself failed: open **Workflows → Adjudication notices → run history** in Teams.
 
+### The Agent in Teams (P-71, ADR 0011)
+
+The Slack Agent's conversation, in Teams. Built and tested with recorded answers; it works in Teams only after these steps, which create an app registration and a secret in the tenant and so are yours to run.
+
+**Once:**
+1. Install the Teams CLI (3.1.0 or later): `npm install -g @microsoft/teams.cli`, then `teams login` with the Tech Observer work account.
+2. From the repository root: `teams app create --name "Adjudication Agent" --messaging-mode socket --env .env`. It writes `CLIENT_ID`, `CLIENT_SECRET` and `TENANT_ID` into `.env`. Choose **Install in Teams** in its menu, then **Add**.
+3. Start the bot: `docker compose --profile teams up -d --build teams` (or `uv run --env-file .env python -m adjud.teams_app`). Its log shows the sockets connecting. Run one copy only.
+4. Optional, for several role views at once: add the app to the demo team and make a channel per role (*Site*, *Safety*, *Adjudication*). In a channel the bot answers when @mentioned.
+
+**To show it:** in the bot's chat (or a role channel) type `act as data manager` (or any demo person by name, role or site: `act as site 101`, `act as safety in CARD02` for another study). Then ask "what are my tasks?" or "what's happening on DEMO01-0001?". Each reply is a card with *Open in the app* where a page fits. Unsigned steps (for example the data manager's pull) are done from the chat; signed ones open in the app. With `teams_agent: "off"` in `study.yaml` (the default) or no API key, it answers with the person's Tasks; set `ADJUD_AGENT_MODE=live` with a key for the conversation.
+
+**If it doesn't answer:** `teams app doctor <appId>` checks the registration. The bot needs to reply within 25 s, so a slow live answer can show as failed in Teams even though it is logged in `data/teams/conversations.jsonl`.
+
 ## 4. If something fails during the demo
 
 | Symptom | Do this |

@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from adjud.ai.config import SLACK_AGENT_NAME
+from adjud.ai.config import SLACK_AGENT_NAME, TEAMS_AGENT_NAME
 
 PROMPTS = Path(__file__).parent / "prompts"
 
@@ -150,6 +150,7 @@ PHI_DETECTION = AgentFunction("phi_detection", 1, PhiOutput)
 QC_SUGGESTION = AgentFunction("qc_suggestion", 1, QcSuggestionOutput)
 # The Agent in Slack (P-58): a conversation, answered in text; Gateway.converse runs it
 SLACK_AGENT = AgentFunction(SLACK_AGENT_NAME, 1)
+TEAMS_AGENT = AgentFunction(TEAMS_AGENT_NAME, 1)  # P-71: its own prompt, Teams formatting
 FUNCTIONS = {
     f.name: f for f in (DOCUMENT_TYPE, EVENT_MATCH, NARRATIVE, PHI_DETECTION, QC_SUGGESTION)
 }

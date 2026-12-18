@@ -3,7 +3,7 @@
 `mode` is the master mode for the agent functions. A function may have its own mode in
 `modes` (P-58): the Slack Agent runs live in the demo while the Quality Check agents stay
 on replay. Functions in OWN_MODE never follow `mode`: without their own entry they are off,
-so switching the master mode (`ADJUD_AI_MODE`) never turns the Slack Agent on.
+so switching the master mode (`ADJUD_AI_MODE`) never turns the Slack or Teams Agent on.
 """
 
 from __future__ import annotations
@@ -14,7 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Mode = Literal["off", "replay", "live"]
 SLACK_AGENT_NAME = "slack_agent"  # the Agent in Slack (P-58)
-OWN_MODE = frozenset({SLACK_AGENT_NAME})
+TEAMS_AGENT_NAME = "teams_agent"  # the same Agent in Microsoft Teams (P-71)
+OWN_MODE = frozenset({SLACK_AGENT_NAME, TEAMS_AGENT_NAME})
 
 
 class Prices(BaseModel):

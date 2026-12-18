@@ -159,6 +159,10 @@ def reset(paths: DataPaths, *, preload: bool = False, only: tuple[str, ...] | No
     for name in ("actions.jsonl", ".actions.jsonl.lock", "dm_sent.jsonl",
                  "conversations.jsonl", ".conversations.jsonl.lock"):  # fmt: skip
         (paths.root / "slack" / name).unlink(missing_ok=True)
+    # The Teams Agent's logs likewise (P-71); whom each chat or channel acts as is kept.
+    for name in ("actions.jsonl", ".actions.jsonl.lock", "conversations.jsonl",
+                 ".conversations.jsonl.lock"):  # fmt: skip
+        (paths.root / "teams" / name).unlink(missing_ok=True)
     shutil.copytree(KIT / "edc_mock", paths.edc_mock)
     for name in ("inbox", "processed", "outbox", "cases", "intake"):
         (paths.root / name).mkdir(parents=True, exist_ok=True)
