@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import csv
 import io
-import shutil
 
 import pytest
 
@@ -15,6 +14,7 @@ from adjud.paths import DataPaths
 from adjud.runner import Runner
 from adjud.store import FileCaseStore
 from adjud.study_config import ConfigStore
+from tests.committed_config import copy_config
 from tests.test_ae_forms import publish_generic
 from tests.test_ui import ROOT
 from tools.reset_demo import DEMO_AES, reset
@@ -28,7 +28,7 @@ def waiting(tmp_path, monkeypatch) -> DataPaths:
     """The short demo with its AE file waiting in the inbox, not imported yet, in a folder
     with its own copy of the config."""
     data = tmp_path / "data"
-    shutil.copytree(ROOT / "data" / "config", data / "config")
+    copy_config(data / "config")
     monkeypatch.setenv("ADJUD_DATA_DIR", str(data))
     paths = DataPaths(data)
     reset(paths, preload=True, only=DEMO_AES)

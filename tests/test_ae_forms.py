@@ -4,7 +4,6 @@ who may do what. Offline: TestClient, AI off, no Slack."""
 
 from __future__ import annotations
 
-import shutil
 from datetime import date
 
 import pytest
@@ -16,6 +15,7 @@ from adjud.form_store import FormRefused, FormStore, library
 from adjud.integrity import verify_all
 from adjud.paths import DataPaths
 from adjud.runner import Runner
+from tests.committed_config import copy_config
 from tests.test_api import client
 from tests.test_ui import ROOT
 from tools.reset_demo import DEMO_AES, reset
@@ -40,7 +40,7 @@ def demo(tmp_path, monkeypatch) -> DataPaths:
     reset(paths, preload=True, only=DEMO_AES)
     Runner(paths).run_once()
     (data / "config").unlink()
-    shutil.copytree(ROOT / "data" / "config", data / "config")
+    copy_config(data / "config")
     users = yaml.safe_load((data / "config" / "users.yaml").read_text())
     if not any(u["role"] == "study_admin" for u in users["users"]):
         hash_ = users["users"][0]["password_hash"]  # every demo password is "demo"
