@@ -9,6 +9,7 @@ simulated); nothing here reaches Teams or the Claude API."""
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from adjud.ai.config import AiConfig
@@ -20,7 +21,7 @@ from adjud.slack_app.core import Workspace
 from adjud.slack_app.phi_gate import HOLD_TEXT
 from adjud.teams_app.agent import NO_AI, NO_FILES, NO_PERSON, Incoming, TeamsAgent
 from adjud.teams_app.app import card, incoming
-from adjud.teams_app.logs import TeamsConversationLog
+from adjud.teams_app.logs import TeamsActionsLog, TeamsConversationLog
 from tests import test_slack_agent_tools as with_cases
 
 data, ws = with_cases.data, with_cases.ws  # fixtures: the demo's three cases, imported
@@ -192,6 +193,22 @@ def test_the_teams_logs_are_verified_like_every_other_log(ws, tmp_path):
     assert not next(r for r in verify_all(ws.paths) if r.log == path).ok
 
 
+def test_a_step_done_from_teams_is_logged_in_the_teams_log_only(data, tmp_path):
+    w = Workspace(data)  # 01_initial.csv waits in the import queue
+    agent = teams_agent(w, tmp_path)
+    agent.handle(say("act as Data Manager"))
+    answer(agent, "dm.dana", "Import the waiting files", "Imported 1 file: 3 new cases.",
+           [{"tool": "import_waiting_files", "input": {}}])  # fmt: skip
+    agent.handle(say("Import the waiting files"))
+    created = [e for c in w.store.list_cases() for e in w.store.events(c)
+               if e["type"] == "case.created"]  # fmt: skip
+    assert len(created) == 3 and {e["actor"] for e in created} == {"dm.dana"}
+    (done,) = TeamsActionsLog(w.paths).log.records()
+    assert (done["teams_user"], done["acting_as"], done["action"]) == (ME, "dm.dana",
+                                                                        "agent:import")  # fmt: skip
+    assert "slack_user" not in done and not (w.paths.root / "slack" / "actions.jsonl").exists()
+
+
 # -- the SDK side ----------------------------------------------------------------------------------
 
 
@@ -230,3 +247,17 @@ def test_the_reply_card_has_the_text_the_app_link_and_the_footer(ws, tmp_path):
     assert body["actions"] == [{"type": "Action.OpenUrl", "title": "Open in the app",
                                 "url": "http://app.test/documents"}]  # fmt: skip
     assert "actions" not in card(Outgoing(NO_PERSON, None, "x")).model_dump(exclude_none=True)
+
+
+def test_the_app_builds_both_ways_without_reaching_teams(ws, tmp_path, monkeypatch):
+    """Socket Mode and the HTTP endpoint: the SDK app is made, its handlers registered;
+    nothing connects until start()."""
+    from adjud.teams_app.app import _sdk, build_app
+
+    for name in ("CLIENT_ID", "CLIENT_SECRET", "TENANT_ID"):
+        monkeypatch.setenv(name, f"test-{name.lower()}")
+    before = dict(os.environ)
+    for socket in (True, False):
+        app = build_app(teams_agent(ws, tmp_path), socket_mode=socket)
+        assert isinstance(app, _sdk()[0].App)
+    assert dict(os.environ) == before  # the SDK's own .env loading is undone

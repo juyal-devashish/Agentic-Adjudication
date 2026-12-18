@@ -4,13 +4,17 @@ posts `Outgoing` as an Adaptive Card in the message's thread.
 
 The SDK is imported here only, and only when the bot runs (`build_app`), so tests and the
 other processes never need it configured. Its credentials come from the environment, as
-`teams app create` writes them: CLIENT_ID, CLIENT_SECRET, TENANT_ID.
+`teams app create` writes them: CLIENT_ID, CLIENT_SECRET, TENANT_ID. The SDK would load
+the nearest `.env` into the environment when imported; `_sdk()` undoes that, so settings
+and secrets come only from the environment the bot was started with.
 """
 
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
+import os
 from typing import Any
 
 from adjud.teams_app.agent import Incoming, Outgoing, TeamsAgent
@@ -49,25 +53,36 @@ def card(out: Outgoing) -> Any:
                         actions=[OpenUrlAction(url=out.url, title="Open in the app")])  # fmt: skip
 
 
+def _sdk() -> tuple[Any, Any]:
+    """The SDK's `apps` and `api` modules, imported without the `.env` it loads on import
+    (`load_dotenv(find_dotenv(usecwd=True))` in microsoft_teams.apps)."""
+    before = dict(os.environ)
+    try:
+        apps = importlib.import_module("microsoft_teams.apps")
+        api = importlib.import_module("microsoft_teams.api")
+    finally:
+        os.environ.clear()
+        os.environ.update(before)
+    return apps, api
+
+
 def build_app(agent: TeamsAgent, *, socket_mode: bool) -> Any:
     """The Teams SDK app with the Agent on every message. `socket_mode`: the bot dials
     Teams (preview, development only: no public endpoint or tunnel); else it serves
     /api/messages on PORT (3978) behind a public HTTPS address."""
-    from microsoft_teams.api import MessageActivity, MessageActivityInput, TypingActivityInput
-    from microsoft_teams.apps import ActivityContext, App, ErrorEvent
-
-    app = App(socket_mode=True) if socket_mode else App()
+    apps, api = _sdk()
+    app = apps.App(socket_mode=True) if socket_mode else apps.App()
 
     @app.on_message
-    async def on_message(ctx: ActivityContext[MessageActivity]) -> None:
+    async def on_message(ctx: Any) -> None:
         msg = incoming(ctx.activity.strip_mentions_text())
-        await ctx.send(TypingActivityInput())
+        await ctx.send(api.TypingActivityInput())
         out = await asyncio.to_thread(agent.handle, msg)  # the Agent's turn blocks
         if out is not None:
-            await ctx.reply(MessageActivityInput().add_card(card(out)))
+            await ctx.reply(api.MessageActivityInput().add_card(card(out)))
 
     @app.event("error")
-    async def on_error(event: ErrorEvent) -> None:
+    async def on_error(event: Any) -> None:
         log.error("Teams app error: %s", type(event.error).__name__)
 
     return app
