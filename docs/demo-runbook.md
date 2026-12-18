@@ -14,7 +14,7 @@ Names only; copy `.env.example` to `.env` and fill in the values.
 | `ANTHROPIC_WORKSPACE_ID` | Leave it out unless the key needs a workspace named on every request |
 | `ADJUD_AI_MODE` | `live` (calls Claude) or `replay` (recorded answers, no API calls) |
 | `ADJUD_AGENT_MODE` | `live`, so the Slack Agent answers with Claude |
-| `NOTIFY_CHANNELS` | `outbox,smtp,slack` while the Slack trial lasts. Without Slack: `console,smtp`, or `teams,email,console` once Teams is set up ([teams-outlook-requirements.md](teams-outlook-requirements.md)). Every notice is then also in `data/outbox/console.log` |
+| `NOTIFY_CHANNELS` | `outbox,smtp,slack,teams` to show Slack and Teams together; `outbox,smtp,teams` once Slack is gone; `console,smtp` with neither ([teams-outlook-requirements.md](teams-outlook-requirements.md)). Every notice is then also in `data/outbox/console.log` |
 | `TEAMS_WEBHOOK_URL`, `EMAIL_TRANSPORT`, `EMAIL_FLOW_URL`, `EMAIL_REDIRECT_TO` | Teams and Outlook (P-63); section 4 of the requirements. Keep `EMAIL_REDIRECT_TO` on your own address for any real mail |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | In Docker: `mailpit`, `1025`. Without Docker: `localhost` |
 | `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN` | The demo workspace's tokens (`xoxb-…`, `xapp-…`) |
@@ -91,6 +91,17 @@ Run the same case through both to show the difference: in CARD02 the case goes s
 
 Afterwards, optionally: `docker compose run --rm runner python -m tools.verify_log` (all logs verified) and `docker compose run --rm runner python -m tools.notify_parity` (ends *CLEAN*).
 
+### Teams notices (P-63, confirmed 18 Dec 2026)
+
+**Once, in Teams with a Tech Observer work account** (a personal Microsoft account can't: Power Automate dropped them in July 2025):
+1. Create a private team (here *AI Adjudication demo*) with only the people running the demo. Everyone in the channel sees every card, including the Safety Specialist's Quality Check link.
+2. On the channel's **⋯**, choose **Workflows**, then the template **Send webhook alerts to a channel**. Name it, pick the team and channel, then **Add workflow**, and copy the URL. Treat it as a password.
+3. In `.env`: `TEAMS_WEBHOOK_URL=<the URL>`, `EMAIL_REDIRECT_TO=<your address>`, and `teams` in `NOTIFY_CHANNELS`. Then `docker compose --profile slack --profile mail up -d --force-recreate web runner slack ui`. The runner log says `notices go out through teams` for each study.
+
+**To show it:** move any case one step (for example the site uploads a document). A card arrives in the channel within about 10 s: the task, *For:* the person, the case and *Open*. On the case's Record, the notice shows *Sent* under Teams, e-mail and Slack. Cards' *Open* links go to `APP_BASE_URL`, so they open only on the machine running the demo unless that is a URL others can reach.
+
+**If a card doesn't arrive:** the case's Record shows *Failed* with the reason (for example `Teams HTTP 401` for a wrong URL, `HTTP 404` for a deleted flow). Microsoft accepts a post before it builds the card, so a *Sent* notice with no card means the flow itself failed: open **Workflows → Adjudication notices → run history** in Teams.
+
 ## 4. If something fails during the demo
 
 | Symptom | Do this |
@@ -119,4 +130,5 @@ More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-w
 - **Site originals sent in Slack stay in Slack** (demo only; the app cannot delete them).
 - **Adjudicator channels match the slots only when DEMO01-0001 is the first case assigned after a reset**, and when the Data Manager chooses Adjudicator A before Adjudicator B.
 - **Study configuration (P-69, 17 Dec 2026).** One person publishes a version, with a reason; there is no second approver or effective date yet (open questions in [study-configuration.md](study-configuration.md)). A connected EDC (Medidata Rave, another API) is a stub that answers with the synthetic EDC. Turning AI on only allows it: the server's `ADJUD_AI_MODE` still decides between recorded and live answers. A study with no published version runs exactly as before.
-- **Not built:** Teams, a live EDC connection, single sign-on, DICOM redaction, and the three-container AWS layout ([architecture.md](architecture.md) describes it; no code yet).
+- **Teams posts to one shared channel** (18 Dec 2026), not to each person's chat: production would post each card to its person's chat with the Flow bot (requirements, section 2). A notice whose 3 Teams tries failed is not sent again once the URL is fixed.
+- **Not built:** a live EDC connection, single sign-on, DICOM redaction, and the three-container AWS layout ([architecture.md](architecture.md) describes it; no code yet).
