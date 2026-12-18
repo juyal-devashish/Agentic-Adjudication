@@ -1,4 +1,4 @@
-"""The Agent in Microsoft Teams (plan P-71, ADR 0006): whom it acts as ("act as" per chat
+"""The Agent in Microsoft Teams (plan P-71, ADR 0011): whom it acts as ("act as" per chat
 or channel, else `teams_user_id`), one reply per message, the PHI gate on every reply, the
 answer from code without AI, files not taken, the conversation log and its verification,
 and the SDK side (an activity read, a reply card built).

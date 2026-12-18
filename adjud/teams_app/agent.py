@@ -1,4 +1,4 @@
-"""The Agent in Microsoft Teams (plan P-71, ADR 0006): the Slack Agent's conversation, in
+"""The Agent in Microsoft Teams (plan P-71, ADR 0011): the Slack Agent's conversation, in
 Teams, with the same rules and the same parts.
 
 A person writes to the bot in a 1:1 chat, or in a channel of the demo team; the Agent

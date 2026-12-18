@@ -54,6 +54,21 @@ services:
     environment:
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8000}
 
+  # The Agent in Teams (P-71, ADR 0011): Socket Mode by default, so no port. Needs CLIENT_ID,
+  # CLIENT_SECRET and TENANT_ID in .env (written by `teams app create --env .env`).
+  #   docker compose --profile teams up
+  teams:
+    build: .
+    command: python -m adjud.teams_app
+    profiles: ["teams"]
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8000}
+
   # Optional local mailbox for e-mail notifications (plan P-29):
   #   docker compose --profile mail up      then set SMTP_HOST=mailpit, SMTP_PORT=1025 in .env
   # Web inbox on http://localhost:8025

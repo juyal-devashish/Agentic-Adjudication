@@ -1,4 +1,4 @@
-"""Run the Agent in Microsoft Teams (plan P-71, ADR 0006).
+"""Run the Agent in Microsoft Teams (plan P-71, ADR 0011).
 
     uv run --env-file .env python -m adjud.teams_app
 
