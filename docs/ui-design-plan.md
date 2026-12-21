@@ -30,7 +30,7 @@ One family: **Public Sans**, the US Web Design System typeface drawn for governm
 
 ### Layout
 
-The case is a folder on a desk. The sidebar is the folder tab (who you are, which case). The main area is the case sheet, left-aligned, max ~1400 px, with no horizontal scrolling at 1366x768. A case's heading is its ID, with its status and study beside it after thin rules. Roles that may read files get a files panel on the right of every case tab:
+The case is a folder on a desk. The sidebar is the folder tab (who you are, which case). The main area is the case sheet, left-aligned and as wide as the window (prose keeps its own ~72-character measure), with no horizontal scrolling at 1366x768. A case's heading is its ID, with its status and study beside it after thin rules. Roles that may read files get a files panel on the right of every case tab:
 
 ```text
 ┌ folder (sidebar) ─┐ ┌ case sheet ─────────────────────────────────────────────┐

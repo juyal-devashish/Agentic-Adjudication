@@ -172,7 +172,6 @@ p {
   background: var(--sheet);
   border: 1px solid var(--rule);
   border-top: 4px solid var(--signal);
-  max-width: 1400px;
   padding: var(--space-5) var(--space-6) var(--space-6);
   margin: var(--space-4);
 }
