@@ -198,7 +198,7 @@ One stop, one signature: the Safety Specialist passes the Quality Check with the
 | --- | --- | --- | --- | --- |
 | NOT-01 | When a step in the notification matrix occurs, the system shall send a notice that says what to do next. | M | R1 | ✔ |
 | NOT-02 | The system shall send e-mails without PHI or clinical content: case, task and link. Where QA and the DPO approve extra non-PHI fields, the system shall add them. | M | R1 | ✔ |
-| NOT-03 | When an internal user is notified, the system shall also post the notice in chat, without PHI. | M | R1 | ◐ Slack |
+| NOT-03 | When an internal user is notified, the system shall also post the notice in chat, without PHI. | M | R1 | ◐ Teams |
 | NOT-04 | The system shall notify sites by e-mail. | M | R1 | ✔ |
 | NOT-05 | The system shall log each delivery attempt. If a delivery fails, then the system shall retry it without blocking the workflow. | M | R1 | ✔ |
 | NOT-06 | The system shall show the same task list in the app and in chat. | M | R1 | ✔ |
@@ -211,7 +211,7 @@ Should for Release 1. If built, CHT-02 to CHT-05 are Must.
 
 | ID | Requirement | Pri | Stage | PoC |
 | --- | --- | --- | --- | --- |
-| CHT-01 | Where enabled, the system shall give each internal user an assistant that acts as them, with their access only. | S | R1 | ✔ Slack |
+| CHT-01 | Where enabled, the system shall give each internal user an assistant that acts as them, with their access only. | S | R1 | ✔ Teams |
 | CHT-02 | The system shall enforce the assistant's role limits in code. | M | R1 | ✔ |
 | CHT-03 | The system shall let the assistant do unsigned steps only, and link to the app for every signature. | M | R1 | ✔ |
 | CHT-04 | When the assistant replies, the system shall check the reply for PHI. If PHI is found, then the system shall hold the reply and link to the app. | M | R1 | ✔ |
@@ -354,6 +354,6 @@ Timeline: a working model is the target for December 2026, before the testing ph
 
 ## Appendix B. Not carried over from the PoC
 
-- **Replaced:** Streamlit, file storage, the single runner, the demo Slack app, demo passwords and simulated roles.
+- **Replaced:** Streamlit, file storage, the single runner, the demo Teams bot, demo passwords and simulated roles.
 - **Demo only:** Acting As, character channels, the demo reset, the mock EDC pull, simulated AI, originals in chat, Flow 3 answer sets, the synthetic-data banner.
 - **Kept as a test tool:** AI replay.

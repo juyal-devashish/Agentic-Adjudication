@@ -131,7 +131,7 @@ blocked when:
 - AI is off for the study;
 - a limit is 0;
 - or the month's calls or tokens have reached a limit (for the study, or for the person a
-  Slack Agent turn acts for).
+  Agent turn acts for).
 
 A published "off" wins over `ADJUD_AI_MODE`. When a call is blocked:
 
@@ -143,7 +143,7 @@ A published "off" wins over `ADJUD_AI_MODE`. When a call is blocked:
 
 How the limits count:
 
-- Every ledger line now names its study, and a Slack Agent turn names its person.
+- Every ledger line now names its study, and an Agent turn names its person.
 - Calls and tokens count per calendar month (UTC), from the ledger.
 - Replayed answers count as calls, because they stand in for live ones. Blocked attempts don't
   count.

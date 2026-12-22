@@ -121,6 +121,7 @@ Change any of these by editing this table first.
 | P-70 | Nirav's open questions answered by assumption | Devashish (18 Dec 2026): build on best guesses instead of waiting. Where the specification speaks it decides: a configuration version needs **a second person's approval and an effective date** (CFG-02), the **CEC Coordinator** may assign by hand (ASN-02), two adjudicators stay (ADJ-14 allows one or two). Where it is silent, today's behaviour stays (whose AI limit, replay counted, AI mode from the server, no re-test of old records, fixed step order, no limit on moving cases). Two further guesses: the Safety Specialist **fills the safety assessment form** at the Quality Check stop under the same signature (P-66), and a case the "adjudication required?" rules say needs no adjudication **waits for the Safety Specialist's signature** to close (P-37) instead of closing by code. The dashboard tiles mean what P-68 says; every Teams notice goes to the one shared channel. Each assumption is listed for Nirav to overturn in [study-configuration.md](study-configuration.md) §6 | Devashish, 18 Dec 2026 (assumed, pending Nirav) |
 | P-71 | The Agent in Teams | Devashish (18 Dec 2026): assume a Teams app can be installed in the demo tenant and build the Slack Agent's conversation in Teams now. The same Agent, tools, PHI gate and unsigned-steps-only rule; each chat or channel acts for the person named by **act as** (one account plays every role, so roles and blinding are shown, not enforced); Socket Mode (preview) so no public address; no files; its own AI function `teams_agent` and logs under `data/teams/`. [ADR 0011](adr/0011-the-agent-in-teams-acts-as-a-person-named-in-the-chat.md) | Devashish, 18 Dec 2026 |
 | P-72 | The Streamlit fallback removed; the demo prepared for its final run | Devashish (22 Dec 2026): review the codebase for the final demo and deployment, remove the Streamlit UI if nothing depends on it, keep Slack's code but leave it out of the checks, leave the Teams work as it is. Deployment means the Docker Compose demo; the AWS layout stays on hold. Nothing in production imported the Streamlit UI, so it, its tests and its two dependencies went; its three backend checks became API or plain tests | Devashish, 22 Dec 2026 |
+| P-73 | Slack removed; Teams notices to each person's chat | Devashish (22 Dec 2026): remove every part of Slack, keeping or moving what the Agent in Teams and the app need; send notices as the bot to each person's own chat. The shared parts move to `adjud/agent/` (Tasks and cases, role tools, PHI gate). When the bot is registered, each card goes to every chat bound to its person with **act as**, which now records the chat's Teams address; anyone else's goes to the Workflows webhook. Old Slack records stay as history: still named in the timeline and still verified. [ADR 0012](adr/0012-teams-replaces-slack.md) |
 
 ## 5. How we work
 
@@ -549,6 +550,15 @@ Storage, intake, de-identification (text PDFs, spreadsheets, scans), site review
 - [x] Verified: the full suite and the kit; two new cases (CARD02-0005, NEURO03-0005) through Flows 1-4 in the rebuilt containers; every log verified and every case rebuilt
 
 **Done when:** `docker compose up --build` brings up the demo from the repository and a case completes Flows 1-4 in it.
+
+### Step 44 — Slack removed, Teams notices per chat (P-73) on branch `feat/teams-only`
+
+- [x] `adjud/slack_app/`, the `slack` Channel and service, `slack_agent` and its prompt, `slack-bolt`, `tools.notify_parity`, the Slack scripts, settings and documents removed; the shared parts in `adjud/agent/` with their tests
+- [x] Old Slack records kept as history: their timeline words, the `data/slack/` logs verified, the old PHI gate setting read
+- [x] *act as* keeps the chat's Teams address; the runner posts each person's card to their bound chats through the bot, else the webhook (`TeamsBotChannel`); the token goes only to the Bot Framework
+- [ ] Verified in the rebuilt containers: a notice in a bound Teams chat
+
+**Done when:** no code depends on Slack, the suite and the kit pass, and a notice reaches a chat bound with *act as*.
 
 ---
 

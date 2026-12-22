@@ -11,7 +11,7 @@ Guidance for AI coding agents (Claude Code, Codex, Cursor, etc.) working in this
 - Read the relevant spec section before changing behavior. If code and spec disagree, flag it; don't silently pick one.
 - Don't start UI polish before the store, workflow and their tests pass. Don't pull in the production stack from spec.md §8.3.
 
-Stack: Python 3.12, a web app (P-61: React + Vite + TypeScript + Mantine in `web/`, built with Node 22; FastAPI + uvicorn for its API in `adjud/api/`), Pydantic + jsonschema, PyYAML, filelock, PyMuPDF, Tesseract via pytesseract, Microsoft Presidio + spaCy English model, bcrypt, Faker, pytest, Docker Compose, SMTP via `smtplib` (Mailpit or Outlook for the demo), Anthropic Python SDK (version pinned, used only through the gateway), Slack Bolt for Python (`slack_bolt`, pinned, used only from `adjud/slack_app/`), the Teams SDK for Python (`microsoft-teams-apps`, pinned, used only from `adjud/teams_app/`), httpx for Microsoft Graph and Teams Workflows (only from `adjud/microsoft.py`). **No database server, no queue broker, no cloud service** (exceptions: a Slack app for notices, tasks and the Slack Agent, never PHI or signatures, ADR 0003, ADR 0005; and Microsoft 365 for notices only, Teams through a Workflows webhook and Outlook through Graph or a flow, P-63; and a Teams bot registration for the Agent in Teams, under the Slack rules, P-71, ADR 0011).
+Stack: Python 3.12, a web app (P-61: React + Vite + TypeScript + Mantine in `web/`, built with Node 22; FastAPI + uvicorn for its API in `adjud/api/`), Pydantic + jsonschema, PyYAML, filelock, PyMuPDF, Tesseract via pytesseract, Microsoft Presidio + spaCy English model, bcrypt, Faker, pytest, Docker Compose, SMTP via `smtplib` (Mailpit or Outlook for the demo), Anthropic Python SDK (version pinned, used only through the gateway), the Teams SDK for Python (`microsoft-teams-apps`, pinned, used only from `adjud/teams_app/`), httpx for Microsoft Graph, Teams Workflows and the bot's notices (only from `adjud/microsoft.py`). **No database server, no queue broker, no cloud service** (exceptions: Microsoft 365 for notices, Teams through the bot or a Workflows webhook and Outlook through Graph or a flow, P-63, P-73; and a Teams bot registration for the Agent in Teams, never PHI or signatures, P-71, ADR 0005, ADR 0011, ADR 0012).
 
 ## Working style
 
@@ -54,8 +54,8 @@ Stack: Python 3.12, a web app (P-61: React + Vite + TypeScript + Mantine in `web
 - **Sign and submit** is possible only when every file has passed verification. Signed submissions are immutable.
 - The Flow 2 handoff manifest lists only redacted files and source snapshots with hashes, never anything from `documents/original/`. Flow 2 reads only that manifest. The Flow 3 manifest likewise lists only the dossier, narrative and QC results with hashes.
 - E-mail and Teams notifications contain no clinical content: case ID, task and link only, written once in `adjud/message.py`. A link to a page with the Narrative goes only to a Safety Specialist (P-63). Webhook URLs and Microsoft secrets come from the environment only and are never logged.
-- **Slack carries anything without PHI, nothing with PHI** (ADR 0005, plan P-58). PHI is what de-identification removes under the study's `deid_policy.yaml`. Never anything from `documents/original/` or an unverified file in Slack (one demo exception: a site's own originals attached in Slack stay there). Every text the Slack Agent posts passes the deterministic PHI gate (`adjud/slack_app/phi_gate.py`) first; a held reply says so and links to the app. The Agent in Teams (`adjud/teams_app/`, P-71, ADR 0011) follows the same rules with the same gate and tools, takes no files, and logs to `data/teams/`.
-- **The Slack Agent acts for one person** (P-58): Claude through the gateway only, with that role's tools (`adjud/slack_app/agent_tools.py`), which enforce in code what the person sees in the app; never only in the prompt. It does only unsigned steps; every signed step is an *Open in the app* button. Every turn goes to the hash-chained `data/slack/conversations.jsonl`; its actions are ordinary case events as that person.
+- **Teams carries anything without PHI, nothing with PHI** (ADR 0005, ADR 0012, plan P-58, P-73). PHI is what de-identification removes under the study's `deid_policy.yaml`. Never anything from `documents/original/` or an unverified file in Teams; the Agent takes no files. Every text the Agent in Teams posts passes the deterministic PHI gate (`adjud/agent/phi_gate.py`) first; a held reply says so and links to the app.
+- **The Agent in Teams acts for one person** (P-58, P-71, ADR 0011): Claude through the gateway only, with that role's tools (`adjud/agent/tools.py`), which enforce in code what the person sees in the app; never only in the prompt. It does only unsigned steps; every signed step is an *Open in the app* button. Every turn goes to the hash-chained `data/teams/conversations.jsonl`; its actions are ordinary case events as that person.
 - Study behavior changes by editing config in `data/config/`, not code.
 
 **Data and privacy**
@@ -71,12 +71,12 @@ Stack: Python 3.12, a web app (P-61: React + Vite + TypeScript + Mantine in `web
 
 **AI calls**
 - All calls go through `adjud/ai/gateway.py`. No other module imports the Anthropic SDK.
-- The mode (`off` / `replay` / `live`; per function under `ai.modes`, so the Slack Agent can run `live` while the Quality Check agents replay; `ADJUD_AI_MODE` and `ADJUD_AGENT_MODE` override), the per-function switches, the pinned model (a small model by default) and the gate thresholds live in `study.yaml`; prompts are versioned files in `adjud/ai/prompts/`. Don't hard-code any of them elsewhere. `live` without a key falls back to `off` and says so.
+- The mode (`off` / `replay` / `live`; per function under `ai.modes`, so the Agent in Teams can run `live` while the Quality Check agents replay; `ADJUD_AI_MODE` and `ADJUD_AGENT_MODE` override), the per-function switches, the pinned model (a small model by default) and the gate thresholds live in `study.yaml`; prompts are versioned files in `adjud/ai/prompts/`. Don't hard-code any of them elsewhere. `live` without a key falls back to `off` and says so.
 - Replay outputs written by hand are labelled *simulated* in events and in the UI until real outputs are recorded.
 - Log tokens and cost for every call in `data/ai/usage.jsonl`; respect the budget cap in `study.yaml`.
 - The API key comes only from an environment variable. Never write it to `data/`, logs or the repository.
 - Validate every output against its JSON schema, up to 2 retries, then continue without AI and tell the user. Verify citations in code; mark unverifiable findings "unverified".
-- Save every call to `cases/<id>/ai/` (function, mode, model, prompt version, input hash, output, valid, tokens, cost, latency), including failures, refusals and timeouts; a Slack Agent turn about no case goes to `data/ai/calls/<date>/`, referenced from its ledger line. Never drop them. The gate result is an event, and so is any human override.
+- Save every call to `cases/<id>/ai/` (function, mode, model, prompt version, input hash, output, valid, tokens, cost, latency), including failures, refusals and timeouts; an Agent turn about no case goes to `data/ai/calls/<date>/`, referenced from its ledger line. Never drop them. The gate result is an event, and so is any human override.
 - Ask before running anything that makes more than ~10 real API calls (e.g. `tools/deid_check.py` with AI-1 on).
 
 **Code hygiene**
@@ -103,7 +103,6 @@ Python 3.12 managed by `uv` (P-08 in the plan). Tools run as modules from the re
 | Single kit test case | `uv run python -m pytest -p tests.kit_plugin data/flow1-testkit/tests -k "int04"` |
 | Lint / format | `uv run ruff check .` / `uv run ruff format .` |
 | Verify hash chains and file hashes | `uv run python -m tools.verify_log` |
-| Compare the outbox with what Slack confirmed (P-54 reliability bar) | `uv run python -m tools.notify_parity` |
 | Rebuild all `case.json` from event logs (`--check` to compare only) | `uv run python -m tools.rebuild_state` |
 | Measure de-identification on the kit corpus with the kit's harness and gate (~30 s; real API calls if AI-1 is on: ask first) | `uv run python -m tools.deid_check` |
 | Run only our pipeline over the kit corpus (outputs + per-file reports) | `uv run python -m tools.run_corpus` |

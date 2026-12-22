@@ -50,7 +50,7 @@ I checked the Microsoft sources listed in section 6 on **15 Dec 2026**.
   - The flow is owned by a service account, not a person.
   - It is limited to callers in the tenant, so the app sends a token: `TEAMS_WEBHOOK_AUTH=entra`, using the same app registration.
   - It posts each card to the person's own chat with the Flow bot instead of a shared channel. The card goes to one person, so the Safety Specialist's narrative link isn't visible to a channel.
-- **The Teams assistant later:** what the Slack Agent does today (conversations and tasks in chat) needs a custom Teams app with a bot. That is the IT doc's "Approve a custom Teams app". Notices don't need it.
+- **The Teams assistant:** built and registered on 22 Dec 2026 (P-71, ADR 0011): a custom Teams app with a bot, the IT doc's "Approve a custom Teams app". With it registered, each person's notices go to the Teams chats bound to them with *act as* (P-73); the webhook stays for everyone else. Notices alone don't need it.
 
 ## 3. What we need from IT (Shakti Kant)
 
@@ -61,7 +61,7 @@ I checked the Microsoft sources listed in section 6 on **15 Dec 2026**.
 | 3 | A **shared mailbox**, e.g. `adjudication-notices@tech-observer.com` | Notices come from one project address, not a person. No licence is needed up to 50 GB |
 | 4 | An **app registration** in Entra ID (tenant ID, client ID, and a client secret or certificate, sent outside e-mail) that may send mail **only as that shared mailbox**: Exchange Online *RBAC for Applications* (`New-ServicePrincipal`, a management scope on the mailbox, `New-ManagementRoleAssignment -Role "Application Mail.Send"`) | Graph `sendMail` for production. Microsoft calls Application Access Policies legacy. Mail.Send must **not** also be granted tenant-wide in Entra, because the two grants combine and the mailbox limit stops working |
 | 5 | Optional: limit the flows to "Any user in my tenant" or "Specific users", with the app's service principal allowed | Without this, the flow URL is the only protection. With it, the app signs in with item 4's registration |
-| 6 | Later, for the Teams assistant: approve a **custom Teams app** and an **Azure Bot** resource | Conversations with the assistant in Teams, as Slack has now. Not needed for notices |
+| 6 | Later, for the Teams assistant: approve a **custom Teams app** and an **Azure Bot** resource | Conversations with the assistant in Teams (done for the demo, 22 Dec 2026, with a Teams-managed app). Not needed for notices |
 
 Not requested: SMTP AUTH with a password, which Microsoft turns off by default at the end of December 2026, and an SMTP relay, which needs a static IP. Entra ID sign-in (SSO) isn't needed for testing.
 
@@ -71,7 +71,7 @@ All values go in `.env` only; `.env.example` lists the names. They are never com
 
 | Setting | Meaning |
 |---|---|
-| `NOTIFY_CHANNELS` | `console`, `email`, `teams`, `slack`, comma-separated. Empty: `console`, plus `email` when `SMTP_HOST` is set. Slack only when listed |
+| `NOTIFY_CHANNELS` | `console`, `email`, `teams`, comma-separated. Empty: `console`, plus `email` when `SMTP_HOST` is set |
 | `TEAMS_WEBHOOK_URL`, `TEAMS_WEBHOOK_AUTH` | The Workflows flow's URL (a secret). `entra` when the flow accepts tenant callers only |
 | `EMAIL_TRANSPORT` | `smtp` (default), `graph` or `flow` |
 | `EMAIL_REDIRECT_TO` | Testing: every e-mail goes to this address, and every Teams card is addressed to it |
