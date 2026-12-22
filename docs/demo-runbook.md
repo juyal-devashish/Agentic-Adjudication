@@ -113,7 +113,7 @@ Afterwards, optionally: `docker compose run --rm runner python -m tools.verify_l
 **Once, in Teams with a Tech Observer work account** (a personal Microsoft account can't: Power Automate dropped them in July 2025):
 1. Create a private team (here *AI Adjudication demo*) with only the people running the demo. Everyone in the channel sees every card, including the Safety Specialist's Quality Check link.
 2. On the channel's **⋯**, choose **Workflows**, then the template **Send webhook alerts to a channel**. Name it, pick the team and channel, then **Add workflow**, and copy the URL. Treat it as a password.
-3. In `.env`: `TEAMS_WEBHOOK_URL=<the URL>`, `EMAIL_REDIRECT_TO=<your address>`, and `teams` in `NOTIFY_CHANNELS`. Then `docker compose --profile slack --profile mail up -d --force-recreate web runner slack ui`. The runner log says `notices go out through teams` for each study.
+3. In `.env`: `TEAMS_WEBHOOK_URL=<the URL>`, `EMAIL_REDIRECT_TO=<your address>`, and `teams` in `NOTIFY_CHANNELS`. Then `docker compose --profile slack --profile mail up -d --force-recreate web runner slack`. The runner log says `notices go out through teams` for each study.
 
 **To show it:** move any case one step (for example the site uploads a document). A card arrives in the channel within about 10 s: the task, *For:* the person, the case and *Open*. On the case's Record, the notice shows *Sent* under Teams, e-mail and Slack. Cards' *Open* links go to `APP_BASE_URL`, so they open only on the machine running the demo unless that is a URL others can reach.
 
