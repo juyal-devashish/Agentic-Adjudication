@@ -25,7 +25,8 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     bot, app_token = os.environ.get("SLACK_BOT_TOKEN"), os.environ.get("SLACK_APP_TOKEN")
     if not bot or not app_token:
-        print("Set SLACK_BOT_TOKEN and SLACK_APP_TOKEN (see docs/demo-guide.md).", file=sys.stderr)
+        print("Set SLACK_BOT_TOKEN and SLACK_APP_TOKEN (docs/slack-demo-runbook.md).",
+              file=sys.stderr)  # fmt: skip
         return 1
     logging.getLogger("adjud.slack_app").info(
         "ANTHROPIC_API_KEY %s", "set" if os.environ.get("ANTHROPIC_API_KEY") else
