@@ -13,8 +13,8 @@ from adjud.integrity import verify_all
 from adjud.paths import DataPaths
 from adjud.rules import evaluate
 from adjud.study_config import ConfigRefused, ConfigStore, StudyConfig, defaults, pinned_version
+from tests.committed_config import ROOT
 from tests.conftest import FakeClock
-from tests.test_ui import ROOT
 
 DBP = "dbp.omar"
 ADMIN = "admin.lena"

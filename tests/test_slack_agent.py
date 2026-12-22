@@ -170,8 +170,8 @@ def test_with_the_agents_ai_off_code_answers_with_the_persons_tasks(ws):
     assert post["blocks"][0]["text"]["text"] == NO_AI
     urls = [e["url"] for b in post["blocks"] for e in
             (b.get("elements") or [b.get("accessory") or {}]) if e.get("url")]  # fmt: skip
-    assert "http://localhost:8501/documents?role=site&user=site101.coord&case=DEMO01-0001" in urls
-    assert "http://localhost:8501/documents?role=site&user=site101.coord" in urls
+    assert "http://localhost:8000/documents?role=site&user=site101.coord&case=DEMO01-0001" in urls
+    assert "http://localhost:8000/documents?role=site&user=site101.coord" in urls
     entry = log_of(ws.paths)[-1]
     assert (entry["source"], entry["mode"], entry["outcome"]) == ("code", "off", "posted")
     ws.people.act_as(ME, "dm.dana")  # the data manager's import button works in the DM too

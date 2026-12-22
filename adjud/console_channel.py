@@ -22,7 +22,7 @@ log = logging.getLogger("adjud.console")
 class ConsoleChannel:
     outbox: Path  # the data folder's outbox/
     config_dir: Path
-    base_url: str = "http://localhost:8501"
+    base_url: str = "http://localhost:8000"
     clock: Clock = field(default=utc_now)
     name: str = CONSOLE
 

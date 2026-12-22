@@ -183,7 +183,7 @@ def test_the_data_manager_assigns_in_the_web_app_and_others_cannot(ready):
 
 
 def test_the_study_config_names_the_data_manager_as_the_assigner():
-    from tests.test_ui import ROOT
+    from tests.committed_config import ROOT
 
     study = yaml.safe_load((ROOT / "data/config/DEMO01/study.yaml").read_text())
     assert study["adjudication"]["safety_specialist_assigns"] is False

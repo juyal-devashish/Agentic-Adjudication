@@ -61,7 +61,7 @@ docker compose --profile slack --profile mail up -d
 
 Then open these:
 
-- **The app:** <http://localhost:8501>
+- **The app:** <http://localhost:8000>
 - **E-mail (Mailpit):** <http://localhost:8025>
 - **Slack:** your demo workspace, with the eight character channels starred (section 3).
 

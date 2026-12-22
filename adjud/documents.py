@@ -333,11 +333,3 @@ class DocumentProcessor:
         last = next((e["type"] for e in reversed(self.store.events(case_id))
                      if e["type"] in causes), None)  # fmt: skip
         return last in ("redactions.changed", "document.deleted")
-
-    def run_pending(self) -> list[str]:
-        """Process every case waiting in DEIDENTIFYING. Returns the case ids processed."""
-        done = []
-        for cs in self.store.list_case_states(State.DEIDENTIFYING):
-            self.process_case(cs.case_id)
-            done.append(cs.case_id)
-        return done

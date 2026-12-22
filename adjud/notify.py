@@ -46,7 +46,7 @@ TEMPLATES = {
     "readjudication_started": "Re-adjudication started",
 }
 
-# Where a person lands from an e-mail, by role (pages registered in ui/app.py).
+# Where a person lands from an e-mail, by role.
 ROLE_LANDING = {"adjudicator": "adjudicate", "cec_coordinator": "record"}
 
 
@@ -55,7 +55,7 @@ def link(
 ) -> str | None:
     """Deep link into the UI for the recipient: a site lands on the case's documents, a
     role on the case record (or on `page`), one person (with their `role`) on their own
-    page for the case (ui/app.py reads role, user and case from the query string). A
+    page for the case (the web app reads role, user and case from the query string). A
     mailbox gets no link."""
     if to.startswith("mailbox:") or not (case_id or page):
         return None

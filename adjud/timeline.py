@@ -1,6 +1,6 @@
 """The audit trail in words, and what each person may see of it.
 
-One place for both UIs (the Streamlit case record and the web app): the event wording, who
+One place for the case record: the event wording, who
 did it, and the blinding filter. A site sees nothing of Flows 3–4 (ACC-04, P-45); an
 adjudicator sees only the Flows 3–4 notifications addressed to them (ACC-02). Shown, not
 enforced: roles are simulated in this demo."""

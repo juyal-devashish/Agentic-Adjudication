@@ -1,7 +1,6 @@
 """Flow 1 in the web app: the data manager's AE import, and a case's documents (upload,
 review of the redacted pages, corrections with reasons, Sign and submit). Each route calls
-the same function as the Streamlit page it replaces (ui/views/edc_input.py,
-ui/views/site_documents.py). Only redacted output is ever served; nothing from
+the same adjud function as the earlier UI did. Only redacted output is ever served; nothing from
 documents/original/."""
 
 from __future__ import annotations

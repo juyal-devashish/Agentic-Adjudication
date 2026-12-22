@@ -83,7 +83,7 @@ ROLE_NAMES = {  # in demo order; the first is where the app opens (on AE import)
     "adjudicator": "Adjudicator",
 }
 # The web app also has the study set-up roles, who build the AE forms and see no case (P-62;
-# their access is in adjud/roles.py, P-65). Not in ROLE_NAMES: Streamlit has no page for them.
+# their access is in adjud/roles.py, P-65). Not in ROLE_NAMES: they work on no case.
 WEB_ROLE_NAMES = {
     **ROLE_NAMES,
     "study_admin": "Study Administrator",
@@ -96,18 +96,6 @@ def names_role(name: str, role_words: str) -> bool:
     the demo people are named by role, so a label need not repeat it."""
     return bool(role_words) and role_words.casefold() in name.casefold()
 
-
-# Every page of the app: key (the URL path) -> file, menu title and icon. app.py registers
-# them all; a view opens one by its file (st.switch_page).
-PAGES = {
-    "import": ("views/edc_input.py", "AE import", ":material/move_to_inbox:"),
-    "documents": ("views/site_documents.py", "Documents", ":material/description:"),
-    "qc": ("views/quality_check.py", "Quality check", ":material/rule:"),
-    "assignments": ("views/assignments.py", "Assignments", ":material/assignment_ind:"),
-    "adjudicate": ("views/adjudication.py", "Adjudication", ":material/gavel:"),
-    "committee": ("views/committee.py", "Committee", ":material/groups:"),
-    "record": ("views/results.py", "Case record", ":material/fact_check:"),
-}
 
 # The pages each role works on, its landing page first. Case record is read-only for all.
 # Each role lands on the page of its own work, with its tasks listed at the top; work
@@ -315,7 +303,7 @@ def import_summary(rep: dict) -> str:
     return f"Imported {rep['file']}: {parts[0]}" + (f", {', '.join(counted)}." if counted else ".")
 
 
-# -- Shared with ui/theme.py: the lifecycle rail, status inks and values in words ---------
+# -- The lifecycle rail, status inks and values in words ---------------------------------
 
 LIFECYCLE = [
     (State.EVENT_CREATED, "Case created"),

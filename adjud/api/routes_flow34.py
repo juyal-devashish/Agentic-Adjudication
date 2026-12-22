@@ -1,7 +1,6 @@
 """Flows 3 and 4 in the web app: the Coordinator's assignments and re-adjudication, the
-adjudicator's blind review, the committee, and the outcome. Each route calls the same
-function as the Streamlit page it replaces (ui/views/assignments.py, adjudication.py,
-committee.py, results.show_adjudication). No AI takes part (P-49).
+adjudicator's blind review, the committee, and the outcome. Each route calls adjud.flow3
+and adjud.flow4. No AI takes part (P-49).
 
 Blinding is decided here, in the JSON: an adjudicator never gets another review's answers
 while the reviews are open (ACC-02), Adjudicator 3 gets no earlier answer, not even the
@@ -228,7 +227,7 @@ def _open_slots(rnd: Round, state: State) -> list[str]:
 
 
 def _shown_token(state: State, rnd: Round, free: list[str]) -> str:
-    """What the reassignment form showed (ui/views/assignments.py `shown`): if it changed
+    """What the reassignment form showed: if it changed
     before the click (a signature, another tab), the choice may name another review."""
     shown = [str(state), rnd.number, rnd.passes, dict(sorted(rnd.holders.items())),
              sorted(rnd.signed), free]  # fmt: skip

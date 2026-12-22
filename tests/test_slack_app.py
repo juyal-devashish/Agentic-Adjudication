@@ -164,7 +164,7 @@ def test_a_site_sees_its_own_cases_and_tasks_open_the_app(app, data):
     assert "Upload the documents" in r.last and "DEMO01-0001" in r.last
     assert "DEMO01-0002" not in r.last  # site 102's case
     button = next(b["accessory"] for b in r.sent[-1]["blocks"] if "accessory" in b)
-    assert button["url"] == ("http://localhost:8501/documents?role=site&user=site101.coord"
+    assert button["url"] == ("http://localhost:8000/documents?role=site&user=site101.coord"
                              "&case=DEMO01-0001")  # fmt: skip
     assert "Waiting for documents since" in command(h, client, "status 0001").last
     assert "Which case?" in command(h, client, "status 0002").last  # not theirs
@@ -180,7 +180,7 @@ def test_link_clicks_and_home_opening_are_handled(app, data):
             "user": {"id": ME},
             "actions": [
                 {
-                    "url": "http://localhost:8501/qc?role=safety_specialist&user=ss.anna&case=DEMO01-0001"
+                    "url": "http://localhost:8000/qc?role=safety_specialist&user=ss.anna&case=DEMO01-0001"
                 }
             ],
         },
@@ -254,7 +254,7 @@ def test_no_payload_carries_phi(data):
     users = directory(data.config, "DEMO01")
     for note in DeliveryLog(store).notes():
         who = for_whom(note["to"], people(note["to"], users), ws.people)
-        payloads.append(blocks.notice(note, who, "http://localhost:8501" + (note["link"] or "")))
+        payloads.append(blocks.notice(note, who, "http://localhost:8000" + (note["link"] or "")))
     assert "DEMO01-0001" in json.dumps(payloads)  # the check is over real payloads
     assert not phi_in(payloads)
 
@@ -332,7 +332,7 @@ def test_the_data_manager_sees_how_many_records_are_not_a_case(app, data):
     row = next(b for b in home["blocks"] if "not a case" in json.dumps(b))
     assert row["text"]["text"] == "1 record is not a case. The reasons are on AE import."
     assert row["accessory"]["text"]["text"] == "Open AE import"
-    assert row["accessory"]["url"] == "http://localhost:8501/import?role=data_manager&user=dm.dana"
+    assert row["accessory"]["url"] == "http://localhost:8000/import?role=data_manager&user=dm.dana"
     assert row["accessory"]["action_id"].startswith("open_app")
     command(h, client, "act-as safety")
     assert "not a case" not in json.dumps(client.published[-1]["view"])

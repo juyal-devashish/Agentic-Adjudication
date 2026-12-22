@@ -13,8 +13,10 @@ from adjud.api.app import WEB_DIST
 from adjud.flow3 import current_round
 from adjud.workflow import State
 from tests.test_ae_forms import demo, publish_generic  # noqa: F401 - fixture
-from tests.test_flow3 import answers
-from tests.test_ui_flow3 import reviewing  # noqa: F401 - fixture
+from tests.test_flow3 import (
+    answers,
+    reviewing,  # noqa: F401 - fixture
+)
 from tests.test_web_smoke import serving
 
 pytestmark = pytest.mark.skipif(not (WEB_DIST / "index.html").exists(), reason="web/dist not built")

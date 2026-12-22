@@ -15,9 +15,8 @@ from adjud.form_store import FormRefused, FormStore, library
 from adjud.integrity import verify_all
 from adjud.paths import DataPaths
 from adjud.runner import Runner
-from tests.committed_config import copy_config
+from tests.committed_config import ROOT, copy_config
 from tests.test_api import client
-from tests.test_ui import ROOT
 from tools.reset_demo import DEMO_AES, reset
 
 CID = "DEMO01-0001"  # AE-001, the clean MI case at site 101

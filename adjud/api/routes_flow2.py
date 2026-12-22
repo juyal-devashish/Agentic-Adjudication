@@ -1,9 +1,8 @@
 """Flow 2 in the web app: the Safety Specialist's Quality check (P-37, P-39), the one
 review stop. The checks, the AI Suggestion, the dossier and the narrative draft are ready
 before the Safety Specialist looks; one signature passes the QC with the narrative as
-edited, or sends a Site Query (ADR 0001). Each route calls the same adjud.flow2 function as
-ui/views/quality_check.py. Only the dossier and redacted files from the Flow 2 manifest
-are served; nothing from documents/original/."""
+edited, or sends a Site Query (ADR 0001). Each route calls adjud.flow2. Only the dossier
+and redacted files from the Flow 2 manifest are served; nothing from documents/original/."""
 
 from __future__ import annotations
 

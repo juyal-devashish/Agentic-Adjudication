@@ -43,7 +43,7 @@ def dm_lines(posts: list[dict]) -> list[tuple[str, str, str, str | None]]:
         who = re.search(r"For: (.+?)(?: \(|\n|$)", body).group(1)
         nxt = re.search(r"Next: (.+)", body).group(1)
         urls = [e["url"] for b in p["blocks"] if b["type"] == "actions" for e in b["elements"]]
-        page = urls[0].split("8501/")[1].split("?")[0] if urls else None
+        page = urls[0].split("8000/")[1].split("?")[0] if urls else None
         out.append((task, who, nxt, page))
     return out
 
@@ -326,7 +326,7 @@ def test_rahul_is_told_in_slack_when_ae_records_wait_and_imports_from_the_dm(tmp
     assert "For: Data Manager" in body and "Case -" not in body
     buttons = [e for b in dm["blocks"] if b["type"] == "actions" for e in b["elements"]]
     assert buttons[0]["action_id"] == "import_queued"  # done here, in Slack
-    assert buttons[1]["url"] == "http://localhost:8501/import?role=data_manager"
+    assert buttons[1]["url"] == "http://localhost:8000/import?role=data_manager"
     assert not store_cases(runner)  # nothing imported until the Data Manager clicks
 
     handlers = SlackHandlers(ws, SlackActionsLog(paths))

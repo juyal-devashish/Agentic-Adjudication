@@ -9,9 +9,9 @@ from adjud.documents import upload
 from adjud.paths import DataPaths
 from adjud.runner import Runner
 from adjud.workflow import State
+from tests.committed_config import ROOT
 from tests.test_api import CID, client
 from tests.test_flow3 import SITE, pdf
-from tests.test_ui import ROOT
 from tools.reset_demo import DEMO_AES, reset
 
 

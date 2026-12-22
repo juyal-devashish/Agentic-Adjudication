@@ -43,7 +43,7 @@ case "${1:-}" in
     command -v cloudflared > /dev/null || { echo "Install it first: brew install cloudflared"; exit 1; }
     curl -s localhost:8025 > /dev/null || echo "warning: Mailpit is not answering on :8025"
     stop
-    app=$(tunnel 8501 app)
+    app=$(tunnel 8000 app)
     mail=$(tunnel 8025 mail)
     APP_BASE_URL="$app" scripts/slack-demo.sh start
     nohup caffeinate -i -s > /dev/null 2>&1 &  # no idle sleep while sharing (on power)

@@ -354,9 +354,7 @@ def test_after_a_query_the_narrative_is_the_ai_draft_from_before_it(tmp_path, mo
     """Nirav's run (P-59): the Safety Specialist sends a query without editing the AI
     narrative; the site answers with a new document, for which no AI answer is recorded,
     so round 2 has only the study template. The Quality check page and the Slack notice
-    start from round 1's AI narrative, and the narrative box stays whatever the decision."""
-    from streamlit.testing.v1 import AppTest
-
+    start from round 1's AI narrative."""
     from adjud.flow2 import qc_drafts
     from adjud.slack_app.core import Workspace
     from adjud.slack_app.dm import NoticeDetail
@@ -371,25 +369,6 @@ def test_after_a_query_the_narrative_is_the_ai_draft_from_before_it(tmp_path, mo
     note = {"template": "qc_review_needed", "case_id": cid}
     said = NoticeDetail(Workspace(paths))(note) or ""
     assert "from before the query" in said and ai_text.splitlines()[0][:40] in said
-
-    at = AppTest.from_file(str(ROOT / "ui" / "app.py"), default_timeout=30)
-    at.session_state["role"], at.session_state["case_id"] = "safety_specialist", cid
-    at.run()
-    at.switch_page("views/quality_check.py")
-    at.run()
-    assert not at.exception, at.exception
-
-    def box() -> str:
-        return next(a for a in at.text_area if a.label == "Narrative").value
-
-    assert box() == ai_text  # shown before any decision
-    decision = next(r for r in at.radio if r.label == "Your decision")
-    decision.set_value("query").run()
-    assert box() == ai_text  # still there with "query" chosen
-    next(a for a in at.text_area if a.label == "Narrative").set_value("Kept edit.").run()
-    next(r for r in at.radio if r.label == "Your decision").set_value("pass").run()
-    assert box() == "Kept edit."  # back on "pass", the edit is there
-    assert qc_drafts(store, cid).narrative.strip() == "Kept edit."
 
 
 def test_a_carried_narrative_signed_unchanged_is_recorded_as_unchanged(tmp_path, monkeypatch):
@@ -415,3 +394,19 @@ def test_a_carried_edit_is_compared_with_the_draft_it_was_made_from(tmp_path, mo
     signed = next(e for e in store.events(cid) if e["type"] == "quality_check.signed")["data"]
     assert signed["source"] == "ai" and signed["edited"] is True  # edited from round 1's AI
     assert store.get_file(cid, signed["draft"]["path"]).decode() == ai_text
+
+
+def test_reset_keeps_corpus_metrics_and_stages_demo_files(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "config").symlink_to(ROOT / "data" / "config")
+    monkeypatch.setenv("ADJUD_DATA_DIR", str(data))
+    paths = DataPaths(data)
+    reset(paths, preload=True)
+    paths.metrics.mkdir(exist_ok=True)
+    (paths.metrics / "latest.json").write_text("{}")
+    reset(paths)
+    assert (paths.metrics / "latest.json").exists()
+    assert (data / "demo_uploads" / "inbox_files" / "01_initial.csv").exists()
+    assert (data / "demo_uploads" / "documents" / "DEMO01-101-0001_AE-001").is_dir()
+    assert not any(paths.inbox.iterdir())

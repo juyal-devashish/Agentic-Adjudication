@@ -190,7 +190,7 @@ class TeamsSettings:
         url = env.get("TEAMS_WEBHOOK_URL", "").strip()
         if not url:
             return None
-        base = (env.get("APP_BASE_URL") or "http://localhost:8501").rstrip("/")
+        base = (env.get("APP_BASE_URL") or "http://localhost:8000").rstrip("/")
         return cls(url, base, env.get("TEAMS_WEBHOOK_AUTH", "").strip().lower() == "entra")
 
 

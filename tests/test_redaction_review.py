@@ -14,8 +14,8 @@ from adjud.paths import DataPaths
 from adjud.runner import Runner
 from adjud.store import FileCaseStore
 from adjud.workflow import State
+from tests.committed_config import ROOT
 from tests.test_api import client, demo  # noqa: F401 - fixture
-from tests.test_ui import ROOT
 
 CID = "DEMO01-0001"  # site 101
 KIT = ROOT / "data" / "flow1-testkit"

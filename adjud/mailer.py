@@ -10,7 +10,7 @@ Microsoft Graph or a Power Automate flow (`adjud.microsoft`). The text comes fro
 SMTP settings, from the environment only (never written to data/ or the repository):
 
     SMTP_HOST, SMTP_PORT (587 = STARTTLS, 465 = TLS, other = plain, e.g. Mailpit 1025),
-    SMTP_USER, SMTP_PASSWORD, SMTP_FROM, APP_BASE_URL (default http://localhost:8501),
+    SMTP_USER, SMTP_PASSWORD, SMTP_FROM, APP_BASE_URL (default http://localhost:8000),
     EMAIL_REDIRECT_TO (or the older SMTP_REDIRECT_TO)   test: every message to this address
 
 `Mailer` is the e-mail Channel over SMTP with its Deliverer, as the runner used it before
@@ -35,7 +35,7 @@ from adjud.message import compose as compose_message
 from adjud.store import FileCaseStore
 
 ACTOR = "system:mailer"
-DEFAULT_BASE_URL = "http://localhost:8501"
+DEFAULT_BASE_URL = "http://localhost:8000"
 __all__ = [
     "MAX_ATTEMPTS",
     "EmailChannel",
@@ -209,10 +209,6 @@ class Mailer:
         )
         self.deliverer = Deliverer(self.store, self.config_dir, channel, ACTOR, clock=self.clock)
         self.log = self.deliverer.log
-
-    @property
-    def delivery_log(self) -> Path:
-        return self.log.path
 
     def attempts(self) -> dict[str, list[str]]:
         """Notification id -> e-mail statuses so far ("sent" / "failed")."""

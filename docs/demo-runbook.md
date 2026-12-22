@@ -1,6 +1,6 @@
 # Demo runbook: Flows 1 to 4 in Docker
 
-The short version for presenting. The full script, scene by scene, is [slack-demo-runbook.md](slack-demo-runbook.md) (steps 1 to 14). The talking points are in [demo-guide.md](demo-guide.md). Synthetic data only.
+The short version for presenting. The full script, scene by scene, is [slack-demo-runbook.md](slack-demo-runbook.md) (steps 1 to 14). Synthetic data only.
 
 Last checked on 11 Dec 2026: with live AI, Slack and Mailpit through the earlier Streamlit screens, and then through the new web app (P-61), served from the Docker image, with replay AI and no Slack. Both times DEMO01-0001 ran from the import to *Closed* and through a re-adjudication. The web app has not yet been run with Slack: do that once before presenting.
 
@@ -36,7 +36,7 @@ Check the logs say the key is set and Slack is connected:
 docker compose logs runner slack | grep -E "ANTHROPIC_API_KEY|Bolt app is running"
 ```
 
-Open the web app (<http://localhost:8000>), Mailpit (<http://localhost:8025>) and the Slack demo workspace with the eight character channels. Sign in by choosing a person; every demo person's password is `demo`. Links in Slack and e-mail open the web app on the right case and step; if the link was for someone else, the app offers to sign in as that person. The earlier Streamlit screens still run on <http://localhost:8501> as a fallback.
+Open the web app (<http://localhost:8000>), Mailpit (<http://localhost:8025>) and the Slack demo workspace with the eight character channels. Sign in by choosing a person; every demo person's password is `demo`. Links in Slack and e-mail open the web app on the right case and step; if the link was for someone else, the app offers to sign in as that person.
 
 ## 3. Click path (case DEMO01-0001, AE-001, site 101)
 
@@ -62,6 +62,21 @@ Everything below is done in the web app (<http://localhost:8000>). Sign in by ch
 | Dashboard | Data Manager | *Dashboard* in the menu (only the Data Manager has it): the headline counts, *Cases by stage* and the running totals of cases created and closed, all counted from the case records. Do it after the Quality Check or the reviews, so cases sit in several stages. Set *Stuck after (days)* to 0: every open case is listed under *Stuck cases*; click a case ID to open it. *Adjudicator workload* shows how many reviews each adjudicator holds, counts only. With several studies, *Study* filters to one. Sign in as the Safety Specialist: no *Dashboard* in the menu, and `/dashboard` says it is for the Data Manager. Screens: [screenshots/dashboard/](screenshots/dashboard/) |
 | Study configuration (P-69) | Database Programmer, then Site user 101 | *Study configuration* in the menu. *Qualification rules*: the Demo Study's rules as rows (Serious, the preferred-term list, the group "treatment-emergent, or fatal"). *Assignment*: choose **Automatic: in turn (round-robin)**, **Save to the draft**. *Go-live check*: "Ready to go live" (or what must be fixed first); write why, **Submit version 1 for approval**. Sign in as the Study Administrator: *Go-live check* shows the waiting version and its changes; **Approve version 1** (leave *Takes effect* empty for now, or give a later date to schedule it). *History*: the version with who submitted and who approved it, and each change with its old and new value. Then sign in as Site user 101: the same menu entry shows version 1 read-only. New cases now get their adjudicators without the Data Manager; cases already open keep the settings they started with. Do this after the main click path, or reset afterwards: a reset removes the published versions |
 | Blinding | Site user 101 | Open DEMO01-0001's *Case record*: the site sees "With adjudication" and no adjudicator, review or committee entry. An adjudicator sees only cases assigned to them |
+
+### The demo records and what each shows
+
+| Record | Case | What it shows |
+|---|---|---|
+| AE-001 Myocardial infarction, site 101 | DEMO01-0001 | The main path: the AI Suggestion finds everything matches, suggested *pass*, one signature with the narrative |
+| AE-005 Myocardial infarction (fatal), site 102 | DEMO01-0002 | A poor scan the AI is unsure about: nothing pre-selected, the Safety Specialist decides |
+| AE-006 Unstable angina, site 101 | DEMO01-0003 | No discharge summary or ECG: more documents needed, a query is suggested |
+| AE-008 Myocardial infarction, not serious, site 101 | none | Not eligible: the rule it fails is explained |
+
+Exceptions worth showing at the Quality Check:
+- **Low confidence gets no suggestion.** As Site user 102, upload `data/demo_uploads/documents/DEMO01-102-0004_AE-005/` into DEMO01-0002 and sign. The AI is not sure about the poor scan or the event term, so nothing is pre-selected and the *Not sure* findings say why.
+- **More documents needed.** As Site user 101, upload `data/demo_uploads/documents/DEMO01-101-0005_AE-006/` into DEMO01-0003 and sign. The untitled letter is typed as a clinic letter, so the discharge summary and ECG are missing and a query is suggested.
+- **Prepared scenarios** (after a reset): upload one of `data/demo_uploads/flow2/` into DEMO01-0001 instead of the kit documents. `missing_document`, `wrong_patient` and `unreadable` arrive with a query proposed; `different_event` has the AI Suggestion quote the documents for an onset date months earlier.
+- **AI off:** the page says there is no AI Suggestion, and the narrative starts from the template; it can be signed only once the template's [bracketed] instruction is replaced.
 
 ### Build a study from scratch (P-69, about 10 minutes)
 
@@ -131,8 +146,8 @@ More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-w
 
 ## 5. Known rough edges (11 Dec 2026)
 
-- **Several studies (16 Dec 2026, P-67).** No reset is needed: a data folder from before is recorded as the Demo Study the first time the app or the runner starts, with everyone's role from `users.yaml` (no case changes). A study created in the app starts with no cases and no forms; its Database Programmer publishes its forms, and its AE files go to `inbox/<CODE>/` or through *AE import*, but the mock EDC knows only the Demo Study's subjects, so its records are refused as unknown subjects. A reset removes every study created in the app. A notice's link opens the case in its own study. The Slack app and the Streamlit fallback cover the Demo Study only. People are not created in the app: a study adds people already in `users.yaml`. Settings are shown, not edited, in the app (a configuration change needs a second approver).
-- **Assignment by hand and the Chair's sign-off are only in the web app** (15 Dec 2026, P-65). The Streamlit fallback on :8501 shows the assignments but cannot assign or sign off, so a case waits there; use the web app for those two steps. Only the first round is assigned by hand: after more data and for a re-adjudication the same adjudicators are reassigned automatically, and Adjudicator 3 is still chosen by code.
+- **Several studies (16 Dec 2026, P-67).** No reset is needed: a data folder from before is recorded as the Demo Study the first time the app or the runner starts, with everyone's role from `users.yaml` (no case changes). A study created in the app starts with no cases and no forms; its Database Programmer publishes its forms, and its AE files go to `inbox/<CODE>/` or through *AE import*, but the mock EDC knows only the Demo Study's subjects, so its records are refused as unknown subjects. A reset removes every study created in the app. A notice's link opens the case in its own study. The Slack app covers the Demo Study only. People are not created in the app: a study adds people already in `users.yaml`. Settings are shown, not edited, in the app (a configuration change needs a second approver).
+- **Assignment by hand** (15 Dec 2026, P-65): only the first round is assigned by hand: after more data and for a re-adjudication the same adjudicators are reassigned automatically, and Adjudicator 3 is still chosen by code.
 - **Reset the demo after updating to P-66** (15 Dec 2026). The adjudication form now comes from *Study forms*; a reset publishes the synthetic one. A data folder from before the update has none: *Start the reviews* is refused, and a re-adjudication waits in the runner, until the demo is reset or the Database Programmer publishes an adjudication form. Cases already under review keep their round's form.
 - **Adjudicators read the whole AE form** (15 Dec 2026, P-66), including the investigator's causality if the form has it (the generic template does). Whether to hide such fields is an open question for Nirav ([adjudication-forms.md](adjudication-forms.md), assumption 9).
 - **On a committee case the Chair signs twice** (15 Dec 2026): the consensus, then the outcome. The Chair now also sees every case once its outcome is ready, including cases they did not review.
@@ -145,6 +160,6 @@ More in [slack-demo-runbook.md § 4](slack-demo-runbook.md#4-if-something-goes-w
 - **The AI cost ledger (`data/ai/usage.jsonl`) is not cleared by a reset**, so its totals include earlier runs.
 - **Site originals sent in Slack stay in Slack** (demo only; the app cannot delete them).
 - **Adjudicator channels match the slots only when DEMO01-0001 is the first case assigned after a reset**, and when the Data Manager chooses Adjudicator A before Adjudicator B.
-- **Study configuration (P-69, 17 Dec 2026).** One person publishes a version, with a reason; there is no second approver or effective date yet (open questions in [study-configuration.md](study-configuration.md)). A connected EDC (Medidata Rave, another API) is a stub that answers with the synthetic EDC. Turning AI on only allows it: the server's `ADJUD_AI_MODE` still decides between recorded and live answers. A study with no published version runs exactly as before.
+- **Study configuration (P-69, 17 Dec 2026).** A version is submitted by one person and approved by another, optionally from a later date (CFG-02, 18 Dec 2026; the assumptions are listed for Nirav in [study-configuration.md](study-configuration.md) §6). A connected EDC (Medidata Rave, another API) is a stub that answers with the synthetic EDC. Turning AI on only allows it: the server's `ADJUD_AI_MODE` still decides between recorded and live answers. A study with no published version runs exactly as before.
 - **Teams posts to one shared channel** (18 Dec 2026), not to each person's chat: production would post each card to its person's chat with the Flow bot (requirements, section 2). A notice whose 3 Teams tries failed is not sent again once the URL is fixed.
 - **Not built:** a live EDC connection, single sign-on, DICOM redaction, and the three-container AWS layout ([architecture.md](architecture.md) describes it; no code yet).

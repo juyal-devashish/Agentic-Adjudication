@@ -1,6 +1,6 @@
 # UI design plan — Flow 1 POC
 
-Applies [frontend-design-skill.md](frontend-design-skill.md) to the Streamlit UI.
+The visual system and copy rules. The first passes below were made on the earlier Streamlit UI, since removed; the web app section follows them.
 
 ## Brief, as understood
 
@@ -77,7 +77,7 @@ Motion: none on load. Only Streamlit's own feedback on user actions. `prefers-re
 
 ## Review notes from building it
 
-Screenshots (`uv run python -m tools.screenshots --out <dir>`) were taken after each pass, at 1440 and 390 px width.
+Screenshots were taken after each pass, at 1440 and 390 px width.
 
 - **Pass 1** found a real bug: with the pages in `ui/pages/`, Streamlit's legacy multipage mode took over on a direct link or a browser refresh and crashed the page. The pages now live in `ui/views/` with explicit URLs (`/import`, `/documents`, `/record`).
 - Two buttons said "Upload" (the file picker's and the form's). The form's button became "Add to case".
@@ -161,11 +161,10 @@ The first web palette (form paper and stamp violet, as the Streamlit screens) re
 | Ink | `#141B2D` | Text |
 | Redaction | `#000000` | Redaction bars only |
 
-Status inks, as text: verified `#0F7B5A`, needs attention `#C81E3A`, waiting `#2754C5` (blue, so it is not mistaken for the orange). Success messages are green, never orange. The Streamlit fallback keeps the first palette.
+Status inks, as text: verified `#0F7B5A`, needs attention `#C81E3A`, waiting `#2754C5` (blue, so it is not mistaken for the orange). Success messages are green, never orange.
 
 Motion: none on load; Mantine's own transitions only on dialogs and menus; `prefers-reduced-motion` respected.
 
 ## Notes for future passes
 
-- Streamlit owns most markup; CSS targets only stable `data-testid` hooks plus our own HTML blocks, and stays in `ui/theme.py`.
-- Screenshots of each page are taken with Playwright (`tools/screenshots.py`) for review.
+- Screenshots of each page are taken with Playwright for review.

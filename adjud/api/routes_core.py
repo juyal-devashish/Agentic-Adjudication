@@ -19,7 +19,7 @@ from adjud.workflow import SITE_BLINDED, State, state_words
 
 router = APIRouter(prefix="/api")
 
-# wording.next_page names a Streamlit page; the web app opens the same step as a tab.
+# wording.next_page names a page by its old file name; the web app opens the step as a tab.
 PAGE_TAB = {
     wording.DOCUMENTS_PAGE: "documents",
     wording.QC_PAGE: "qc",

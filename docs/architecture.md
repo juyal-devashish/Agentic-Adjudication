@@ -1,6 +1,6 @@
 # Architecture: the working model on AWS
 
-**Status:** target architecture, agreed with the user on 2026-12-10. **Not built yet.** The code on `main` is still the file-based proof of concept (Streamlit, an event log on disk, Slack, Docker Compose, no database and no cloud service), as [AGENTS.md](../AGENTS.md) describes. This document says where it is going. The build order lives in the 7-week delivery plan, not here.
+**Status:** target architecture, agreed with the user on 2026-12-10. **Not built yet.** The code on `main` is still the file-based proof of concept (a React web app, an event log on disk, Slack, Docker Compose, no database and no cloud service), as [AGENTS.md](../AGENTS.md) describes. This document says where it is going. The build order lives in the 7-week delivery plan, not here.
 
 **Basis, in order of precedence when sources disagree:**
 1. Shakti Kant's AWS cost estimate (`Adjudication Workflow AWS Cost Estimate.xlsx`, 10 Dec 2026, priced in eu-central-1, about $197/month without AI).

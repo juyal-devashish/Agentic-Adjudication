@@ -46,7 +46,7 @@ def mailer(pipe, client, settings=SETTINGS) -> Mailer:
 def test_settings_absent_without_smtp_host():
     assert SmtpSettings.from_env({}) is None
     s = SmtpSettings.from_env({"SMTP_HOST": "smtp.office365.com", "SMTP_USER": "me@x.org"})
-    assert (s.port, s.sender, s.base_url) == (587, "me@x.org", "http://localhost:8501")
+    assert (s.port, s.sender, s.base_url) == (587, "me@x.org", "http://localhost:8000")
 
 
 def test_links_land_each_recipient_on_its_page():
@@ -77,7 +77,7 @@ def test_every_new_case_mails_its_site_once_without_clinical_content(pipe):
     assert msg["To"] == "Site user 101 <site101.user@larkfield-general.example>"
     assert "Case DEMO01-0001: documents requested for an adjudication case." in body
     assert body.startswith("Dear Site user 101,") and "Tech Observer Clinical Adjudication" in body
-    assert "http://localhost:8501/documents?role=site&case=DEMO01-0001" in body
+    assert "http://localhost:8000/documents?role=site&case=DEMO01-0001" in body
     snap = pipe.store.get_json("DEMO01-0001", "source/ae_snapshot_v1.json")
     for clinical in (snap["ae_term"], snap["onset_date"], snap["subject_id"]):
         assert clinical not in body and clinical not in msg["Subject"]
@@ -126,7 +126,7 @@ def test_one_person_and_a_mailbox_are_recipients(pipe):
     chair = next(m for t, m in to.items() if "adjudicator.a@" in t)
     assert "/committee?role=adjudicator&user=adj.okafor&case=DEMO01-0001" in chair.get_content()
     pv = next(m for t, m in to.items() if "pharmacovigilance@techobserver.com" in t)
-    assert "Open the case: http://localhost:8501\n" in pv.get_content()
+    assert "Open the case: http://localhost:8000\n" in pv.get_content()
     assert "related" not in pv.get_content().lower()  # no clinical content
 
 
@@ -144,7 +144,7 @@ def test_a_notice_about_no_case_names_no_case(tmp_path):
     assert msg["Subject"] == "[DEMO01] AE records are waiting to be imported"
     body = msg.get_content()
     assert "case -" not in body.lower() and "Case None" not in body
-    assert "Open the app: http://localhost:8501/import?role=data_manager" in body
+    assert "Open the app: http://localhost:8000/import?role=data_manager" in body
 
 
 def test_the_assignment_and_sign_off_notices_are_mailed_with_their_pages(pipe):

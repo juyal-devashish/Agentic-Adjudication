@@ -7,8 +7,7 @@ from __future__ import annotations
 from adjud.flow3 import current_round
 from adjud.workflow import State
 from tests.test_api import client
-from tests.test_flow3 import answers, finish
-from tests.test_ui_flow3 import USERS, reviewing  # noqa: F401 - fixture
+from tests.test_flow3 import USERS, answers, finish, reviewing  # noqa: F401 - fixture
 
 SECRET = "Only the second adjudicator wrote this."
 
@@ -163,3 +162,22 @@ def test_the_coordinator_reassigns_with_the_screen_it_saw_and_re_adjudicates(rev
     out = coord.get(f"/api/cases/{cid}/outcome").json()
     assert out["round"] == 2 and [o["round"] for o in out["outcomes"]] == [1]
     assert out["outcomes"][0]["superseded"] is False  # until round 2 derives its own (RDJ-03)
+
+
+def test_the_status_line_follows_the_adjudicators_own_review(reviewing):  # noqa: F811
+    """B33: after signing, or after being reassigned away, an adjudicator is not told to
+    complete and sign the form; only the one with an open review is."""
+    runner, store, cid = reviewing
+    rnd = current_round(store, cid)
+    a1, a2 = rnd.holders["1"], rnd.holders["2"]
+    a3 = next(a for a in ("adj.okafor", "adj.lindqvist", "adj.reyes") if a not in (a1, a2))
+    runner.flow3.sign_review(cid, a1, "demo", answers())
+    runner.flow3.reassign(cid, "cec.sofia", "2", a3, "On leave")
+
+    expected = {
+        a1: "You signed your review. Waiting for the other review.",
+        a2: "You hold no review on this case.",
+        a3: "Your independent review is open: complete and sign the form.",
+    }
+    for uid, line in expected.items():
+        assert client(runner.paths, uid).get(f"/api/cases/{cid}").json()["next"] == line, uid

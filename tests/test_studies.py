@@ -20,9 +20,8 @@ from adjud.runner import Runner, StudyRunners
 from adjud.signatures import SignatureRefused
 from adjud.store import CaseNotFound, FileCaseStore
 from adjud.studies import LEGACY_STUDY, StudyRefused, StudyStore
-from tests.committed_config import copy_config
+from tests.committed_config import ROOT, copy_config
 from tests.test_api import client
-from tests.test_ui import ROOT
 from tools.reset_demo import DEMO_AES, reset
 
 NEW = "CARD02"
