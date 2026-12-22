@@ -537,7 +537,7 @@ Storage, intake, de-identification (text PDFs, spreadsheets, scans), site review
 - [x] `adjud/teams_app`: *act as* per chat or channel, the person's role tools, the PHI gate, replies as Adaptive Cards with *Open in the app*, files refused
 - [x] Hash-chained `data/teams/conversations.jsonl` and `actions.jsonl`, covered by `verify_log` and cleared by `reset_demo`
 - [x] Replay and AI-off tests (`tests/test_teams_agent.py`); the `teams` Compose profile; the runbook's set-up
-- [ ] Registered in the tenant (`teams login`, `teams app create`) and a conversation shown in Teams: the user's step
+- [x] Registered in the tenant (`teams login`, `teams app create`, the package uploaded in Teams) and a conversation shown in Teams (22 Dec 2026: *act as* and a live answer with tools in about 11 s)
 
 **Done when:** a person bound with *act as* in a Teams chat gets their Tasks, an unsigned step done for them, and *Open in the app* for a signed one.
 
