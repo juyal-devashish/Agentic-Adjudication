@@ -14,19 +14,6 @@ services:
     environment:
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8000}
 
-  # The earlier Streamlit screens, kept as a fallback on :8501 until the web app has
-  # been through a demo.
-  ui:
-    build: .
-    command: streamlit run ui/app.py --server.address=0.0.0.0 --server.port=8501
-    ports:
-      - "8501:8501"
-    volumes:
-      - ./data:/app/data
-    env_file:
-      - path: .env
-        required: false
-
   runner:
     build: .
     command: python -m adjud.runner

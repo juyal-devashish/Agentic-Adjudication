@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 from adjud.api.app import PRODUCTION_REFUSED, create_app
 from adjud.paths import DataPaths
 from adjud.runner import Runner
-from tests.test_ui import ROOT
-from tests.test_ui_flow3 import USERS, reviewing  # noqa: F401 - fixture
+from tests.committed_config import ROOT
+from tests.test_flow3 import USERS, reviewing  # noqa: F401 - fixture
 from tools.reset_demo import DEMO_AES, reset
 
 CID = "DEMO01-0001"  # site 101

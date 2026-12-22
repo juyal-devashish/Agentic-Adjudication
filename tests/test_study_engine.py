@@ -14,9 +14,8 @@ from adjud.paths import DataPaths
 from adjud.runner import Runner
 from adjud.store import FileCaseStore
 from adjud.study_config import ConfigStore
-from tests.committed_config import copy_config
+from tests.committed_config import ROOT, copy_config
 from tests.test_ae_forms import publish_generic
-from tests.test_ui import ROOT
 from tools.reset_demo import DEMO_AES, reset
 
 DBP = "dbp.omar"

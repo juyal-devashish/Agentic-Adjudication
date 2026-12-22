@@ -16,7 +16,7 @@ Synthetic data only. Nothing here is validated or Part 11 / Annex 11 compliant; 
 | 4 | Case created, EDC data pulled | Eligible record | `adjud/intake.py` | Code: AE snapshot, related data, earlier similar events | None |
 | 5 | Site notified | Case created | `adjud/notify.py`, `adjud/mailer.py` | Code: e-mail with case number, task and link only | None |
 | 6 | Upload folder ready | Case waiting for documents | `adjud/upload_folder.py` | Code: `uploads/<case number>/` | None |
-| 7 | Site uploads documents | One ZIP in the case's folder, or the Documents page | `adjud/upload_folder.py`, `ui/views/site_documents.py` | **Site** | None |
+| 7 | Site uploads documents | One ZIP in the case's folder, or the Documents page | `adjud/upload_folder.py`, `adjud/api/routes_flow1.py` | **Site** | None |
 | 8 | Identifiers removed | Upload received | `adjud/deid/` | Code: text layer and OCR, rule-based detectors, destructive redaction, metadata removed | *AI-1 (optional)*: sees each scanned page image and **adds** identifiers the rules missed. Sends unredacted images: off by default, synthetic data only |
 | 9 | Verified from scratch | Redaction finished | `adjud/deid/pdf.py`, `xlsx.py` | Code: re-reads the output; anything still found blocks signing | None |
 | 10 | Same patient? | During step 8 | `adjud/deid/identity.py` | Code: compares each document's date of birth and name; stores only the verdict | None |

@@ -11,16 +11,19 @@ from pathlib import Path
 
 import pymupdf
 import pytest
+import yaml
 
 from adjud.documents import upload
 from adjud.flow2 import Flow2Refused
 from adjud.flow3 import Flow3Refused, assigned_cases, current_round
 from adjud.flow4 import Flow4Refused, outcomes
 from adjud.integrity import rebuild_all, verify_all
+from adjud.paths import DataPaths
 from adjud.review import submit
 from adjud.runner import Runner
 from adjud.signatures import SignatureRefused
 from adjud.workflow import State
+from tools.reset_demo import DEMO_AES, reset
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE, SS, COORD = "site101.coord", "ss.anna", "cec.sofia"
@@ -647,3 +650,27 @@ def test_the_demo_answer_sets_take_their_routes(demo_assigned, monkeypatch):
     assert state(store, cid) == State.CEC_MEETING
     assert runner.flow3.committee_fields(cid) == ["related_to_study_drug"]
     assert fx.apply(cid, "disputed") == []  # nothing open: the committee is the presenter's
+
+
+USERS = {u["id"]: u for u in yaml.safe_load((ROOT / "data/config/users.yaml").read_text())["users"]}
+
+
+@pytest.fixture
+def reviewing(tmp_path, monkeypatch):
+    """DEMO01-0001 with its two reviews assigned (shared with the API and browser tests)."""
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "config").symlink_to(ROOT / "data" / "config")
+    monkeypatch.setenv("ADJUD_DATA_DIR", str(data))
+    paths = DataPaths(data)
+    reset(paths, preload=True, only=DEMO_AES)
+    publish_form(paths)
+    runner = Runner(paths)
+    runner.run_once()
+    store = runner.pipeline.store
+    cid = "DEMO01-0001"
+    upload(store, cid, [("summary.pdf", pdf("DISCHARGE SUMMARY\nChest pain.")),
+                        ("ecg.pdf", pdf("ECG REPORT\nST elevation."))], SITE)  # fmt: skip
+    through_qc(runner, store, cid)
+    assert store.state(cid).state == State.ADJ_REVIEW
+    return runner, store, cid

@@ -188,7 +188,7 @@ Tesseract (English and German) and the spaCy model are built into the image.
 ```bash
 cp -n .env.example .env                                                  # optional settings (keeps an existing .env)
 docker compose run --rm runner python -m tools.reset_demo --preload    # fresh demo data: 3 cases (--all: whole kit)
-docker compose up --build                                               # UI on http://localhost:8501
+docker compose up --build                                               # web app on http://localhost:8000
 ```
 
 ### Local
@@ -199,10 +199,11 @@ You need Python 3.12, [uv](https://docs.astral.sh/uv/) and Tesseract (`brew inst
 uv sync
 uv run python -m tools.reset_demo --preload
 uv run python -m adjud.runner &            # the only background process
-uv run streamlit run ui/app.py
+(cd web && npm ci && npm run build)
+uv run python -m adjud.api                 # web app on http://localhost:8000
 ```
 
-The roles are simulated in the sidebar: data manager, site user and Safety Specialist. The signature password for the demo is `demo`.
+Sign in by choosing a person; every demo person's password is `demo`, also for signatures.
 
 ## Configuration
 
@@ -222,7 +223,7 @@ The roles are simulated in the sidebar: data manager, site user and Safety Speci
 
 ```mermaid
 flowchart TB
-    subgraph UI [Streamlit UI · human actions]
+    subgraph UI [Web app · human actions]
         P1[AE import] --- P2[Documents] --- P3[Quality check] --- P4[Case record]
     end
     subgraph Core [adjud · one codebase]
@@ -268,9 +269,9 @@ adjud/              application package
   qc.py flow2.py dossier.py          Flow 2
   ai/               gateway, tools, gates, functions, versioned prompts
   runner.py mailer.py notify.py
-ui/                 Streamlit app and pages
+web/                React web app, served by adjud/api
 tools/              reset_demo, verify_log, rebuild_state, deid_check, run_corpus,
-                    ai_eval, make_flow2_fixtures, simulate_ai, screenshots
+                    ai_eval, make_flow2_fixtures, simulate_ai, drive_cases
 tests/              our test suite (deterministic, never calls the API)
 data/config/        study configuration and recorded AI answers (committed)
 data/flow1-testkit/ synthetic corpus, ground truth, scoring harness, acceptance tests

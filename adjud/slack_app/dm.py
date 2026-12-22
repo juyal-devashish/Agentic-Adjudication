@@ -72,7 +72,7 @@ class PostClient(Protocol):
 @dataclass(frozen=True)
 class SlackSettings:
     bot_token: str = field(repr=False)  # a secret: kept out of repr, logs and errors
-    base_url: str = "http://localhost:8501"
+    base_url: str = "http://localhost:8000"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SlackSettings | None:
@@ -81,7 +81,7 @@ class SlackSettings:
         token = env.get("SLACK_BOT_TOKEN", "").strip()
         if not token:
             return None
-        base = (env.get("APP_BASE_URL") or "http://localhost:8501").rstrip("/")
+        base = (env.get("APP_BASE_URL") or "http://localhost:8000").rstrip("/")
         return cls(bot_token=token, base_url=base)
 
     def client(self) -> PostClient:

@@ -103,7 +103,7 @@ and lists filtered by the person's studies.
   changes, so no reset is needed.
 
 **Limits of the demo:** people are not created in the app (only added to studies); study
-settings are edited in the configuration folder, not on screen; the Slack app and the
-Streamlit fallback cover the Demo Study only; the mock EDC holds only the Demo Study's
+settings are edited in the configuration folder, not on screen; the Slack app covers the
+Demo Study only; the mock EDC holds only the Demo Study's
 subjects, so a new study's import is refused until its synthetic EDC data exists; creating
 a study and changing members take effect at once, without CFG-01's second approver.

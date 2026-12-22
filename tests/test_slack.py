@@ -81,7 +81,7 @@ def test_a_dm_names_the_case_task_and_person_and_opens_the_app(pipe):  # noqa: F
     assert "For: Adjudicator A (committee Chair)" in body
     button = chair["blocks"][1]["elements"][0]
     assert button["text"]["text"] == "Open in the app"
-    assert button["url"].startswith("http://localhost:8501/committee?role=adjudicator&user=")
+    assert button["url"].startswith("http://localhost:8000/committee?role=adjudicator&user=")
     assert "@" not in body and "Synthetic data only" in body
     assert "For: Pharmacovigilance team (mailbox)" in json.dumps(pv["blocks"])
     assert "Open in the app" not in json.dumps(pv["blocks"])  # a mailbox gets no link
@@ -238,24 +238,6 @@ def test_a_slack_crash_never_reaches_the_email_or_the_runner(data, monkeypatch):
     monkeypatch.setattr(r.notifier.channels["slack"], "deliver_pending", boom)
     r.send_notices()  # logged, not raised
     assert "console" in r.notifier.deliver_pending()  # the other Channel still delivers
-
-
-def test_the_case_record_shows_slack_attempts(data, monkeypatch):
-    from tests.test_ui_flow3 import as_user, tables
-
-    monkeypatch.setenv("ADJUD_DATA_DIR", str(data.root))
-    reset(data, preload=True, only=DEMO_AES)
-    runner = Runner(data)
-    runner.run_once()
-    log = DeliveryLog(runner.pipeline.store)
-    note = next(n for n in log.notes() if n.get("case_id") == "DEMO01-0001")
-    log.record(note, SLACK, ACTOR, "failed", [], "Slack channel_not_found")
-    at = as_user("ss.anna", "views/results.py", "DEMO01-0001")
-    assert not at.exception, at.exception
-    shown = tables(at)
-    assert "Slack message failed: Slack channel_not_found" in shown
-    table = next(d.value for d in at.dataframe if "Slack" in d.value.columns)
-    assert list(table["Slack"]) == ["Failed"] and list(table["E-mail"]) == ["Not sent"]
 
 
 def test_parity_is_clean_only_when_every_notification_was_sent_once(pipe):  # noqa: F811

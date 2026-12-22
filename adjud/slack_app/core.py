@@ -258,7 +258,7 @@ class Workspace:
 
     paths: DataPaths
     study: str = "DEMO01"
-    base_url: str = "http://localhost:8501"
+    base_url: str = "http://localhost:8000"
     clock: Clock = field(default=utc_now)
 
     def __post_init__(self) -> None:
@@ -296,7 +296,7 @@ class Workspace:
     # -- links into the app ------------------------------------------------------------------
 
     def link(self, person: dict[str, Any], page: str, case_id: str | None = None) -> str:
-        """The app page for this person, as e-mail links open it (ui/app.py reads role,
+        """The app page for this person, as e-mail links open it (the web app reads role,
         user and case from the query string)."""
         query = {"role": person["role"], "user": person["id"]}
         if case_id:

@@ -2,8 +2,7 @@
 # The Slack demo (plan P-57, docs/slack-demo-runbook.md), with uv on macOS or Linux.
 #
 #   scripts/slack-demo.sh start   stop anything it started, reset the demo folder, start
-#                                 the runner, the web app (:8000, P-61), the earlier
-#                                 Streamlit UI (:8501) and the Slack app
+#                                 the runner, the web app (:8000, P-61) and the Slack app
 #   scripts/slack-demo.sh stop    stop them
 #   scripts/slack-demo.sh answers agree|disputed|related [CASE]
 #                                 sign the case's open adjudicator reviews with a prepared
@@ -68,18 +67,14 @@ start() {
   echo $! >> "$PIDS"
   nohup "${run[@]}" python -m adjud.api > "$DEMO_DIR/logs/web.log" 2>&1 &
   echo $! >> "$PIDS"
-  nohup "${run[@]}" streamlit run ui/app.py --server.headless=true --server.port=8501 \
-    > "$DEMO_DIR/logs/ui.log" 2>&1 &
-  echo $! >> "$PIDS"
   nohup "${run[@]}" python -m adjud.slack_app > "$DEMO_DIR/logs/slack.log" 2>&1 &
   echo $! >> "$PIDS"
-  for _ in $(seq 60); do curl -s localhost:8501/_stcore/health > /dev/null && break; sleep 1; done
-  curl -s localhost:8501/_stcore/health > /dev/null || { echo "The UI did not start: see $DEMO_DIR/logs/ui.log"; exit 1; }
+  for _ in $(seq 60); do curl -s localhost:8000/api/session/people > /dev/null && break; sleep 1; done
+  curl -s localhost:8000/api/session/people > /dev/null || { echo "The web app did not start: see $DEMO_DIR/logs/web.log"; exit 1; }
   sleep 3
   grep -q "Bolt app is running" "$DEMO_DIR/logs/slack.log" \
     || echo "warning: the Slack app is not connected yet: see $DEMO_DIR/logs/slack.log"
-  for _ in $(seq 30); do curl -s localhost:8000/api/session/people > /dev/null && break; sleep 1; done
-  echo "Ready: web app http://localhost:8000 (Streamlit fallback :8501) · logs $DEMO_DIR/logs · in Slack: /adj act-as data manager"
+  echo "Ready: web app http://localhost:8000 · logs $DEMO_DIR/logs · in Slack: /adj act-as data manager"
   echo "The Slack Agent's AI mode: $ADJUD_AGENT_MODE (set ADJUD_AGENT_MODE in .env to change)"
   echo "Import from the Data Manager's App Home within 5 minutes, or the runner imports by itself."
 }

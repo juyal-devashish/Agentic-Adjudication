@@ -15,7 +15,6 @@ from pathlib import Path
 
 import pytest
 from slack_sdk.errors import SlackApiError
-from streamlit.testing.v1 import AppTest
 
 from adjud.ai.tools import ToolError
 from adjud.delivery import DeliveryLog, directory, people
@@ -338,27 +337,6 @@ def test_drafts_from_slack_never_move_the_case_nor_sign(ws, in_qc_review, tmp_pa
         call(tools, "draft_site_query", case="DEMO01-0003", reasons=["other"], text="x")
 
 
-def test_the_quality_check_page_starts_from_the_drafts(ws, in_qc_review):
-    flow2 = Flow2(ws.store, ws.paths.config)
-    flow2.save_narrative_draft(CID, "ss.anna", "Edited in Slack.", via="slack")
-    flow2.save_query_draft(CID, "ss.anna", ["missing_document"], "Send the ECG.", via="slack")
-    at = AppTest.from_file(str(ROOT / "ui" / "app.py"), default_timeout=30)
-    at.session_state["role"], at.session_state["case_id"] = "safety_specialist", CID
-    at.run()
-    at.switch_page("views/quality_check.py")
-    at.run()
-    assert not at.exception, at.exception
-    decision = next(r for r in at.radio if r.label == "Your decision")
-    assert decision.value == "query"  # the latest draft is the query
-    assert at.multiselect[0].value == ["missing_document"]
-    assert next(a for a in at.text_area if a.label == "Message to the site").value == (
-        "Send the ECG."
-    )
-    decision.set_value("pass").run()
-    assert next(a for a in at.text_area if a.label == "Narrative").value == "Edited in Slack.\n"
-    assert ws.store.state(CID).state == State.QC_REVIEW
-
-
 def test_the_signed_query_reaches_the_sites_dm_and_is_answered_by_upload(ws, in_qc_review,
                                                                          tmp_path):  # fmt: skip
     flow2 = Flow2(ws.store, ws.paths.config)
@@ -499,30 +477,6 @@ def test_the_narrative_survives_a_query_to_the_site(ws, in_qc_review):
     assert drafts.narrative.strip() == "My careful narrative."
     assert drafts.narrative_round == 1 and drafts.narrative_via == "app"
     assert drafts.query_text is None and drafts.latest is None  # the query was sent
-
-
-def test_a_narrative_edit_on_the_page_is_saved_as_a_draft(ws, in_qc_review):
-    """P-59: an edit on the Quality check page is saved unsigned, so a refresh or a new
-    tab from Slack starts from it."""
-    at = AppTest.from_file(str(ROOT / "ui" / "app.py"), default_timeout=30)
-    at.session_state["role"], at.session_state["case_id"] = "safety_specialist", CID
-    at.run()
-    at.switch_page("views/quality_check.py")
-    at.run()
-    next(r for r in at.radio if r.label == "Your decision").set_value("pass").run()
-    next(a for a in at.text_area if a.label == "Narrative").set_value("Edited here.").run()
-    assert not at.exception, at.exception
-    drafts = qc_drafts(ws.store, CID)
-    assert drafts.narrative.strip() == "Edited here." and drafts.narrative_via == "app"
-
-    fresh = AppTest.from_file(str(ROOT / "ui" / "app.py"), default_timeout=30)  # a new tab
-    fresh.session_state["role"], fresh.session_state["case_id"] = "safety_specialist", CID
-    fresh.run()
-    fresh.switch_page("views/quality_check.py")
-    fresh.run()
-    next(r for r in fresh.radio if r.label == "Your decision").set_value("pass").run()
-    assert next(a for a in fresh.text_area if a.label == "Narrative").value == "Edited here.\n"
-    assert ws.store.state(CID).state == State.QC_REVIEW  # saved, never signed
 
 
 def test_the_gate_holds_the_date_of_birth_in_every_common_form(ws):

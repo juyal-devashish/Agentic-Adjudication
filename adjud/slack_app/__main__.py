@@ -31,7 +31,7 @@ def main() -> int:
         "ANTHROPIC_API_KEY %s", "set" if os.environ.get("ANTHROPIC_API_KEY") else
         "not set: the Agent answers with the Tasks only")  # fmt: skip
     paths = DataPaths.from_env()
-    base = (os.environ.get("APP_BASE_URL") or "http://localhost:8501").rstrip("/")
+    base = (os.environ.get("APP_BASE_URL") or "http://localhost:8000").rstrip("/")
     handlers = SlackHandlers(Workspace(paths, base_url=base), SlackActionsLog(paths))
     from slack_bolt.adapter.socket_mode import SocketModeHandler
 

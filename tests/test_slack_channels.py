@@ -179,7 +179,7 @@ def test_notices_for_mapped_people_go_to_their_channel_and_the_rest_as_dms(ws):
     site_post = json.dumps(client.posts[0]["blocks"])
     assert "Next: Upload the documents" in site_post
     url = client.posts[0]["blocks"][1]["elements"][0]["url"]
-    assert url == ("http://localhost:8501/documents?role=site&case=DEMO01-0001"
+    assert url == ("http://localhost:8000/documents?role=site&case=DEMO01-0001"
                    "&user=site101.coord")  # fmt: skip
     sent = [json.loads(ln) for ln in
             (ws.paths.root / "slack" / "dm_sent.jsonl").read_text().splitlines()]  # fmt: skip
