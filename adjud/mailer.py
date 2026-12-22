@@ -210,10 +210,6 @@ class Mailer:
         self.deliverer = Deliverer(self.store, self.config_dir, channel, ACTOR, clock=self.clock)
         self.log = self.deliverer.log
 
-    @property
-    def delivery_log(self) -> Path:
-        return self.log.path
-
     def attempts(self) -> dict[str, list[str]]:
         """Notification id -> e-mail statuses so far ("sent" / "failed")."""
         return self.log.attempts(EMAIL)

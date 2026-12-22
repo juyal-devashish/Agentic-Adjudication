@@ -142,25 +142,3 @@ def evaluate(rule_set: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
         "failed_rules": [r["id"] for r in results if not r["passed"]],
         "results": results,
     }
-
-
-def explain(result: dict[str, Any]) -> list[str]:
-    """Plain-language lines for the UI, one per rule (children indented)."""
-    lines: list[str] = []
-
-    def walk(r: dict[str, Any], depth: int) -> None:
-        mark = "✓" if r["passed"] else "✗"
-        label = f"{r.get('id') or ''} {r.get('description') or ''}".strip()
-        if "group" in r:
-            lines.append(f"{'  ' * depth}{mark} {label} ({r['group']} of:)")
-            for c in r["children"]:
-                walk(c, depth + 1)
-        else:
-            detail = f"{r['field']} = {r['actual']!r}"
-            if not r["passed"]:
-                detail += f" — {r['reason']}"
-            lines.append(f"{'  ' * depth}{mark} {label}: {detail}")
-
-    for r in result["results"]:
-        walk(r, 0)
-    return lines

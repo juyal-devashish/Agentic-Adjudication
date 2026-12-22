@@ -7,22 +7,15 @@ exactly what was signed.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import bcrypt
-import yaml
 
 from adjud.events import canonical_json, sha256_bytes
 
 
 class SignatureRefused(Exception):
     pass
-
-
-def load_users(config_dir: Path) -> dict[str, dict[str, Any]]:
-    users = yaml.safe_load((Path(config_dir) / "users.yaml").read_text())["users"]
-    return {u["id"]: u for u in users}
 
 
 def check_password(user: dict[str, Any], password: str) -> bool:
