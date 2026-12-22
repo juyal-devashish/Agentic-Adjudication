@@ -1,7 +1,7 @@
 """The site's review of each proposed redaction (P-64): the site sees every identifier's
 text, type and place and decides to keep it redacted or show it; the decisions are in the
 audit trail without the text; no other role can get the text. Offline: TestClient, AI off,
-no Slack; synthetic kit documents only."""
+no Teams; synthetic kit documents only."""
 
 from __future__ import annotations
 

@@ -12,17 +12,18 @@ import json
 import os
 from pathlib import Path
 
+from adjud.agent.phi_gate import HOLD_TEXT
+from adjud.agent.tools import agent_toolbox
+from adjud.agent.workspace import Workspace
 from adjud.ai.config import AiConfig
 from adjud.ai.functions import TEAMS_AGENT
 from adjud.ai.gateway import AgentContext, ChatMessage, Gateway, conversation_hash
 from adjud.integrity import verify_all
-from adjud.slack_app.agent_tools import agent_toolbox
-from adjud.slack_app.core import Workspace
-from adjud.slack_app.phi_gate import HOLD_TEXT
 from adjud.teams_app.agent import NO_AI, NO_FILES, NO_PERSON, Incoming, TeamsAgent
 from adjud.teams_app.app import card, incoming
+from adjud.teams_app.chats import Chat, Chats
 from adjud.teams_app.logs import TeamsActionsLog, TeamsConversationLog
-from tests import test_slack_agent_tools as with_cases
+from tests import test_agent_tools as with_cases
 
 data, ws = with_cases.data, with_cases.ws  # fixtures: the demo's three cases, imported
 ME = "8f0c0000-0000-0000-0000-00000000c0de"  # the presenter's Teams (Entra) user
@@ -206,7 +207,24 @@ def test_a_step_done_from_teams_is_logged_in_the_teams_log_only(data, tmp_path):
     (done,) = TeamsActionsLog(w.paths).log.records()
     assert (done["teams_user"], done["acting_as"], done["action"]) == (ME, "dm.dana",
                                                                         "agent:import")  # fmt: skip
-    assert "slack_user" not in done and not (w.paths.root / "slack" / "actions.jsonl").exists()
+
+
+def test_act_as_keeps_the_chats_teams_address_so_notices_reach_it(ws, tmp_path):
+    """P-73: the runner posts a person's notices to the chats bound to them; a chat bound
+    to someone else since gets theirs instead."""
+    agent = teams_agent(ws, tmp_path)
+    url = "https://smba.trafficmanager.net/in/tenant-1/"
+    agent.handle(Incoming(activity_id="a1", teams_user=ME, conversation=CHAT, thread=CHAT,
+                          text="act as Site user 101", service_url=url))  # fmt: skip
+    chats = Chats(ws.paths.root)
+    assert chats.of("site101.coord", "DEMO01") == [Chat(CHAT, url)]
+    assert chats.of("site101.coord", "CARD02") == []  # another study's notices: not here
+    agent.handle(Incoming(activity_id="a2", teams_user=ME, conversation=CHAT, thread=CHAT,
+                          text="act as safety", service_url=url))  # fmt: skip
+    assert chats.of("site101.coord", "DEMO01") == []
+    assert chats.of("ss.anna", "DEMO01") == [Chat(CHAT, url)]
+    agent.handle(say("act as data manager"))  # an address Teams did not give: none kept
+    assert chats.of("dm.dana", "DEMO01") == [] and agent.acting()[CHAT]["person"] == "dm.dana"
 
 
 # -- the SDK side ----------------------------------------------------------------------------------
@@ -234,6 +252,7 @@ def test_a_channel_message_is_read_with_its_thread_and_without_the_mention():
     assert msg.conversation == "19:site101@thread.tacv2"
     assert msg.thread == "19:site101@thread.tacv2;messageid=1700000000001"
     assert msg.attachments == 1  # the file; the message's own html copy is not one
+    assert msg.service_url == "https://smba.trafficmanager.net/emea/"  # for notices (P-73)
 
 
 def test_the_reply_card_has_the_text_the_app_link_and_the_footer(ws, tmp_path):

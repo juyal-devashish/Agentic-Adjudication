@@ -95,9 +95,12 @@ def _draft_note(nar: dict[str, Any]) -> str:
             "the facts against the dossier and edit if needed.")  # fmt: skip
 
 
+CHAT_WORDS = {"teams": " from Teams", "slack": " from Slack"}  # where a draft came from
+
+
 def _start_note(nar: dict[str, Any], drafts: Any, rnd: int) -> str:
     """Where the narrative starts from: this round's draft, or what carries over (P-58
-    drafts from Slack, P-59 edits in the app and the earlier AI draft)."""
+    drafts from the Agent's chat, P-59 edits in the app and the earlier AI draft)."""
     at = drafts.narrative_at
     when_ = when(at) if at else ""
     if drafts.narrative_via == "earlier_ai":
@@ -106,7 +109,8 @@ def _start_note(nar: dict[str, Any], drafts: Any, rnd: int) -> str:
                 "the query to the site. Its dossier page references are to that round's "
                 "dossier: check them, and add what the new documents show.")  # fmt: skip
     if drafts.narrative is not None:
-        where = " from Slack" if drafts.narrative_via in ("slack", None) else ""
+        # "slack", and no `via` (before P-59): history, drafts from before Slack was removed
+        where = CHAT_WORDS.get(drafts.narrative_via or "slack", "")
         if (drafts.narrative_round or 0) < rnd:
             return (f"The narrative starts from your unsigned draft{where} of round "
                     f"{drafts.narrative_round}, before the query to the site, {when_}. Its "

@@ -106,7 +106,7 @@ TRANSITIONS: dict[str, dict[State | None, State | str]] = {
     # Built in the QC round since P-39, after the pass before it (cases on disk replay)
     "dossier.built": {State.QC_CHECKS: SAME, State.NARRATIVE: SAME},
     "narrative.drafted": {State.QC_CHECKS: SAME, State.NARRATIVE: SAME},
-    # P-58: the Safety Specialist's unsigned drafts (from Slack); they never move the case
+    # P-58: the Safety Specialist's unsigned drafts (from the Agent); they never move the case
     "narrative.draft_edited": {State.QC_REVIEW: SAME},
     "query.drafted": {State.QC_REVIEW: SAME},
     "narrative.approved": {State.NARRATIVE: State.READY_FOR_ADJUDICATION},  # agent gate
@@ -230,7 +230,7 @@ def replay(events: list[dict[str, Any]]) -> CaseState:
     return CaseState(**cs, state=state, seq=events[-1]["seq"], last_hash=events[-1]["hash"])
 
 
-# A state in words, for people: the app and the Slack app (P-55) say the same.
+# A state in words, for people: the app and the Agent (P-55) say the same.
 STATE_WORDS = {
     State.EVENT_CREATED: "Case created",
     State.AWAITING_DOCUMENTS: "Waiting for documents",

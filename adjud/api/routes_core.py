@@ -28,7 +28,7 @@ PAGE_TAB = {
     wording.ASSIGN_PAGE: "assignments",
     wording.OUTCOME_PAGE: "outcome",
 }
-# A Slack or e-mail Task names its app page (Workspace.link); the same step's tab.
+# A Task names its app page (Workspace.link), as e-mail and Teams links do; the same step's tab.
 TASK_TAB = {"documents": "documents", "qc": "qc", "adjudicate": "review",
             "committee": "committee", "assignments": "assignments",
             "outcome": "outcome"}  # fmt: skip
@@ -150,7 +150,7 @@ def ink(state: State, role: str) -> str | None:
 
 
 def summary(cs: Any, me: SessionPerson, svc: Services) -> dict[str, Any]:
-    task = svc.ws._task(me, cs)  # noqa: SLF001 - the same Task as Slack's App Home
+    task = svc.ws._task(me, cs)  # noqa: SLF001 - the same Task as the Agent's
     site = cs.subject.split("-")[1] if cs.subject and cs.subject.count("-") >= 2 else None
     return {
         "id": cs.case_id,
@@ -360,7 +360,7 @@ def recipient(to: str, svc: Services) -> str:
 
 @router.get("/cases/{case_id}/notifications")
 def notifications(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
-    """The case's e-mail, Teams and Slack notices this person may see (timeline.visible_note).
+    """The case's e-mail and Teams notices this person may see (timeline.visible_note).
     They carry no clinical content: the case number, the task and a link."""
     import json
 
@@ -379,7 +379,6 @@ def notifications(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
     return {"notes": [
         {"at": n["created_at"], "to": recipient(n["to"], svc), "subject": n["subject"],
          "email": words.get(status.get(("email", n["id"]), ""), "Not sent"),
-         "slack": words.get(status.get(("slack", n["id"]), ""), "Not posted"),
          "teams": words.get(status.get(("teams", n["id"]), ""), "Not posted")}
         for n in notes if n.get("case_id") == cid and visible_note(n, me)
     ]}  # fmt: skip

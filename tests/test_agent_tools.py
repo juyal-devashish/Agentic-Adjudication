@@ -1,21 +1,26 @@
-"""The Slack Agent's tools and its PHI gate (plan P-58): what each role's tools may see,
-enforced in code (Q5, Q11), and the check on every text the Agent posts (Q17), with the
-kit's seeded PHI. Nothing here reaches Slack or the Claude API."""
+"""The Agent's tools, its workspace and its PHI gate (plan P-58, P-71): what each role's
+tools may see and do, enforced in code (Q5, Q11), the unsigned steps (Q4), the data
+manager's import and pull, and the check on every text the Agent posts (Q17), with the
+kit's seeded PHI. Nothing here reaches Teams or the Claude API."""
 
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
 
+from adjud.agent.phi_gate import PhiGate
+from adjud.agent.tools import AgentTools, Turn, agent_toolbox
+from adjud.agent.workspace import Workspace, import_as, suggested_word
 from adjud.ai.tools import ToolError
 from adjud.documents import upload
+from adjud.flow2 import qc_drafts
+from adjud.integrity import verify_all
 from adjud.paths import DataPaths
 from adjud.runner import Runner
-from adjud.slack_app.agent_tools import agent_toolbox
-from adjud.slack_app.core import Workspace
-from adjud.slack_app.phi_gate import PhiGate
+from adjud.workflow import State
 from tests.test_flow3 import pdf, to_qc_review
 from tools.reset_demo import DEMO_AES, reset
 
@@ -60,8 +65,7 @@ def test_each_role_has_only_its_own_tools(ws):
                                                     "case_summary", "import_waiting_files",
                                                     "pull_from_edc"}  # fmt: skip
     assert tool_names(ws, "site101.coord") == everyone | {
-        "case_summary", "required_documents", "redaction_results", "query_text",
-        "upload_attached_files"}  # fmt: skip
+        "case_summary", "required_documents", "redaction_results", "query_text"}  # fmt: skip
     assert tool_names(ws, "ss.anna") == everyone | {
         "case_summary", "qc_checks", "ai_suggestion", "dossier_summary", "narrative_draft",
         "query_text", "edit_narrative_draft", "draft_site_query"}  # fmt: skip
@@ -254,12 +258,12 @@ def test_counted_categories_are_not_a_label_with_a_value(ws):
 
 
 def test_the_gate_passes_the_words_live_answers_held_by_mistake(ws):
-    """Live capture run: "you can do it here in Slack" was held (NER took Slack for a
-    place), and "...isn't signed. No record I can see..." was held (the staff label "To"
-    read in prose). Slack is the app's own word; a staff label counts only with a colon
-    after it. A staff name after a real label is still held."""
+    """Live capture run: "you can do it here in Slack" was held (NER took the chat's name
+    for a place), and "...isn't signed. No record I can see..." was held (the staff label
+    "To" read in prose). The chat's name (now Teams) is the app's own word; a staff label
+    counts only with a colon after it. A staff name after a real label is still held."""
     gate = PhiGate.for_workspace(ws)
-    for text in ("You have one thing waiting, and you can do it here in Slack.",
+    for text in ("You have one thing waiting, and you can do it here in Teams.",
                  "I haven't changed the narrative yet. The Quality Check isn't signed. No "
                  "record I can see shows that it was reviewed, so I want to check with you "
                  "first before I edit it.",
@@ -278,3 +282,209 @@ def test_the_gate_passes_the_words_live_answers_held_by_mistake(ws):
         "Patient name. Rupert Pemberton",
     ):
         assert gate.check(text, []).held, text
+
+
+def test_a_demo_folder_without_the_kit_takes_the_repositorys_seeded_identities(ws):
+    (ws.paths.root / "flow1-testkit").unlink()  # data/demo has no kit of its own
+    gate = PhiGate.for_workspace(ws)
+    assert "DEMO01-101-0001" in gate.identities
+    assert gate.check("Philip Roberts was admitted.").held
+
+
+def test_without_seeded_identities_the_gate_still_runs_its_detectors(ws, caplog, monkeypatch,
+                                                                     tmp_path):  # fmt: skip
+    """No kit anywhere: a warning, and the detectors alone. Measured here, not gated:
+    how many of the kit's must-redact values they hold."""
+    from adjud import paths
+
+    (ws.paths.root / "flow1-testkit").unlink()
+    monkeypatch.setattr(paths, "REPO_DATA", tmp_path / "no-kit")
+    gate = PhiGate.for_workspace(ws)
+    assert gate.identities == {} and "detectors only" in caplog.text
+    phi = seeded_phi()
+    held = sum(gate.check(f"The letter on page 1 says {v}, as recorded.").held for _, v in phi)
+    print(f"detectors only: {held} of {len(phi)} seeded must-redact values held")
+    assert gate.check("Patient: ROBERTS, Philip. DOB: 24/07/1955").held
+
+
+def test_the_gate_holds_the_date_of_birth_in_every_common_form(ws):
+    """QA (2026-11-19): month first, ordinals and month-name-first forms of the subject's
+    date of birth were posted; they are held like 24/07/1955."""
+    gate = PhiGate.for_workspace(ws)
+    subject = ws.store.state(CID).subject
+    dob = date.fromisoformat(gate.identities[subject]["dob"])
+    forms = [dob.strftime("%m/%d/%Y"), f"{dob:%b} {dob.day} {dob.year}",
+             f"{dob:%B} {dob.day} {dob.year}", f"{dob.day}th {dob:%B} {dob.year}",
+             dob.strftime("%m-%d-%Y"), f"{dob.month}/{dob.day}/{dob.year}"]  # fmt: skip
+    for form in forms:
+        assert gate.check(f"He was seen on {form} in clinic.", {CID}).held, form
+
+
+# -- the unsigned steps (Q4) ------------------------------------------------------------------
+
+CID = "DEMO01-0001"  # site 101; DEMO01-0002 is site 102's
+
+
+class Recorded:
+    """An actions log that keeps its records in memory (`ActionsLog`)."""
+
+    def __init__(self) -> None:
+        self.records: list[dict] = []
+
+    def record(self, user, acting_as, action, *, cases=None, result="done", reason=None,
+               detail=None) -> None:  # fmt: skip
+        self.records.append(
+            {
+                "user": user,
+                "acting_as": acting_as,
+                "action": action,
+                "cases": cases or [],
+                "result": result,
+                "reason": reason,
+            }
+        )
+
+
+def acting(ws: Workspace, person_id: str) -> AgentTools:
+    return AgentTools(ws, ws.people.by_id[person_id], Turn("U0", Recorded(), via="teams"))
+
+
+def call(tools: AgentTools, name: str, **args) -> dict:
+    return json.loads(tools.toolbox().call(name, args))
+
+
+def test_acting_tools_belong_to_their_role_only(ws):
+    for person, name in (("site101.coord", "import_waiting_files"),
+                         ("ss.anna", "pull_from_edc"),
+                         ("dm.dana", "edit_narrative_draft"),
+                         ("site101.coord", "draft_site_query"),
+                         ("site101.coord", "upload_attached_files"),  # files are not taken
+                         ("adj.okafor", "edit_narrative_draft")):  # fmt: skip
+        with pytest.raises(ToolError, match="unknown tool"):
+            agent_toolbox(ws, ws.people.by_id[person]).call(name, {"case": CID})
+
+
+@pytest.fixture
+def in_qc_review(ws) -> Runner:
+    runner = Runner(ws.paths)
+    upload(ws.store, CID, [("summary.pdf", pdf("DISCHARGE SUMMARY\nChest pain.")),
+                           ("ecg.pdf", pdf("ECG REPORT\nST elevation."))],
+           "site101.coord")  # fmt: skip
+    to_qc_review(runner, ws.store, CID)
+    return runner
+
+
+def test_drafts_from_the_agent_never_move_the_case_nor_sign(ws, in_qc_review):
+    tools = acting(ws, "ss.anna")
+    edited = "The patient had chest pain and was treated with a stent. Discharged home."
+    before = len(ws.store.events(CID))
+    assert call(tools, "edit_narrative_draft", case="0001", text=edited)["saved"].startswith(
+        "narrative draft, unsigned"
+    )
+    out = call(tools, "draft_site_query", case="0001", reasons=["missing_document"],
+               text="Please send the ECG report.")  # fmt: skip
+    assert out["saved"].startswith("Site Query draft, unsigned")
+
+    new = ws.store.events(CID)[before:]
+    assert [e["type"] for e in new] == ["narrative.draft_edited", "query.drafted"]
+    assert all(e["actor"] == "ss.anna" and not e.get("signature") for e in new)
+    assert all(e["data"]["via"] == "teams" for e in new)
+    assert ws.store.state(CID).state == State.QC_REVIEW  # no transition from the chat
+    drafts = qc_drafts(ws.store, CID)  # what the Quality check page starts from
+    assert drafts.narrative.strip() == edited
+    assert (drafts.query_codes, drafts.query_text) == (["missing_document"],
+                                                       "Please send the ECG report.")  # fmt: skip
+    assert call(tools, "narrative_draft", case="0001")["edited_unsigned"] is True
+    assert all(r.ok for r in verify_all(ws.paths))  # the edit's file is referenced by hash
+    assert [d["action"] for d in tools.turn.done] == ["narrative_draft", "query_draft"]
+
+    with pytest.raises(ToolError, match="unknown query reasons"):
+        call(tools, "draft_site_query", case="0001", reasons=["more_data"], text="x")
+    with pytest.raises(ToolError, match="not waiting for a QC review"):
+        call(tools, "edit_narrative_draft", case="DEMO01-0003", text=edited)
+    with pytest.raises(ToolError, match="not waiting for a QC review"):
+        call(tools, "draft_site_query", case="DEMO01-0003", reasons=["other"], text="x")
+
+
+def test_after_the_signature_the_agent_shows_the_signed_narrative(ws, in_qc_review):
+    tools = acting(ws, "ss.anna")
+    draft = call(tools, "narrative_draft", case="0001")
+    assert draft["approved"] is False
+    edited = "Subject DEMO01-101-0001 had a myocardial infarction. EDITED BY THE SS."
+    assert edited not in draft["text"]
+    in_qc_review.flow2.sign_qc_pass(CID, "ss.anna", "demo", edited, "Documents present")
+    signed = call(tools, "narrative_draft", case="0001")
+    assert signed["approved"] is True and signed["edited_unsigned"] is False
+    assert signed["text"].strip() == edited  # the signed file, not the earlier draft
+
+
+# -- the workspace: Tasks, the data manager's import and pull ----------------------------------
+
+
+def test_hidden_files_in_the_queue_are_not_an_import_task(data):
+    for f in data.inbox.iterdir():
+        f.unlink()
+    (data.inbox / ".DS_Store").write_text("")
+    w = Workspace(data)
+    dm = w.people.by_id["dm.dana"]
+    assert not any("waiting to be imported" in t.words for t in w.tasks(dm))
+    assert "no AE file waiting" in w.import_queued(dm)[0]
+
+
+def test_a_failed_import_is_answered_and_logged(data, monkeypatch):
+    w = Workspace(data)
+
+    def taken(*a, **kw):
+        raise FileNotFoundError("the runner moved it")
+
+    monkeypatch.setattr(w.pipe, "process_inbox", taken)
+    log = Recorded()
+    reply = import_as(w, log, "U0", w.people.by_id["dm.dana"], via="agent")
+    assert "did not finish" in reply.text and reply.result == "failed"
+    last = log.records[-1]
+    assert (last["result"], last["reason"]) == ("failed", "FileNotFoundError")
+
+
+def test_the_data_manager_pulls_from_the_edc_and_only_they_may(data):
+    w = Workspace(data)
+    log = Recorded()
+    refused = import_as(w, log, "U0", w.people.by_id["ss.anna"], "pull", via="agent")
+    assert "data manager's step" in refused.text
+    assert (log.records[-1]["action"], log.records[-1]["result"]) == ("agent:pull", "refused")
+    assert w.store.list_cases() == []
+    reply = import_as(w, log, "U0", w.people.by_id["dm.dana"], "pull", via="agent")
+    created = sorted(w.store.list_cases())
+    assert created and reply.text.startswith("Pulled the AE records from the EDC. Imported 2 files")
+    assert all(c in reply.text for c in created) and "AE-0" not in reply.text
+    entry = log.records[-1]
+    assert (entry["action"], entry["result"], sorted(entry["cases"])) == ("agent:pull", "done",
+                                                                          created)  # fmt: skip
+    cases = {e["actor"] for c in created for e in w.store.events(c) if e["type"] == "case.created"}
+    assert cases == {"dm.dana"}  # as that person, as from the app
+
+
+def test_the_data_manager_sees_how_many_records_are_not_a_case(data):
+    w = Workspace(data)
+    dm, ss = w.people.by_id["dm.dana"], w.people.by_id["ss.anna"]
+    assert w.records_not_a_case(dm) == 0
+    w.import_queued(dm)
+    assert w.records_not_a_case(dm) == 1 and w.records_not_a_case(ss) == 0
+
+
+def test_only_the_safety_specialist_sees_the_suggested_outcome_as_one_word(ws, in_qc_review):
+    proposal = next(e["data"]["proposal"] for e in reversed(ws.store.events(CID))
+                    if e["type"] == "qc.checks_completed")  # fmt: skip
+    word = suggested_word(proposal)
+    ss = ws.people.by_id["ss.anna"]
+    assert f"Review the Quality Check and sign · suggested: {word}" in [
+        t.words for t in ws.tasks(ss) if t.case_id == CID]  # fmt: skip
+    assert tool(ws, "ss.anna", "case_status", case="0001")["suggested_outcome"] == word
+    for other in ("dm.dana", "site101.coord", "cec.sofia"):
+        person = ws.people.by_id[other]
+        assert "suggested" not in json.dumps([t.words for t in ws.tasks(person)])
+        assert "suggested" not in json.dumps(tool(ws, other, "case_status", case="0001"))
+
+
+def test_the_suggested_outcome_words_are_pass_query_or_none():
+    assert [suggested_word(p) for p in ("pass", "query", "unclear", None)] == [
+        "pass", "query", "none", "none"]  # fmt: skip

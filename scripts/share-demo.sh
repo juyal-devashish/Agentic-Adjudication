@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Share the running Slack demo over two public links (Cloudflare quick tunnels): the app
+# Share the running demo over two public links (Cloudflare quick tunnels): the app
 # and the Mailpit inbox. Anyone with a link can open it; synthetic data only.
 #
 #   scripts/share-demo.sh start   open the two tunnels, then reset and start the demo
-#                                 (scripts/slack-demo.sh) with Slack and e-mail links
+#                                 (scripts/demo.sh) with Teams and e-mail links
 #                                 pointing at the public app link; keeps the Mac awake
 #   scripts/share-demo.sh stop    close the tunnels and stop the demo
 #
@@ -45,7 +45,7 @@ case "${1:-}" in
     stop
     app=$(tunnel 8000 app)
     mail=$(tunnel 8025 mail)
-    APP_BASE_URL="$app" scripts/slack-demo.sh start
+    APP_BASE_URL="$app" scripts/demo.sh start
     nohup caffeinate -i -s > /dev/null 2>&1 &  # no idle sleep while sharing (on power)
     echo $! >> "$PIDS"
     printf 'app=%s\nmail=%s\n' "$app" "$mail" > "$DIR/links.txt"
@@ -56,7 +56,7 @@ case "${1:-}" in
     ;;
   stop)
     stop
-    scripts/slack-demo.sh stop
+    scripts/demo.sh stop
     ;;
   *) echo "usage: $0 start|stop"; exit 2 ;;
 esac

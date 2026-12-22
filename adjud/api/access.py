@@ -6,7 +6,7 @@ role in that study; someone who is not a member gets nothing from it. A route ab
 works in the case's own study, if the person is a member of it (a link from a notice).
 
 One gate for every case route: a case outside `Workspace.cases(person)` does not exist for
-that person (404), the same rule the Slack Agent's tools use (P-58), so a site sees only its
+that person (404), the same rule the Agent's tools use (P-58), so a site sees only its
 own cases and an adjudicator only the cases assigned to them (ACC-02). Shown, not enforced
 against a determined user: the demo's roles are simulated (sign-in picks a person)."""
 
@@ -103,7 +103,7 @@ def permission(name: str) -> Callable[..., SessionPerson]:
 
 def public(u: dict[str, Any], svc: Services | None) -> dict[str, Any]:
     """A person as the app shows them, in their role in a study (none: no role): no
-    password hash, no Slack ids."""
+    password hash, no chat ids."""
     role = u.get("role") if svc is not None else None
     return {
         "id": u["id"],

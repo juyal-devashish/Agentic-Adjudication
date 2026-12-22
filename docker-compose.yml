@@ -31,25 +31,9 @@ services:
     env_file:
       - path: .env
         required: false
-    environment:  # links in e-mails and Slack open the web app
+    environment:  # links in e-mails and Teams open the web app
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8000}
     restart: unless-stopped
-
-  # The Slack app (P-55): Socket Mode, so no port. Needs SLACK_BOT_TOKEN and SLACK_APP_TOKEN
-  # in .env; without them it exits and the rest runs as before.
-  #   docker compose --profile slack up
-  slack:
-    build: .
-    image: adjudication:latest
-    command: python -m adjud.slack_app
-    profiles: ["slack"]
-    volumes:
-      - ./data:/app/data
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8000}
 
   # The Agent in Teams (P-71, ADR 0011): Socket Mode by default, so no port. Needs CLIENT_ID,
   # CLIENT_SECRET and TENANT_ID in .env (written by `teams app create --env .env`).

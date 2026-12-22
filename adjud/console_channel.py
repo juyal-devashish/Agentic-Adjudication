@@ -1,6 +1,6 @@
 """The `console` Channel: each notice as it would be sent, written to the runner's log and
 to `outbox/console.log` (plan P-63). For local runs and tests, so the demo works before
-any Teams, Outlook or Slack setup. The text is the same as every other Channel's
+any Teams or Outlook setup. The text is the same as every other Channel's
 (`adjud.message`): case ID, task and link, no clinical content.
 """
 

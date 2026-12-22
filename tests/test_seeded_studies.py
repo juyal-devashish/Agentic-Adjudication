@@ -1,7 +1,7 @@
 """The two seeded studies run differently, as configured (P-69, tools/seed_studies.py):
 CARD02 assigns adjudicators from the site's pool by itself and has the Chair sign; NEURO03
 waits for its Safety Specialist to assign, blocks every AI step and derives the outcome
-without the Chair. Offline: the mock EDC, AI off or blocked, no Slack."""
+without the Chair. Offline: the mock EDC, AI off or blocked, no Teams."""
 
 from __future__ import annotations
 

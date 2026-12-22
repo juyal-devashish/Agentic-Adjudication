@@ -744,7 +744,7 @@ class QcDrafts:
     narrative: str | None = None
     narrative_by: str | None = None
     narrative_at: str | None = None
-    # "slack" or "app": the Safety Specialist's edit (None: an edit from before P-59);
+    # "teams", "app" (or "slack", before P-73): the Safety Specialist's edit (None: before P-59);
     # "earlier_ai": no edit, and this round has only the template, so the AI draft of an
     # earlier round (P-59)
     narrative_via: str | None = None

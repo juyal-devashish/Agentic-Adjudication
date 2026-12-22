@@ -1,9 +1,9 @@
 """AI settings from `study.yaml` (`ai:`), validated. Plan P-26 to P-28, P-58.
 
 `mode` is the master mode for the agent functions. A function may have its own mode in
-`modes` (P-58): the Slack Agent runs live in the demo while the Quality Check agents stay
-on replay. Functions in OWN_MODE never follow `mode`: without their own entry they are off,
-so switching the master mode (`ADJUD_AI_MODE`) never turns the Slack or Teams Agent on.
+`modes` (P-58): the Agent runs live in the demo while the Quality Check agents stay on
+replay. Functions in OWN_MODE never follow `mode`: without their own entry they are off,
+so switching the master mode (`ADJUD_AI_MODE`) never turns the Agent in Teams on.
 """
 
 from __future__ import annotations
@@ -13,9 +13,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 Mode = Literal["off", "replay", "live"]
-SLACK_AGENT_NAME = "slack_agent"  # the Agent in Slack (P-58)
-TEAMS_AGENT_NAME = "teams_agent"  # the same Agent in Microsoft Teams (P-71)
-OWN_MODE = frozenset({SLACK_AGENT_NAME, TEAMS_AGENT_NAME})
+TEAMS_AGENT_NAME = "teams_agent"  # the Agent in Microsoft Teams (P-58, P-71)
+OWN_MODE = frozenset({TEAMS_AGENT_NAME})
 
 
 class Prices(BaseModel):

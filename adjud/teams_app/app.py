@@ -37,6 +37,7 @@ def incoming(activity: Any) -> Incoming:
         thread=conversation_id,
         text=(activity.text or "").strip(),
         attachments=len(files),
+        service_url=str(getattr(activity, "service_url", None) or ""),
     )
 
 

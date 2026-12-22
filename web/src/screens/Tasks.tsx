@@ -17,7 +17,7 @@ export function taskTarget(t: Task): string {
   return `/cases/${t.case_id}${t.tab ? `/${t.tab}` : ""}`;
 }
 
-/** What waits for this person: the same Tasks as Slack's App Home. */
+/** What waits for this person: the same Tasks the Agent in Teams lists. */
 export function Tasks({ session }: { session: Session }) {
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ["tasks"], queryFn: () => api<{ tasks: Task[] }>("/tasks") });

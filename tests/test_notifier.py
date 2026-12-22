@@ -1,5 +1,6 @@
 """The Notifier and its Channel adapters (plan P-63): console, e-mail over SMTP, Graph or a
-Power Automate flow, and Teams through a Workflows webhook. Every adapter runs against a
+Power Automate flow, and Teams through the Agent's bot to each person's chats (P-73) or a
+Workflows webhook. Every adapter runs against a
 fake (httpx.MockTransport, a fake SMTP client): tests never call the network.
 
 Checked for each: what the message says (case ID, task, link; no clinical content), who
@@ -19,11 +20,13 @@ from adjud.delivery import MAX_ATTEMPTS, Deliverer, DeliveryLog
 from adjud.mailer import EmailChannel, SmtpSettings, SmtpTransport
 from adjud.message import compose, link_for
 from adjud.microsoft import (
+    BOT_SCOPE,
     FLOW_SCOPE,
     GRAPH_SCOPE,
     EntraApp,
     FlowMailTransport,
     GraphMailTransport,
+    TeamsBotChannel,
     TeamsSettings,
     TeamsWebhookChannel,
     TokenSource,
@@ -31,7 +34,7 @@ from adjud.microsoft import (
 )
 from adjud.notifier import Notifier, chosen
 from adjud.notify import Outbox
-from adjud.slack_app.dm import narrative_allowed
+from adjud.teams_app.chats import Chat
 from tests.test_mailer import CONFIG, FakeSmtp, pipe  # noqa: F401  (fixture)
 
 BASE = "https://adjudication.test"
@@ -102,8 +105,6 @@ def test_a_narrative_link_goes_to_the_safety_specialist_only():
     other = {"link": "/documents?role=site&case=DEMO01-0001"}
     assert link_for(other, SITE, BASE) == f"{BASE}/documents?role=site&case=DEMO01-0001"
     assert link_for({"link": None}, SITE, BASE + "/") == BASE
-    assert narrative_allowed({"link": note["link"]}, [SS])  # Slack keeps the same rule
-    assert not narrative_allowed({"link": note["link"]}, [SS, SITE])
 
 
 def test_the_message_names_the_case_and_task_only(tmp_path):
@@ -298,7 +299,7 @@ def test_smtp_is_the_same_channel_with_another_transport(pipe):  # noqa: F811
 
 
 def test_config_chooses_the_channels(pipe, monkeypatch):  # noqa: F811
-    assert chosen({}) == {"console"}  # nothing set up: the console, never Slack
+    assert chosen({}) == {"console"}  # nothing set up: the console
     assert chosen({"SMTP_HOST": "mailpit"}) == {"console", "email"}
     assert chosen({"NOTIFY_CHANNELS": "teams,email"}) == {"teams", "email"}
 
@@ -316,6 +317,10 @@ def test_config_chooses_the_channels(pipe, monkeypatch):  # noqa: F811
                           "console": "ConsoleChannel"}  # fmt: skip
     assert built({"NOTIFY_CHANNELS": "email", "EMAIL_TRANSPORT": "flow",
                   "EMAIL_FLOW_URL": FLOW}) == {"email": "EmailChannel"}  # fmt: skip
+    bot_env = {"NOTIFY_CHANNELS": "teams", "CLIENT_ID": "b", "CLIENT_SECRET": "s",
+               "TENANT_ID": "t"}  # fmt: skip
+    assert built(bot_env) == {"teams": "TeamsBotChannel"}  # the bot alone, or with the webhook
+    assert built({**bot_env, "TEAMS_WEBHOOK_URL": HOOK}) == {"teams": "TeamsBotChannel"}
 
 
 def test_one_channel_crashing_never_stops_another(pipe, monkeypatch):  # noqa: F811
@@ -358,4 +363,67 @@ def test_the_timeline_names_each_channel():
     assert words("notification.failed", "teams", "Teams HTTP 404") == (
         "Teams message failed: Teams HTTP 404"
     )
+    # history: notices sent through Slack before it was removed (P-73)
     assert words("notification.failed", "slack", "timeout") == "Slack message failed: timeout"
+
+
+# --- Teams through the Agent's bot, to each person's chats (P-73) --------------------------
+
+SMBA = "https://smba.trafficmanager.net/in/tenant-1/"
+BOT = EntraApp("tenant-1", "bot-1", "BOT-SECRET")
+SITE_CHAT = Chat("a:1site-chat", SMBA)
+
+
+def bot(fake: FakeMicrosoft, chats: dict[str, list[Chat]],
+        webhook: TeamsWebhookChannel | None = None) -> TeamsBotChannel:  # fmt: skip
+    http = fake.client()
+    return TeamsBotChannel(CONFIG, BASE, TokenSource(BOT, BOT_SCOPE, http),
+                           lambda person: chats.get(person, []), webhook, http)  # fmt: skip
+
+
+def test_the_bot_posts_a_persons_card_to_their_chats_and_the_rest_to_the_webhook(pipe):  # noqa: F811
+    fake, hook = FakeMicrosoft(status=201, body={"id": "1"}), FakeMicrosoft()
+    counts = deliver(pipe, bot(fake, {"site101.coord": [SITE_CHAT]}, teams(hook)))
+    assert counts["failed"] == 0 and counts["sent"] == len(DeliveryLog(pipe.store).notes())
+    posted = [r for r in fake.requests if "login." not in str(r.url)]
+    assert posted and {str(r.url) for r in posted} == {
+        SMBA + "v3/conversations/a%3A1site-chat/activities"}  # fmt: skip
+    assert all(r.headers["Authorization"] == "Bearer TOKEN-1" for r in posted)
+    (sign_in,) = fake.tokens()
+    assert b"api.botframework.com" in sign_in.content and "tenant-1" in str(sign_in.url)
+    cards = [p["attachments"][0]["content"] for p in fake.posts()]
+    assert all(c["body"][1]["text"] == "For: Site user 101" for c in cards)
+    assert all("/documents?" in c["actions"][0]["url"] for c in cards)
+    said = json.dumps(fake.posts() + hook.posts())
+    assert not any(v in said for v in clinical(pipe))  # case ID, task and link only
+    assert hook.posts()  # site 102's notices: no chat, so the webhook
+    assert all(p["recipient"]["name"] != "Site user 101" for p in hook.posts())
+    assert "BOT-SECRET" not in recorded(pipe) and "TOKEN-1" not in recorded(pipe)
+
+
+def test_without_a_chat_or_a_webhook_a_notice_fails_and_is_recorded(pipe):  # noqa: F811
+    fake = FakeMicrosoft()
+    counts = deliver(pipe, bot(fake, {}))
+    assert counts["sent"] == 0 and counts["failed"] == len(DeliveryLog(pipe.store).notes())
+    errors = {d["error"] for d in DeliveryLog(pipe.store).lines()}
+    assert errors == {"no Teams chat for this notice's people, and no webhook"}
+    assert fake.requests == []  # no sign-in either
+
+
+def test_the_bots_token_goes_only_to_the_bot_framework(pipe):  # noqa: F811
+    """A chat's address comes from Teams; one that is not the Bot Framework's is never
+    sent the token: that person's notices go to the webhook instead."""
+    fake, hook = FakeMicrosoft(status=201), FakeMicrosoft()
+    elsewhere = [Chat("a:1site-chat", "https://smba.trafficmanager.net.evil.test/"),
+                 Chat("a:1site-chat", "http://smba.trafficmanager.net/teams/")]  # fmt: skip
+    counts = deliver(pipe, bot(fake, {"site101.coord": elsewhere}, teams(hook)))
+    assert counts["failed"] == 0 and fake.requests == []
+    assert any(p["recipient"]["name"] == "Site user 101" for p in hook.posts())
+
+
+def test_a_bot_post_that_fails_is_a_recorded_failure_without_its_url(pipe):  # noqa: F811
+    fake = FakeMicrosoft(status=403)
+    deliver(pipe, bot(fake, {"site101.coord": [SITE_CHAT], "site102.coord": [SITE_CHAT]}))
+    errors = {d["error"] for d in DeliveryLog(pipe.store).lines()}
+    assert "Teams bot HTTP 403" in errors
+    assert "smba" not in recorded(pipe) and "1site-chat" not in recorded(pipe)

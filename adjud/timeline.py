@@ -91,7 +91,7 @@ ACTOR_WORDS = {
     "system:narrative": "Automatic: narrative draft",
     "system:dossier": "Automatic: dossier",
     "system:mailer": "Automatic: e-mail",
-    "system:slack": "Automatic: Slack",
+    "system:slack": "Automatic: Slack",  # history: notices sent before Slack was removed (P-73)
     "system:teams": "Automatic: Teams",
     "system:console": "Automatic: notice log",
     "system:upload-folder": "Automatic: upload folder",
@@ -103,7 +103,7 @@ ACTOR_WORDS = {
 
 # A Delivery Attempt through a Channel other than e-mail (P-54, P-63): (sent, failed)
 CHANNEL_WORDS = {
-    "slack": ("Notification posted to Slack", "Slack message failed"),
+    "slack": ("Notification posted to Slack", "Slack message failed"),  # history (P-73)
     "teams": ("Notification posted to Teams", "Teams message failed"),
     "console": ("Notification written to the notice log", "Notice log entry failed"),
 }

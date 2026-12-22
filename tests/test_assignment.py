@@ -14,11 +14,11 @@ import json
 import pytest
 import yaml
 
+from adjud.agent.workspace import Workspace
 from adjud.flow3 import Flow3Refused, assigned_cases, current_round
 from adjud.flow4 import Flow4Refused
 from adjud.integrity import rebuild_all, verify_all
 from adjud.signatures import SignatureRefused
-from adjud.slack_app.core import Workspace
 from adjud.workflow import State
 from tests.test_api import client
 from tests.test_flow3 import (  # noqa: F401 - uploaded is a fixture

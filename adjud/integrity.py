@@ -54,8 +54,9 @@ def case_dirs(paths: DataPaths) -> list[Path]:
 
 def verify_all(paths: DataPaths) -> list[VerifyReport]:
     reports = [verify_case_log(d) for d in case_dirs(paths)]
-    slack = ChainedLog(paths.root / "slack" / "actions.jsonl")  # Slack app (P-55, ADR 0003)
-    talks = ChainedLog(paths.root / "slack" / "conversations.jsonl")  # the Agent (P-58, Q18)
+    # history: the Slack app's logs from before it was removed (P-73), still verified
+    slack = ChainedLog(paths.root / "slack" / "actions.jsonl")
+    talks = ChainedLog(paths.root / "slack" / "conversations.jsonl")
     ledger = ChainedLog(paths.ai / "usage.jsonl")
     register = ChainedLog(paths.root / "studies" / "studies.jsonl")  # studies (P-67)
     teams = ChainedLog(paths.root / "teams" / "conversations.jsonl")  # Teams Agent (P-71)
@@ -96,7 +97,7 @@ def verify_forms_log(path: Path) -> VerifyReport:
 
 
 def _ledger_call_problems(paths: DataPaths, ledger: ChainedLog) -> list[str]:
-    """Calls about no case (the Slack Agent, P-58) are referenced from the ledger by their
+    """Calls about no case (the Agent's turns, P-58) are referenced from the ledger by their
     path in the data folder and SHA-256; each must exist unchanged."""
     problems = []
     for i, rec in enumerate(ledger.records(), start=1):

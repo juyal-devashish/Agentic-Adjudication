@@ -2,8 +2,8 @@
 
 The outbox (`outbox/*.json`, written by `adjud.notify.Outbox`) is the record of every
 Notification. A Channel delivers them to people: the console (`adjud.console_channel`),
-e-mail (`adjud.mailer`, over SMTP, Graph or a flow), Teams (`adjud.microsoft`) and Slack on
-trial (`adjud.slack_app.dm`); `adjud.notifier` chooses them from config (P-63). Each try
+e-mail (`adjud.mailer`, over SMTP, Graph or a flow) and Teams (`adjud.microsoft`);
+`adjud.notifier` chooses them from config (P-63). Each try
 at one Notification through one Channel is a Delivery Attempt, one line in
 `outbox/delivery.jsonl` (append-only) and, for a case, a `notification.sent` /
 `notification.failed` event, both carrying the Channel's name.
@@ -39,8 +39,7 @@ from adjud.studies import people as study_people
 log = logging.getLogger("adjud.delivery")
 MAX_ATTEMPTS = 3
 EMAIL = "email"
-SLACK = "slack"
-KNOWN_CHANNELS = {"outbox", "smtp", "email", "console", "teams", SLACK}
+KNOWN_CHANNELS = {"outbox", "smtp", "email", "console", "teams"}
 
 
 def channels_from_env(env: Mapping[str, str] | None = None) -> set[str] | None:
@@ -233,7 +232,7 @@ class Deliverer:
             try:
                 self.channel.send(n, who)
             except ChannelError as exc:
-                if exc.later:  # e.g. no Slack user yet: wait, without using up a try
+                if exc.later:  # not deliverable yet: wait, without using up a try
                     log.info("%s: %s waits: %s", self.channel.name, n["id"], exc.reason)
                     continue
                 self.log.record(n, self.channel.name, self.actor, "failed", ids, exc.reason)

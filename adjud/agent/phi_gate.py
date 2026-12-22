@@ -1,6 +1,6 @@
-"""The PHI gate on everything the Slack Agent posts (plan P-58, Q17, ADR 0005).
+"""The PHI gate on everything the Agent posts in a chat (plan P-58, Q17, ADR 0005, P-71).
 
-Anything without PHI may go to Slack; PHI is what de-identification removes under the
+Anything without PHI may go to the chat; PHI is what de-identification removes under the
 study's `deid_policy.yaml`. So before a text is posted, it is checked the way a redacted
 output is verified (`adjud.deid.pdf.verify_pdf`): every detector (labels, patterns,
 address segments, Presidio NER) on the text, then the generator's seeded identifiers
@@ -15,7 +15,7 @@ in for "the case's known values".
 
 One difference: the people of the app are not patients. The names in `users.yaml` (with
 and without their title), their institutions, the study's site names and the role names
-are allowed, and so are the few ordinary words in `study.yaml: slack_phi_gate.allow`
+are allowed, and so are the few ordinary words in `study.yaml: phi_gate.allow`
 that NER takes for a name ("Discharged home ..."). All by span: a finding is cut where
 it overlaps one, and what is left of it still holds the text ("Anna Bell" minus the
 user name "Anna" leaves "Bell"). Seeded and site-added values, and names after a patient
@@ -36,17 +36,17 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from adjud.agent.workspace import ROLE_WORDS, Workspace
 from adjud.deid.detect import HONORIFIC_WORDS, Finding, KnownValues, _subtract, detect
 from adjud.deid.pagetext import TextUnit
 from adjud.deid.policy import Policy
 from adjud.deid.textmatch import find_all
 from adjud.documents import documents_of, seeded_values
 from adjud.paths import seeded_identities_path
-from adjud.slack_app.core import ROLE_WORDS, Workspace
 
-log = logging.getLogger("adjud.slack_app")
+log = logging.getLogger("adjud.agent")
 HOLD_TEXT = "That answer may contain identifiers; open it in the app."
-# Slack mrkdwn marks, read as spaces: `Smith_John.pdf` is checked as "Smith John.pdf"
+# Markdown marks, read as spaces: `Smith_John.pdf` is checked as "Smith John.pdf"
 _MARKS = str.maketrans(dict.fromkeys("*_`~", " "))
 PATIENT_LABELS = frozenset({"PATIENT_NAME", "NEXT_OF_KIN"})
 APP_WORDS = (
@@ -55,7 +55,8 @@ APP_WORDS = (
     "AI Suggestion",
     "Site Query",
     "Adjudication Demo",
-    "Slack",
+    "Adjudication Agent",
+    "Teams",
 )  # the app's own words, which NER may take for a name or a place
 
 
@@ -94,7 +95,9 @@ class PhiGate:
         if rel and not identities:  # no kit anywhere: detectors only
             log.warning("seeded_identities %s not found in %s: the PHI gate runs on its "
                         "detectors only", rel, ws.paths.root)  # fmt: skip
-        extra = [str(w) for w in (cfg.get("slack_phi_gate") or {}).get("allow") or []]
+        # studies created before P-73 copied the setting under its old name, slack_phi_gate
+        gate_cfg = cfg.get("phi_gate") or cfg.get("slack_phi_gate") or {}
+        extra = [str(w) for w in gate_cfg.get("allow") or []]
         return cls(ws, policy, identities, allowed_terms(ws) + extra)
 
     def check(self, text: str, case_ids: Iterable[str] = ()) -> Verdict:

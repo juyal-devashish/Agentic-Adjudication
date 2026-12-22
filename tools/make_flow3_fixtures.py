@@ -18,9 +18,9 @@ committee's decisions, and the route the case should take:
 If the Database Programmer publishes a different adjudication form, these answers no
 longer fit it and `--apply` says which answer is missing.
 
-In the running demo (scripts/slack-demo.sh), sign with the demo's own data folder:
+In the running demo (scripts/demo.sh), sign with the demo's own data folder:
 
-    scripts/slack-demo.sh answers disputed            # DEMO01-0001 by default
+    scripts/demo.sh answers disputed            # DEMO01-0001 by default
 
 `--apply` signs the open reviews of a case with a scenario's answers, as the assigned
 demo adjudicators (password `demo`), so a presenter need not fill every form by hand.

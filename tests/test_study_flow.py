@@ -8,6 +8,7 @@ from collections import Counter
 
 import pytest
 
+from adjud.agent.workspace import Workspace
 from adjud.dashboard import case_facts, kpis
 from adjud.documents import upload
 from adjud.flow2 import Flow2Refused
@@ -15,7 +16,6 @@ from adjud.flow3 import BY_HAND, SYSTEM_ASSIGN, Flow3Refused, current_round
 from adjud.paths import DataPaths
 from adjud.runner import Runner
 from adjud.signatures import SignatureRefused
-from adjud.slack_app.core import Workspace
 from adjud.study_config import ConfigStore
 from adjud.workflow import State
 from tests.test_flow3 import ROOT, SS, answers, pdf, publish_form, templates, to_qc_review

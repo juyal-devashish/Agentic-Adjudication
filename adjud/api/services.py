@@ -8,12 +8,12 @@ from typing import Any
 
 import yaml
 
+from adjud.agent.workspace import Workspace
 from adjud.documents import DocumentProcessor
 from adjud.flow2 import Flow2
 from adjud.flow4 import Flow4
 from adjud.paths import DataPaths
 from adjud.qc import Checklist
-from adjud.slack_app.core import Workspace
 from adjud.studies import StudyStore, identities, people
 
 

@@ -4,6 +4,7 @@ freshly reset demo."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from adjud.paths import DataPaths
 from adjud.review import change_redactions, delete_document, submission_status, submit
 from adjud.runner import Runner
 from adjud.workflow import State
-from tools.reset_demo import reset
+from tools.reset_demo import DEMO_AES, reset
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "data" / "flow1-testkit"
@@ -353,11 +354,11 @@ def round_two_after_a_query(tmp_path, monkeypatch, edit: str | None = None):
 def test_after_a_query_the_narrative_is_the_ai_draft_from_before_it(tmp_path, monkeypatch):
     """Nirav's run (P-59): the Safety Specialist sends a query without editing the AI
     narrative; the site answers with a new document, for which no AI answer is recorded,
-    so round 2 has only the study template. The Quality check page and the Slack notice
-    start from round 1's AI narrative."""
+    so round 2 has only the study template. The Quality check page and the Agent start
+    from round 1's AI narrative."""
+    from adjud.agent.tools import agent_toolbox
+    from adjud.agent.workspace import Workspace
     from adjud.flow2 import qc_drafts
-    from adjud.slack_app.core import Workspace
-    from adjud.slack_app.dm import NoticeDetail
     from adjud.workflow import State
 
     paths, runner, store, cid, ai_text = round_two_after_a_query(tmp_path, monkeypatch)
@@ -366,9 +367,11 @@ def test_after_a_query_the_narrative_is_the_ai_draft_from_before_it(tmp_path, mo
     drafts = qc_drafts(store, cid)
     assert drafts.narrative == ai_text and drafts.narrative_via == "earlier_ai"
     assert drafts.narrative_round == 1 and not drafts.narrative_edited
-    note = {"template": "qc_review_needed", "case_id": cid}
-    said = NoticeDetail(Workspace(paths))(note) or ""
-    assert "from before the query" in said and ai_text.splitlines()[0][:40] in said
+    ws = Workspace(paths)
+    toolbox = agent_toolbox(ws, ws.people.by_id["ss.anna"])
+    said = json.loads(toolbox.call("narrative_draft", {"case": cid}))
+    assert said["source"] == "AI, from before the query to the site"
+    assert said["text"] == ai_text and not said["edited_unsigned"]
 
 
 def test_a_carried_narrative_signed_unchanged_is_recorded_as_unchanged(tmp_path, monkeypatch):
@@ -410,3 +413,212 @@ def test_reset_keeps_corpus_metrics_and_stages_demo_files(tmp_path, monkeypatch)
     assert (data / "demo_uploads" / "inbox_files" / "01_initial.csv").exists()
     assert (data / "demo_uploads" / "documents" / "DEMO01-101-0001_AE-001").is_dir()
     assert not any(paths.inbox.iterdir())
+
+
+def test_a_reset_of_a_separate_demo_folder_brings_its_config_and_spares_data(tmp_path):
+    """P-57: the demo runs in its own folder (ADJUD_DATA_DIR=data/demo), so starting over
+    never touches the presenter's ./data. The committed config is copied into a folder
+    that has none; config already there is kept as it is."""
+    before = sorted(p.name for p in (ROOT / "data").iterdir())
+    fresh = DataPaths(tmp_path / "demo")
+    reset(fresh, preload=True, only=DEMO_AES)
+    assert (fresh.config / "users.yaml").read_bytes() == (
+        ROOT / "data" / "config" / "users.yaml"
+    ).read_bytes()
+    assert [p.name for p in fresh.inbox.iterdir()] == ["01_initial.csv"]
+    (fresh.config / "users.yaml").write_text("users: []\n")  # a local change survives
+    reset(fresh, only=DEMO_AES)
+    assert (fresh.config / "users.yaml").read_text() == "users: []\n"
+    assert sorted(p.name for p in (ROOT / "data").iterdir()) == before
+
+
+def test_a_demo_folder_copied_earlier_takes_new_committed_settings(tmp_path):
+    """P-58: a demo folder copied before the Agent's settings existed gets them on the next
+    reset; a file the presenter changed there is kept, and an old copy is kept beside."""
+    committed = (ROOT / "data" / "config" / "DEMO01" / "study.yaml").read_bytes()
+    fresh = DataPaths(tmp_path / "demo")
+    reset(fresh, only=DEMO_AES)
+    study = fresh.config / "DEMO01" / "study.yaml"
+    study.write_text("stale: true\n")  # as copied before P-58, with no record of the copy
+    (fresh.config / ".copied.json").unlink()
+    reset(fresh, only=DEMO_AES)
+    assert study.read_bytes() == committed
+    assert study.with_name("study.yaml.kept").read_text() == "stale: true\n"
+    record = json.loads((fresh.config / ".copied.json").read_text())
+    study.write_text("old copy\n")  # as copied, before data/config changed
+    record["DEMO01/study.yaml"] = hashlib.sha256(b"old copy\n").hexdigest()
+    (fresh.config / ".copied.json").write_text(json.dumps(record))
+    reset(fresh, only=DEMO_AES)  # unchanged in the demo folder: it follows data/config
+    assert study.read_bytes() == committed
+
+
+def store_cases(runner: Runner) -> list[str]:
+    return sorted(runner.pipeline.store.list_cases())
+
+
+def test_a_new_file_notice_restarts_the_auto_import_countdown(tmp_path):
+    """A reset from the app leaves the runner going: the queued file gets the full
+    inbox_poll_minutes for the data manager's own import, counted from its notice."""
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "config").symlink_to(ROOT / "data" / "config")
+    (data / "flow1-testkit").symlink_to(KIT)
+    paths = DataPaths(data)
+    reset(paths, only=DEMO_AES)
+    runner = Runner(paths)
+    wait = runner.inbox_poll_seconds
+    runner.tick(0)
+    reset(paths, preload=True, only=DEMO_AES)  # Reset the demo, late in the interval
+    runner.tick(wait - 10)
+    runner.tick(wait + 10)  # the old countdown would have imported here
+    assert not store_cases(runner)
+    runner.tick(2 * wait)
+    assert store_cases(runner) == ["DEMO01-0001", "DEMO01-0002", "DEMO01-0003"]
+
+
+def test_a_demo_folder_without_the_kit_still_checks_for_the_seeded_identities(tmp_path):
+    """data/demo (scripts/demo.sh) has no kit of its own: the de-identification
+    check and the PHI gate both fall back to the repository's kit, so the final check of
+    every redacted file still searches for the subject's seeded identifiers."""
+    from adjud.agent.phi_gate import PhiGate
+    from adjud.agent.workspace import Workspace
+    from adjud.documents import DocumentProcessor
+
+    paths = DataPaths(tmp_path / "demo")
+    reset(paths, preload=True, only=DEMO_AES)  # copies the config, links no kit
+    assert not (paths.root / "flow1-testkit").exists()
+    runner = Runner(paths)
+    processor = DocumentProcessor(runner.pipeline.store, paths.config)
+    assert "DEMO01-101-0001" in processor.identities
+    assert PhiGate.for_workspace(Workspace(paths)).identities == processor.identities
+
+
+def test_a_reset_just_before_the_poll_still_tells_the_data_manager_first(tmp_path):
+    """QA (2026-11-19): a reset a few seconds before the 5-minute poll imported the file
+    at once, with no notice; the notice now comes first and restarts the countdown."""
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "config").symlink_to(ROOT / "data" / "config")
+    (data / "flow1-testkit").symlink_to(KIT)
+    paths = DataPaths(data)
+    reset(paths, only=DEMO_AES)
+    runner = Runner(paths)
+    wait = runner.inbox_poll_seconds
+    runner.tick(0)
+    reset(paths, preload=True, only=DEMO_AES)
+    runner.tick(wait)  # exactly when the old countdown was due
+    assert not store_cases(runner)
+    assert [f.name.split("-")[-1] for f in sorted(paths.outbox.glob("*.json"))] == [
+        "ae_file_waiting.json"
+    ]
+
+
+def test_the_demo_case_runs_through_all_four_flows(tmp_path, monkeypatch):
+    """P-60: DEMO01-0001 from the import to CLOSED and through a re-adjudication, as the
+    presenter runs it: each person's notice is queued for them, Adjudicator 3, the CEC
+    Coordinator and the pharmacovigilance mailbox included, each step is that person's
+    Task, and the answer sets of `scripts/demo.sh answers` sign the reviews."""
+    from adjud.agent.workspace import Workspace
+    from adjud.flow3 import current_round
+    from adjud.review import submit
+    from tools import make_flow3_fixtures as fx
+
+    monkeypatch.setenv("ADJUD_AI_MODE", "replay")
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "config").symlink_to(ROOT / "data" / "config")
+    (data / "flow1-testkit").symlink_to(KIT)
+    monkeypatch.setenv("ADJUD_DATA_DIR", str(data))  # as scripts/demo.sh exports it
+    paths = DataPaths(data)
+    reset(paths, preload=True, only=DEMO_AES)
+    ws = Workspace(paths)
+    runner = Runner(paths)
+    store, f3, f4 = runner.pipeline.store, runner.flow3, runner.flow4
+    case = "DEMO01-0001"
+    seen: set[str] = set()
+    now = 0
+
+    def step() -> list[tuple[str, str]]:
+        """One runner pass (10 s in the demo); this case's notices queued since the last."""
+        nonlocal now
+        runner.tick(now)
+        now += 1
+        fresh = [json.loads(p.read_text()) for p in sorted(paths.outbox.glob("*.json"))
+                 if p.name not in seen]  # fmt: skip
+        seen.update(p.name for p in paths.outbox.glob("*.json"))
+        return sorted((n["to"], n["template"]) for n in fresh if n.get("case_id") == case)
+
+    def task(person_id: str) -> str | None:
+        found = [t.words for t in ws.tasks(ws.people.by_id[person_id]) if t.case_id == case]
+        return found[0] if found else None
+
+    # Flows 1 and 2
+    runner.import_inbox()
+    step()
+    folder = data / "demo_uploads" / "documents" / "DEMO01-101-0001_AE-001"
+    upload(store, case, [(f.name, f.read_bytes()) for f in sorted(folder.iterdir())],
+           "site101.coord")  # fmt: skip
+    step()
+    submit(store, case, "site101.coord", "demo", paths.config)
+    step()
+    step()
+    draft = next(e for e in store.events(case) if e["type"] == "narrative.drafted")
+    text = store.get_file(case, draft["data"]["draft"]["path"]).decode()
+    runner.flow2.sign_qc_pass(case, "ss.anna", "demo", text)
+    assert step() == [("role:data_manager", "adjudicators_to_assign"),
+                      ("role:safety_specialist", "ready_for_adjudication")]  # fmt: skip
+    assert task("dm.dana") == "Assign the adjudicators"
+    f3.add_adjudicators(case, "dm.dana", ["adj.okafor", "adj.lindqvist"])  # in the app (P-65)
+    f3.start_reviews(case, "dm.dana")
+    assert task("dm.dana") is None
+    assert step() == [("user:adj.lindqvist", "adjudication_assigned"),
+                      ("user:adj.okafor", "adjudication_assigned")]  # fmt: skip
+
+    # Flow 3: the reviews disagree, Adjudicator 3 settles one field, the committee the other
+    assert fx.apply(case, "disputed") == ["Adjudicator 1: Adjudicator A",
+                                          "Adjudicator 2: Adjudicator B"]  # fmt: skip
+    assert step() == [("user:adj.reyes", "adj3_assigned")]
+    assert task("adj.reyes") == "Review the disputed questions as Adjudicator 3"
+    assert fx.apply(case, "disputed") == ["Adjudicator 3: Adjudicator C"]
+    assert step() == [("role:cec_coordinator", "committee_needed")]
+    assert store.state(case).state == State.CEC_MEETING
+    note = next(json.loads(p.read_text()) for p in paths.outbox.glob("*committee_needed*"))
+    assert note["link"].startswith("/committee?")  # straight to the page that records it
+    assert task("cec.sofia") == "Record the committee meeting"
+    f3.record_meeting(case, "cec.sofia", held_on="2026-11-05",
+                      attendees=["adj.okafor", "adj.lindqvist", "adj.reyes"],
+                      summary="The committee reviewed the dossier.",
+                      decisions={"related_to_study_drug": "not_related"})  # fmt: skip
+    assert task("cec.sofia") is None  # recorded: the Chair signs next
+    assert task("adj.okafor") == "Sign the committee's consensus"
+    assert step() == [("user:adj.okafor", "consensus_to_sign")]
+    f3.sign_consensus(case, "adj.okafor", "demo",
+                      shown=current_round(store, case).meeting["data"]["meeting"])  # fmt: skip
+
+    # Flow 4: the Chair signs the outcome off (P-65), then outcome, export, the mock EDC's
+    # acknowledgement, close
+    assert step() == [("user:adj.okafor", "outcome_to_sign")]
+    assert store.state(case).state == State.OUTCOME  # nothing is exported before it
+    assert task("adj.okafor") == "Sign off the outcome"
+    f4.sign_off(case, "adj.okafor", "demo", shown=f4.proposed(case)[1])
+    sent = step() + step() + step()
+    assert ("role:cec_coordinator", "adjudication_complete") in sent
+    assert ("role:safety_specialist", "adjudication_complete") in sent
+    assert store.state(case).state == State.CLOSED
+    assert (data / "exports" / "edc" / f"{case}_round1.csv").exists()
+
+    # Re-adjudication: round 2 with the same adjudicators, related → pharmacovigilance
+    f4.start_readjudication(case, "cec.sofia", "demo", "The sponsor found a later ECG")
+    assert step() == [("role:safety_specialist", "readjudication_started"),  # the same pass
+                      ("user:adj.lindqvist", "adjudication_assigned"),
+                      ("user:adj.okafor", "adjudication_assigned")]  # fmt: skip
+    assert len(fx.apply(case, "related")) == 2
+    sent = step()  # compared: the reviews agree; the outcome waits for the Chair
+    f4.sign_off(case, "adj.okafor", "demo", shown=f4.proposed(case)[1])
+    sent += step() + step() + step()
+    assert ("mailbox:pharmacovigilance", "outcome_for_pv") in sent
+    assert store.state(case).state == State.CLOSED
+    assert (data / "exports" / "edc" / f"{case}_round2.csv").exists()
+    assert all(r.ok for r in verify_all(paths))
+    assert not any(r.changed for r in rebuild_all(paths, write=False))

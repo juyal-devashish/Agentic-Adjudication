@@ -1,7 +1,7 @@
 """Many studies on one platform (plan P-67, docs/study-setup-options.md): the register and
 its audit trail, creating a study, roles per study, each person seeing only their studies,
 and no case, task, notice or signature crossing from one study to another. Offline:
-TestClient, AI off, no Slack."""
+TestClient, AI off, no Teams."""
 
 from __future__ import annotations
 

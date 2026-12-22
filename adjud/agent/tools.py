@@ -1,4 +1,4 @@
-"""The Slack Agent's tools, one toolbox per role (plan P-58, Q5, Q11, ADR 0005).
+"""The Agent's tools, one toolbox per role (plan P-58, Q5, Q11, ADR 0005; in Teams, P-71).
 
 The Agent sees exactly what the person it acts for sees in the app, and this is enforced
 here, in code, never only in its prompt: a tool the role does not have is not in its
@@ -21,16 +21,15 @@ the reports' masked fragments ("Ph… Ro…"): the redaction results are counts 
 The unsigned steps (Q4) act as that person and are ordinary case events, as from the
 app; none signs, and none moves a case the app's same step would not:
 
-    data manager        import_waiting_files, pull_from_edc (recorded in the Slack
-                        actions log, as `/adj import` is)
-    site                upload_attached_files: the files attached to this message, to a
-                        case of its site that takes documents (Q8; `files.py`)
+    data manager        import_waiting_files, pull_from_edc (recorded in the actions log)
     Safety Specialist   edit_narrative_draft, draft_site_query: unsigned drafts that
                         pre-fill the Quality check page (`flow2.qc_drafts`); the case
                         stays in QC review until it is signed there
 
-What a turn brings (the Slack user, the attached files) comes in a `Turn`, never in the
-tools' definitions: those stay fixed per role, so a recorded answer is found again.
+Files are not taken in the chat: a site uploads on the Documents page.
+
+What a turn brings (who wrote, where the drafts come from) comes in a `Turn`, never in
+the tools' definitions: those stay fixed per role, so a recorded answer is found again.
 """
 
 from __future__ import annotations
@@ -40,14 +39,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from adjud.agent.workspace import ActionsLog, Workspace, import_as, suggested_word
 from adjud.ai.tools import Tool, Toolbox, ToolError, _schema
-from adjud.documents import documents_of, upload
+from adjud.documents import documents_of
 from adjud.dossier import latest_dossier
 from adjud.flow2 import QC_QUERY_CODES, QUERY_CODES, Flow2, Flow2Refused, qc_drafts
 from adjud.qc import Checklist
-from adjud.slack_app.core import SlackActionsLog, Workspace, import_as, suggested_word
-from adjud.slack_app.files import FileRefused, SlackFiles
-from adjud.workflow import TRANSITIONS, State, state_words
+from adjud.workflow import State
 
 # De-identification categories in plain words, plural, so a count never reads like a
 # label followed by a value ("address 1") to the PHI gate's label rules.
@@ -77,20 +75,16 @@ SNAPSHOT_FIELDS = (
     "pt_code", "soc_code",
 )  # fmt: skip
 
-
-# The states in which a site may add documents, as the Documents page offers the upload
-UPLOAD_STATES = frozenset(s for s in TRANSITIONS["documents.uploaded"] if s is not None)
 SIGN_IN_APP = "Signed in the app: the reply's Open in the app button opens the page."
 
 
 @dataclass
 class Turn:
-    """What one Slack turn gives the acting tools, and what they did (for the logs)."""
+    """What one turn gives the acting tools, and what they did (for the logs)."""
 
-    slack_user: str = ""
-    actions: SlackActionsLog | None = None  # the Slack actions log, as for /adj import
-    attachments: list[dict[str, Any]] = field(default_factory=list)  # files in the thread
-    files: SlackFiles | None = None  # fetches and deletes them
+    user: str = ""  # who wrote, in the chat's own terms (a Teams user id)
+    actions: ActionsLog | None = None  # where an import or a pull is recorded
+    via: str = "agent"  # where the Safety Specialist's drafts come from, e.g. "teams"
     done: list[dict[str, Any]] = field(default_factory=list)  # for the conversation log
 
 
@@ -116,7 +110,7 @@ class AgentTools:
     def toolbox(self) -> Toolbox:
         tools = [
             self._tool("my_tasks", "This person's tasks: what waits for them, on which case, "
-                       "and whether it is done in Slack or in the app.", {}, self.my_tasks),
+                       "and whether it is done here in the chat or in the app.", {}, self.my_tasks),
             self._tool("my_cases", "The cases this person can see, with where each is.", {},
                        self.my_cases),
             self._tool("case_status", "Where one case is, since when, at which site, and "
@@ -156,11 +150,6 @@ class AgentTools:
                            "how many remain or were kept. Counts only.", CASE_ARG,
                            self.redaction_results),
                 query,
-                self._tool("upload_attached_files", "Add the files the person attached in "
-                           "this conversation to one case of their site, as this person; "
-                           "identifiers are then removed automatically. Only when they ask "
-                           "for it or answer a query with files.", CASE_ARG,
-                           self.upload_attached_files),
             ]  # fmt: skip
         elif self.role == "safety_specialist":
             tools += [
@@ -206,7 +195,7 @@ class AgentTools:
     def my_tasks(self, _: dict[str, Any]) -> dict[str, Any]:
         return {"tasks": [
             {"case": t.case_id, "task": t.words,
-             "where": "here in Slack" if t.in_slack else "in the app"}
+             "where": "here in the chat" if t.in_chat else "in the app"}
             for t in self.ws.tasks(self.person)
         ]}  # fmt: skip
 
@@ -424,7 +413,7 @@ class AgentTools:
     def _import(self, action: str) -> dict[str, Any]:
         if self.turn.actions is None:
             raise ToolError("importing is not available here")
-        reply = import_as(self.ws, self.turn.actions, self.turn.slack_user, self.person,
+        reply = import_as(self.ws, self.turn.actions, self.turn.user, self.person,
                           action, via="agent")  # fmt: skip
         self.turn.done.append({"action": action, "result": reply.result,
                                "cases": reply.created})  # fmt: skip
@@ -438,65 +427,6 @@ class AgentTools:
     def pull_from_edc(self, _: dict[str, Any]) -> dict[str, Any]:
         return self._import("pull")
 
-    def upload_attached_files(self, args: dict[str, Any]) -> dict[str, Any]:
-        """The site's upload from Slack (Q8, Q13): the same call as the Documents page,
-        as this person, then Slack is asked to delete the original."""
-        case_id = self.case(args)
-        state = self._state(case_id)
-        if state not in UPLOAD_STATES:
-            raise ToolError(f"{case_id} does not take documents now "
-                            f"({state_words(state, self.role)})")  # fmt: skip
-        if not self.turn.attachments or self.turn.files is None:
-            raise ToolError("no file is attached in this conversation")
-        # a Slack file goes into one case once: never again, to this case or another
-        before = {i for cid in self.ws.store.list_cases() for e in self.ws.store.events(cid)
-                  if e["type"] == "documents.uploaded"
-                  for i in ((e["data"].get("via") or {}).get("slack_files") or [])}  # fmt: skip
-        fresh = [f for f in self.turn.attachments if f.get("id") not in before]
-        if not fresh:
-            raise ToolError("the files attached in this conversation are already in the case "
-                            "they were added to")  # fmt: skip
-        got: list[tuple[str, bytes, str]] = []
-        refused = []
-        for n, f in enumerate(fresh, 1):
-            try:
-                name, content = self.turn.files.fetch(f)
-            except FileRefused as exc:
-                refused.append({"attachment": n, "why": str(exc)})
-                continue
-            got.append((name, content, str(f.get("id"))))
-        names = []
-        if got:
-            via = {"slack_files": [i for *_, i in got]}  # never added twice
-            names = upload(self.ws.store, case_id, [(n, c) for n, c, _ in got],
-                           self.person["id"], via=via)  # fmt: skip
-        deleted = {i: self.turn.files.delete(i) for *_, i in got}
-        said = sorted({v for v in deleted.values() if v != "deleted"})
-        detail = {"files": len(got), "refused": len(refused),
-                  "deleted_from_slack": sum(v == "deleted" for v in deleted.values()),
-                  "slack_said": said}  # fmt: skip
-        if self.turn.actions is not None:
-            self.turn.actions.record(
-                self.turn.slack_user, self.person["id"], "agent:upload", cases=[case_id],
-                result="done" if got else "refused",
-                reason=None if got else "no file could be added", detail=detail,
-            )  # fmt: skip
-        self.turn.done.append({"action": "upload", "case": case_id, **detail})
-        if not got:
-            raise ToolError("no file was added: " + "; ".join(
-                f"attachment {r['attachment']}: {r['why']}" for r in refused))  # fmt: skip
-        kept = len(got) - detail["deleted_from_slack"]
-        return {
-            "case": case_id,
-            "added": names,
-            "not_added": refused,
-            "next": "Identifiers are being removed now; the redacted pages are then ready "
-                    "to review and sign in the app.",
-            "original_in_slack": (f"{kept} original file(s) stay in Slack: the app cannot "
-                                  "delete a person's file there") if kept else
-                                 "The originals were deleted from Slack.",
-        }  # fmt: skip
-
     def _flow2(self) -> Flow2:
         return Flow2(self.ws.store, self.ws.paths.config, self.ws.study)
 
@@ -504,7 +434,7 @@ class AgentTools:
         case_id = self.case(args)
         try:
             text = str(args.get("text") or "")
-            self._flow2().save_narrative_draft(case_id, self.person["id"], text, via="slack")
+            self._flow2().save_narrative_draft(case_id, self.person["id"], text, via=self.turn.via)
         except Flow2Refused as exc:
             raise ToolError(str(exc)) from None
         self.turn.done.append({"action": "narrative_draft", "case": case_id})
@@ -515,7 +445,9 @@ class AgentTools:
         codes = [str(c) for c in args.get("reasons") or []]
         try:
             text = str(args.get("text") or "")
-            self._flow2().save_query_draft(case_id, self.person["id"], codes, text, via="slack")
+            self._flow2().save_query_draft(
+                case_id, self.person["id"], codes, text, via=self.turn.via
+            )
         except Flow2Refused as exc:
             raise ToolError(str(exc)) from None
         self.turn.done.append({"action": "query_draft", "case": case_id})

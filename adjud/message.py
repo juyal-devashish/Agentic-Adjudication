@@ -4,7 +4,7 @@ The app writes the text; e-mail (SMTP, Microsoft Graph, a Power Automate flow), 
 the console only deliver it, so the content rules live here once:
 
 - no clinical content and no PHI: the study, the case ID, the task and a link only
-  (plan P-29, P-50; the Slack DM may say more, ADR 0005, and builds its own text);
+  (plan P-29, P-50);
 - the link opens that person's own page for the case, which needs a sign-in;
 - a link to a page that shows the Narrative goes only to a Safety Specialist
   (IT requirements, working model §2). Anyone else gets the app's address instead.

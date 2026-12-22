@@ -19,11 +19,11 @@ A study's published configuration (P-69) governs AI before any of that: switched
 monthly limit (calls or tokens, for the study or the person) at 0 or reached, and no call is
 made in any mode, whatever `ADJUD_AI_MODE` says. The step takes its manual path, and the
 block is logged: a ledger line with mode `blocked` and, about a case, an `ai.blocked` event.
-Every ledger line names its study, and a Slack Agent turn the person it acted for.
+Every ledger line names its study, and an Agent turn the person it acted for.
 A schema-invalid answer is re-asked up to `ai.max_retries` times; then the step continues
 without AI. Nothing here moves a case: the gates and the runner do.
 
-The Slack Agent (P-58) is a conversation, not a JSON function: `converse` sends the
+The Agent (P-58, P-71) is a conversation, not a JSON function: `converse` sends the
 conversation so far with the person it acts for, runs the same tool loop over that
 person's toolbox and returns the reply text and the tools it called. A turn about a case
 is saved like any call (`cases/<id>/ai/`, `ai.called`); a turn about no case is saved to
@@ -52,8 +52,8 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from adjud.ai.config import SLACK_AGENT_NAME, TEAMS_AGENT_NAME, AiConfig, Mode
-from adjud.ai.functions import SLACK_AGENT, AgentFunction
+from adjud.ai.config import TEAMS_AGENT_NAME, AiConfig, Mode
+from adjud.ai.functions import TEAMS_AGENT, AgentFunction
 from adjud.ai.tools import Toolbox, ToolError
 from adjud.chain import ChainedLog
 from adjud.events import EventDraft, canonical_json, format_time, sha256_bytes
@@ -87,7 +87,7 @@ class AiResult:
 
 
 class ChatMessage(BaseModel):
-    """One message of a conversation with the Slack Agent, as text (P-58)."""
+    """One message of a conversation with the Agent, as text (P-58)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     role: Literal["user", "assistant"]
@@ -95,7 +95,7 @@ class ChatMessage(BaseModel):
 
 
 class AgentContext(BaseModel):
-    """Who the Slack Agent acts for, and the case the conversation is about, if any."""
+    """Who the Agent acts for, and the case the conversation is about, if any."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     person: str  # user id in users.yaml
@@ -118,7 +118,7 @@ class AgentContext(BaseModel):
 
 @dataclass
 class AgentReply:
-    """The Slack Agent's answer to one turn. `status` unavailable: no AI this time (off,
+    """The Agent's answer to one turn. `status` unavailable: no AI this time (off,
     no key, budget reached, nothing recorded); the caller answers without it."""
 
     mode: str  # off | replay | live
@@ -203,7 +203,7 @@ class Gateway:
     ) -> Gateway:
         """Settings from `<config>/<study>/study.yaml`; replays from its `ai_replays/`.
         `ADJUD_AI_MODE` in the environment overrides the master mode (off / replay / live);
-        `ADJUD_AGENT_MODE` overrides the Slack Agent's own mode (P-58). This gateway also
+        `ADJUD_AGENT_MODE` overrides the Agent's own mode (P-58). This gateway also
         serves the Quality Check, so a mistyped Agent mode turns only the Agent off, with a
         warning, instead of stopping the runner and the Quality check page."""
         import yaml
@@ -218,8 +218,7 @@ class Gateway:
                 log.warning("ADJUD_AGENT_MODE=%r is not off, replay or live; the Agent is off",
                             os.environ["ADJUD_AGENT_MODE"])  # fmt: skip
                 agent_mode = "off"
-            raw["modes"] = {**(raw.get("modes") or {}), SLACK_AGENT_NAME: agent_mode,
-                            TEAMS_AGENT_NAME: agent_mode}  # fmt: skip
+            raw["modes"] = {**(raw.get("modes") or {}), TEAMS_AGENT_NAME: agent_mode}
         cfg = AiConfig.model_validate(raw)
         return cls(store, cfg, folder / "ai_replays", study=study, **kw)
 
@@ -476,16 +475,16 @@ class Gateway:
         result = AiResult(function.name, "live", status, output, False, note, cost_usd=cost)
         return self._save(case_id, record, result)
 
-    # -- the Slack Agent (P-58) ------------------------------------------------------------
+    # -- the Agent (P-58, P-71) ------------------------------------------------------------
 
     def converse(
         self,
         context: AgentContext,
         messages: list[ChatMessage],
         toolbox: Toolbox,
-        fn: AgentFunction = SLACK_AGENT,
+        fn: AgentFunction = TEAMS_AGENT,
     ) -> AgentReply:
-        """One turn of the Agent (in Slack, or `fn` TEAMS_AGENT in Teams, P-71): `messages`
+        """One turn of the Agent (in Teams, P-71): `messages`
         is the conversation so far, ending with the person's message. Never raises for AI
         trouble: the reply says what happened."""
         if not messages or messages[-1].role != "user":
@@ -497,7 +496,7 @@ class Gateway:
         if not self.cfg.enabled(fn.name):
             return AgentReply("off", "unavailable", note="the Agent's AI is off")
         if context.case_id is not None and not self._case_exists(context.case_id):
-            # a Slack thread can outlive its case (a demo reset): no call, and no folder
+            # a chat thread can outlive its case (a demo reset): no call, and no folder
             # that would shift the next case id
             return AgentReply(mode, "unavailable", note=f"case {context.case_id} no longer exists")
         tools = toolbox.definitions()
@@ -684,8 +683,8 @@ class Gateway:
         self, case_id: str | None, record: dict[str, Any], person: str | None = None
     ) -> dict[str, str]:
         """Save the call record, reference it, and add its cost to the ledger. About a case:
-        `cases/<id>/ai/NNNN_<function>.json` and an `ai.called` event. About no case (the
-        Slack Agent, P-58): `data/ai/calls/<date>/<time>_<function>_<random>.json`,
+        `cases/<id>/ai/NNNN_<function>.json` and an `ai.called` event. About no case (an
+        Agent turn, P-58): `data/ai/calls/<date>/<time>_<function>_<random>.json`,
         referenced from the ledger line by its path in the data folder. A case removed
         during the call is recorded as about no case: its cost still reaches the ledger,
         and no case folder is created without a log."""
@@ -698,7 +697,7 @@ class Gateway:
         content = json_bytes(record)
         folder = self.store.case_dir(case_id) / "ai"
         n = len(list(folder.glob("*.json"))) + 1 if folder.exists() else 1
-        while True:  # another process (the runner, the Slack app) may take a number first
+        while True:  # another process (the runner, the Teams bot) may take a number first
             rel = f"ai/{n:04d}_{record['function']}.json"
             try:
                 sha = self.store.put_file(case_id, rel, content)

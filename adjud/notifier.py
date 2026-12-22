@@ -3,8 +3,7 @@ config (plan P-63). One interface, one adapter per Channel:
 
     console  the notice as text in the runner log and outbox/console.log (local, tests)
     email    EMAIL_TRANSPORT=smtp (default) | graph | flow (adjud.mailer, adjud.microsoft)
-    teams    a Teams Workflows webhook (adjud.microsoft)
-    slack    DMs from the Slack app (adjud.slack_app.dm); on trial, never the default
+    teams    each person's chats with the Agent's bot, else a Workflows webhook (adjud.microsoft)
 
 `NOTIFY_CHANNELS` (environment) lists them, e.g. `teams,email`. Unset: `console`, plus
 e-mail when SMTP_HOST is set (as before P-63). A Channel listed but not configured is off,
@@ -15,7 +14,7 @@ holds up another, a case, or the runner; every try is a recorded Delivery Attemp
 Settings, from the environment only (names in .env.example; values never in git):
 APP_BASE_URL; SMTP_*; EMAIL_TRANSPORT, EMAIL_REDIRECT_TO, GRAPH_SENDER, EMAIL_FLOW_URL,
 EMAIL_FLOW_AUTH; TEAMS_WEBHOOK_URL, TEAMS_WEBHOOK_AUTH; MS_TENANT_ID, MS_CLIENT_ID,
-MS_CLIENT_SECRET; SLACK_BOT_TOKEN.
+MS_CLIENT_SECRET; CLIENT_ID, CLIENT_SECRET, TENANT_ID (the Agent's bot, P-71, P-73).
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from adjud.console_channel import CONSOLE, ConsoleChannel
-from adjud.delivery import EMAIL, SLACK, Channel, Deliverer, DeliveryLog, channels_from_env
+from adjud.delivery import EMAIL, Channel, Deliverer, DeliveryLog, channels_from_env
 from adjud.events import Clock, format_time, utc_now
 from adjud.mailer import (
     ACTOR as MAIL_ACTOR,
@@ -41,12 +40,14 @@ from adjud.mailer import (
     redirect_from_env,
 )
 from adjud.microsoft import (
+    BOT_SCOPE,
     FLOW_SCOPE,
     GRAPH_SCOPE,
     TEAMS,
     EntraApp,
     FlowMailTransport,
     GraphMailTransport,
+    TeamsBotChannel,
     TeamsSettings,
     TeamsWebhookChannel,
     TokenSource,
@@ -138,7 +139,7 @@ class Notifier:
                 continue
             # e-mail keeps its backlog behaviour (as before P-54); the others start now
             start = None if name == EMAIL else since(log_, name, self.clock)
-            actor = ACTORS.get(name) or self._slack_actor()
+            actor = ACTORS[name]
             self.channels[name] = Deliverer(
                 self.store, config, channel, actor, since=start, clock=self.clock
             )
@@ -155,39 +156,32 @@ class Notifier:
                 EmailChannel(transport, config, base, redirect_from_env(env)) if transport else None
             )
         if name == TEAMS:
-            settings = TeamsSettings.from_env(env)
-            if settings is None:
-                log.warning("NOTIFY_CHANNELS lists teams, but TEAMS_WEBHOOK_URL is not set: off")
-                return None
-            http = http_client()
-            token = _flow_token(env, "TEAMS_WEBHOOK_AUTH", EntraApp.from_env(env), http)
-            return TeamsWebhookChannel(settings, config, http, token, redirect_from_env(env))
-        if name == SLACK:
-            return self._slack(env)
+            return self._teams(env, base, config)
         return None
 
-    def _slack(self, env: Mapping[str, str]) -> Channel | None:
-        from adjud.slack_app.core import Directory, Workspace
-        from adjud.slack_app.dm import NoticeDetail, SlackDmChannel, SlackSettings
+    def _teams(self, env: Mapping[str, str], base: str, config: Path) -> Channel | None:
+        """Each person's chats with the Agent's bot when it is registered (P-73), and the
+        Workflows webhook for everyone else, or for everyone without the bot (P-63)."""
+        http = http_client()
+        webhook = None
+        settings = TeamsSettings.from_env(env)
+        if settings is not None:
+            token = _flow_token(env, "TEAMS_WEBHOOK_AUTH", EntraApp.from_env(env), http)
+            webhook = TeamsWebhookChannel(settings, config, http, token, redirect_from_env(env))
+        bot = EntraApp.bot_from_env(env)
+        if bot is None:
+            if webhook is None:
+                log.warning(
+                    "NOTIFY_CHANNELS lists teams, but neither TEAMS_WEBHOOK_URL nor "
+                    "the bot's CLIENT_ID, CLIENT_SECRET and TENANT_ID are set: off"
+                )
+            return webhook
+        from adjud.teams_app.chats import Chats
 
-        settings = SlackSettings.from_env(env)
-        if settings is None:
-            log.warning("NOTIFY_CHANNELS lists slack, but SLACK_BOT_TOKEN is not set: off")
-            return None
-        workspace = Workspace(self.paths, self.study, clock=self.clock)
-        return SlackDmChannel(
-            Directory(self.paths.config, self.paths.root / "slack", self.study),
-            settings,
-            settings.client(),
-            next_step=workspace.next_step,
-            detail=NoticeDetail(workspace),  # the Site Query, the narrative; PHI-gated
-        )
-
-    @staticmethod
-    def _slack_actor() -> str:
-        from adjud.slack_app.dm import ACTOR
-
-        return ACTOR
+        chats = Chats(self.paths.root)
+        return TeamsBotChannel(config, base, TokenSource(bot, BOT_SCOPE, http),
+                               lambda person: chats.of(person, self.study), webhook,
+                               http)  # fmt: skip
 
     def deliver_pending(self) -> dict[str, dict[str, int]]:
         """Each Channel in turn; a crash in one is logged and never reaches the others."""

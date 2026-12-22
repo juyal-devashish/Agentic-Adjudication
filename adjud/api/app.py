@@ -1,5 +1,5 @@
 """The web app's server: the API under /api and the built React app (web/dist) for every
-other path, so a link such as /documents?case=DEMO01-0001 from Slack or e-mail opens the
+other path, so a link such as /documents?case=DEMO01-0001 from Teams or e-mail opens the
 right screen.
 
     uv run python -m adjud.api            # http://localhost:8000

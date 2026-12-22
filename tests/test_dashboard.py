@@ -1,6 +1,6 @@
 """The Data Manager's dashboard (adjud/dashboard.py): its counts match synthetic cases seeded
 in known states on known days, only a Data Manager opens it, and the study filter and the
-"stuck longer than" setting work. Offline: TestClient, a fixed clock, no AI, no Slack."""
+"stuck longer than" setting work. Offline: TestClient, a fixed clock, no AI, no Teams."""
 
 from __future__ import annotations
 

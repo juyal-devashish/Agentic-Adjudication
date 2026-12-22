@@ -21,7 +21,7 @@ import { homeOf, studyOfCase, useOpenStudy } from "./lib/studies";
 // Only the Data Manager opens the dashboard, so its chart library loads only with it.
 const Dashboard = lazy(() => import("./screens/Dashboard").then((m) => ({ default: m.Dashboard })));
 
-// Links in Slack and e-mail name a page of the earlier app, e.g. /documents?role=site&case=…
+// Links in Teams and e-mail name a page of the earlier app, e.g. /documents?role=site&case=…
 // (adjud/notify.py, Workspace.link). Each opens the same step here.
 const OLD_PAGES: Record<string, string> = {
   documents: "documents",

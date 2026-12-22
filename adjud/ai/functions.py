@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from adjud.ai.config import SLACK_AGENT_NAME, TEAMS_AGENT_NAME
+from adjud.ai.config import TEAMS_AGENT_NAME
 
 PROMPTS = Path(__file__).parent / "prompts"
 
@@ -108,7 +108,7 @@ class PhiOutput(BaseModel):
 
 @dataclass(frozen=True)
 class AgentFunction:
-    """`output_model` None: the answer is plain text, not JSON (the Slack Agent, P-58)."""
+    """`output_model` None: the answer is plain text, not JSON (the Agent, P-58, P-71)."""
 
     name: str
     prompt_version: int
@@ -148,9 +148,8 @@ EVENT_MATCH = AgentFunction("event_match", 1, EventMatchOutput)
 NARRATIVE = AgentFunction("narrative", 1, NarrativeOutput)
 PHI_DETECTION = AgentFunction("phi_detection", 1, PhiOutput)
 QC_SUGGESTION = AgentFunction("qc_suggestion", 1, QcSuggestionOutput)
-# The Agent in Slack (P-58): a conversation, answered in text; Gateway.converse runs it
-SLACK_AGENT = AgentFunction(SLACK_AGENT_NAME, 1)
-TEAMS_AGENT = AgentFunction(TEAMS_AGENT_NAME, 1)  # P-71: its own prompt, Teams formatting
+# The Agent in Teams (P-58, P-71): a conversation, answered in text; Gateway.converse runs it
+TEAMS_AGENT = AgentFunction(TEAMS_AGENT_NAME, 1)
 FUNCTIONS = {
     f.name: f for f in (DOCUMENT_TYPE, EVENT_MATCH, NARRATIVE, PHI_DETECTION, QC_SUGGESTION)
 }

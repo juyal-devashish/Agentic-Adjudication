@@ -23,7 +23,6 @@ requested_documents:
 ai:                          # plan §2 and P-26 to P-28; adjud/ai/config.py
   mode: "off"                # off | replay | live (live also needs ANTHROPIC_API_KEY)
   modes:                     # a function's own mode, over `mode` (P-58)
-    slack_agent: "off"       # the Agent in Slack; ADJUD_AGENT_MODE overrides it
     teams_agent: "off"       # the Agent in Teams (P-71); ADJUD_AGENT_MODE overrides it
   model: "claude-opus-5-5"   # pinned (P-26, revised: see the plan's decisions table)
   effort: medium
@@ -42,28 +41,11 @@ ai:                          # plan §2 and P-26 to P-28; adjud/ai/config.py
     qc_suggestion: true      # P-39: AI Suggestion for the Quality Check, every case
     narrative: true          # AI-4: facts-only narrative, every statement cited
     phi_detection: false     # AI-1: unredacted page images, synthetic data only
-    slack_agent: true        # P-58: the Agent in Slack (runs only when its mode is not off)
     teams_agent: true        # P-71: the Agent in Teams (runs only when its mode is not off)
 # Synthetic data only: verification also searches each output
 # for the generator's seeded identifiers of the case's subject. Relative to the data dir.
 seeded_identities: flow1-testkit/identities/identities_SYNTHETIC.json
-# Demo only (P-58): one public Slack channel per character, named by role. Anyone in a
-# channel takes that person's part (simulated, as Acting As). Notices for them go there
-# instead of a DM, and the Agent there acts as them. Real use: each person's own Slack
-# account and the Agent's Messages tab. Empty or absent: DMs only. adjudicator-1, -2 and
-# -3 are slots 1, 2 and 3 of DEMO01-0001 when it is the first case assigned after a reset
-# (Adjudicator A, adjudicator-1, also chairs the committee). The pharmacovigilance mailbox's
-# channel only receives its notice of a related outcome (P-60).
-slack_character_channels:
-  dm.dana: data-manager
-  site101.coord: site-user
-  ss.anna: safety-specialist
-  cec.sofia: cec-coordinator
-  adj.okafor: adjudicator-1
-  adj.lindqvist: adjudicator-2
-  adj.reyes: adjudicator-3
-  "mailbox:pharmacovigilance": pharmacovigilance
-slack_phi_gate:              # P-58 (Q17): the check on everything the Slack Agent posts
+phi_gate:                    # P-58 (Q17): the check on everything the Agent posts
   allow: [Discharged, ng/L]  # ordinary words NER takes for a name ("Discharged home ...",
                              # the troponin unit in "3860 ng/L")
 narrative:                   # plan step 17; checked by code in the narrative gate

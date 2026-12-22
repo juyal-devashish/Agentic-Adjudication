@@ -1,5 +1,5 @@
 """The web app's API (P-61): demo sign-in, the one case gate, and blinding in the JSON
-itself, not only on screen. Offline: TestClient, AI off, no Slack."""
+itself, not only on screen. Offline: TestClient, AI off, no Teams."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def test_sign_in_and_sign_out(demo):
     assert c.get("/api/tasks").status_code == 401
     people = c.get("/api/session/people").json()["people"]
     assert {p["role"] for p in people} >= {"site", "data_manager", "adjudicator"}
-    assert all("password_hash" not in p and "slack_user_id" not in p for p in people)
+    assert all("password_hash" not in p and "teams_user_id" not in p for p in people)
     wrong = c.post("/api/session", json={"user_id": "site101.coord", "password": "nope"})
     assert wrong.status_code == 401 and "demo" in wrong.json()["detail"]
 

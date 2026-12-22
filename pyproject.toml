@@ -25,7 +25,6 @@ dependencies = [
     "python-multipart>=0.0.33",
     "pyyaml>=6.0.3",
     "reportlab>=5.1.0",
-    "slack-bolt==1.30.0",
     "spacy>=3.8.18",
     "uvicorn>=0.54.0",
 ]

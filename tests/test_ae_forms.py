@@ -1,6 +1,6 @@
 """The AE form builder (plan P-62, docs/form-builder.md): the form's checks, filling from a
 case's data, versions that never change, the audit log, a case bound to its version, and
-who may do what. Offline: TestClient, AI off, no Slack."""
+who may do what. Offline: TestClient, AI off, no Teams."""
 
 from __future__ import annotations
 

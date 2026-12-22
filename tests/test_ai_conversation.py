@@ -1,4 +1,4 @@
-"""The Slack Agent's conversation entry point in the gateway (plan P-58): its own mode,
+"""The Agent's conversation entry point in the gateway (plan P-58): its own mode,
 the tool loop, call records with and without a case, the ledger, replay by input hash.
 A scripted fake client stands in for the API: tests never call it."""
 
@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from adjud.ai.config import AiConfig, Prices
-from adjud.ai.functions import SLACK_AGENT
+from adjud.ai.functions import TEAMS_AGENT
 from adjud.ai.gateway import AgentContext, ChatMessage, Gateway, conversation_hash
 from adjud.ai.tools import Tool, Toolbox, ToolError
 from adjud.integrity import verify_all
@@ -56,8 +56,8 @@ class Tasks:
 def agent_cfg(**kw) -> AiConfig:
     base = {
         "mode": "replay",  # the Quality Check agents stay on replay
-        "modes": {"slack_agent": "live"},
-        "functions": {"slack_agent": True},
+        "modes": {"teams_agent": "live"},
+        "functions": {"teams_agent": True},
         "price_per_mtok": Prices(input=0.10, output=0.50),
     }
     return AiConfig(**{**base, **kw})
@@ -73,8 +73,8 @@ def gw(store, tmp_path, client=None, env=None, **kw) -> Gateway:
 
 
 def test_off_answers_without_ai_and_records_nothing(store, tmp_path):
-    for cfg in ({"modes": {"slack_agent": "off"}}, {"modes": {}, "mode": "live"},
-                {"functions": {"slack_agent": False}}):  # fmt: skip
+    for cfg in ({"modes": {"teams_agent": "off"}}, {"modes": {}, "mode": "live"},
+                {"functions": {"teams_agent": False}}):  # fmt: skip
         r = gw(store, tmp_path, client=FakeClient(), **cfg).converse(SITE, ASK, Tasks().toolbox())
         assert (r.mode, r.status, r.text) == ("off", "unavailable", "")
     assert not store.paths.ai.exists()
@@ -109,7 +109,7 @@ def test_live_tool_loop_reply_record_and_ledger_without_a_case(store, tmp_path):
 
     assert r.call["path"].startswith("ai/calls/") and r.call["path"].endswith(".json")
     saved = json.loads((store.paths.root / r.call["path"]).read_text())
-    assert saved["function"] == "slack_agent" and saved["prompt"] == "slack_agent_v1"
+    assert saved["function"] == "teams_agent" and saved["prompt"] == "teams_agent_v1"
     assert saved["output"] == {"text": r.text} and saved["requests"] == 2
     assert saved["input"]["context"]["person"] == "site101.coord"
     (ledger,) = Gateway(store, agent_cfg(), tmp_path).ledger.records()
@@ -128,7 +128,7 @@ def test_a_turn_about_a_case_is_saved_with_the_case(case, tmp_path):  # noqa: F8
     r = gw(store, tmp_path, client=client).converse(ctx, ASK, Tasks().toolbox())
     assert r.ok and r.call["path"].startswith("ai/") and "calls" not in r.call["path"]
     called = [e for e in store.events(cid) if e["type"] == "ai.called"]
-    assert called[-1]["data"]["function"] == "slack_agent"
+    assert called[-1]["data"]["function"] == "teams_agent"
     assert called[-1]["data"]["call"] == r.call
     assert "## This conversation" in client.requests[0]["system"][1]["text"]
     assert cid in client.requests[0]["system"][1]["text"]
@@ -137,10 +137,10 @@ def test_a_turn_about_a_case_is_saved_with_the_case(case, tmp_path):  # noqa: F8
 
 @pytest.mark.parametrize("mode", ["live", "replay"])
 def test_a_turn_about_a_case_that_is_gone_makes_no_call_and_no_folder(store, tmp_path, mode):
-    """A Slack thread can outlive its case (a demo reset): the turn makes no request, and
+    """A chat thread can outlive its case (a demo reset): the turn makes no request, and
     no orphan folder under cases/ shifts the next case id (the P-57 demo uses -0001)."""
     client = FakeClient(reply(text("hi")))
-    g = gw(store, tmp_path, client=client, modes={"slack_agent": mode})
+    g = gw(store, tmp_path, client=client, modes={"teams_agent": mode})
     for cid in ("DEMO01-0001", "not-a-case-id"):
         r = g.converse(SITE.model_copy(update={"case_id": cid}), ASK, Tasks().toolbox())
         assert r.status == "unavailable" and "no longer exists" in r.note and r.call is None
@@ -154,7 +154,7 @@ def test_a_case_removed_during_the_turn_is_recorded_without_the_case(store, tmp_
     cost still reaches the ledger and no case folder is created."""
     client = FakeClient(reply(text("hi")))
     g = gw(store, tmp_path, client=client)
-    call = g._record("DEMO01-0001", {"function": "slack_agent", "prompt": "slack_agent_v1",
+    call = g._record("DEMO01-0001", {"function": "teams_agent", "prompt": "teams_agent_v1",
                                      "mode": "live", "simulated": False, "model": "m",
                                      "valid": True, "usage": {}, "cost_usd": 0.01})  # fmt: skip
     assert call["path"].startswith("ai/calls/")
@@ -229,33 +229,33 @@ def test_budget_cap_stops_the_agent(store, tmp_path):
 
 def test_input_hash_covers_person_role_case_messages_and_tools():
     tools = Tasks().toolbox().definitions()
-    h = conversation_hash(SLACK_AGENT, "m", SITE, ASK, tools)
-    assert h == conversation_hash(SLACK_AGENT, "m", SITE.model_copy(), list(ASK), tools)
+    h = conversation_hash(TEAMS_AGENT, "m", SITE, ASK, tools)
+    assert h == conversation_hash(TEAMS_AGENT, "m", SITE.model_copy(), list(ASK), tools)
     others = [
-        conversation_hash(SLACK_AGENT, "m", SITE.model_copy(update={"role": "safety_specialist"}),
+        conversation_hash(TEAMS_AGENT, "m", SITE.model_copy(update={"role": "safety_specialist"}),
                           ASK, tools),
-        conversation_hash(SLACK_AGENT, "m", SITE.model_copy(update={"person": "x"}), ASK, tools),
-        conversation_hash(SLACK_AGENT, "m", SITE.model_copy(update={"case_id": "DEMO01-0001"}),
+        conversation_hash(TEAMS_AGENT, "m", SITE.model_copy(update={"person": "x"}), ASK, tools),
+        conversation_hash(TEAMS_AGENT, "m", SITE.model_copy(update={"case_id": "DEMO01-0001"}),
                           ASK, tools),
-        conversation_hash(SLACK_AGENT, "m", SITE, [*ASK, ChatMessage(role="user", text="?")],
+        conversation_hash(TEAMS_AGENT, "m", SITE, [*ASK, ChatMessage(role="user", text="?")],
                           tools),
-        conversation_hash(SLACK_AGENT, "m", SITE, ASK, tools[:1]),
-        conversation_hash(SLACK_AGENT, "other-model", SITE, ASK, tools),
+        conversation_hash(TEAMS_AGENT, "m", SITE, ASK, tools[:1]),
+        conversation_hash(TEAMS_AGENT, "other-model", SITE, ASK, tools),
     ]  # fmt: skip
     assert len({h, *others}) == 7
 
 
 def test_replay_runs_the_recorded_tools_and_returns_the_recorded_text(store, tmp_path):
     tasks = Tasks()
-    g = gw(store, tmp_path, modes={"slack_agent": "replay"})
+    g = gw(store, tmp_path, modes={"teams_agent": "replay"})
     r = g.converse(SITE, ASK, tasks.toolbox())
     assert (r.mode, r.status) == ("replay", "unavailable") and "no recorded answer" in r.note
     ((fn, h, payload),) = g.missing
-    assert fn == "slack_agent" and payload["context"]["role"] == "site"
-    assert h == conversation_hash(SLACK_AGENT, g.cfg.model, SITE, ASK,
+    assert fn == "teams_agent" and payload["context"]["role"] == "site"
+    assert h == conversation_hash(TEAMS_AGENT, g.cfg.model, SITE, ASK,
                                   tasks.toolbox().definitions())  # fmt: skip
 
-    path = tmp_path / "replays" / "slack_agent" / f"{h}.json"
+    path = tmp_path / "replays" / "teams_agent" / f"{h}.json"
     path.parent.mkdir(parents=True)
     # recorded with the refusals it met: they are refused again, so the text still holds
     path.write_text(json.dumps({
@@ -280,9 +280,9 @@ def test_replay_never_posts_a_recorded_text_whose_tools_turned_out_differently(s
     The turn is an error with no text, later recorded tools do not run, and tool_calls
     says what did run, so the caller answers in its own words."""
     tasks = Tasks()
-    g = gw(store, tmp_path, modes={"slack_agent": "replay"})
-    h = conversation_hash(SLACK_AGENT, g.cfg.model, SITE, ASK, tasks.toolbox().definitions())
-    path = tmp_path / "replays" / "slack_agent" / f"{h}.json"
+    g = gw(store, tmp_path, modes={"teams_agent": "replay"})
+    h = conversation_hash(TEAMS_AGENT, g.cfg.model, SITE, ASK, tasks.toolbox().definitions())
+    path = tmp_path / "replays" / "teams_agent" / f"{h}.json"
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({
         "simulated": True,
@@ -312,4 +312,4 @@ def test_run_refuses_the_conversation_function(case):  # noqa: F811
     store, cid = case
     g = Gateway(store, agent_cfg(), store.paths.root)
     with pytest.raises(ValueError):
-        g.run(cid, SLACK_AGENT, {}, Toolbox())
+        g.run(cid, TEAMS_AGENT, {}, Toolbox())

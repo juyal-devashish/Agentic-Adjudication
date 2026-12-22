@@ -1,6 +1,6 @@
 """The engine follows the study's published configuration (P-69): qualification rules on
 intake, the version a case pins, and the check that a case has the study's AE form fields
-whatever its source. Offline: no AI, no Slack."""
+whatever its source. Offline: no AI, no Teams."""
 
 from __future__ import annotations
 

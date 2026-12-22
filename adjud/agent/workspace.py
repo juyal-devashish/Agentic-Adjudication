@@ -1,30 +1,25 @@
-"""What the Slack app knows, with no Slack library and no Clinical Content (written under
-ADR 0004; ADR 0005 now draws the line at PHI, and these facts stay inside it).
+"""What the Agent and the app's Tasks know of one study, for one person (plan P-55, P-71).
 
 Everything here is built from case IDs, workflow states, site names, people's names and
 counts: never from the AE snapshot, documents, queries, narratives or answers. A Task
 says what is waiting in words and where it is finished: in the app (signed steps and
-anything that needs Clinical Content) or, for the data manager's import, in Slack.
-
-Acting As (demo): one Slack account takes the part of one demo person, as the app's
-sidebar does; simulated, not enforced. Real use maps each Slack user to one person with
-`slack_user_id` in users.yaml.
+anything that needs Clinical Content) or, for the data manager's import, in the chat
+with the Agent too. The web app's Tasks (`adjud.api`) and the Agent in Teams
+(`adjud.teams_app`) read the same `Workspace`.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlencode
 
 import yaml
 
 from adjud import roles
-from adjud.chain import ChainedLog
 from adjud.documents import documents_of
 from adjud.edc_pull import pull
 from adjud.events import Clock, utc_now
@@ -32,12 +27,12 @@ from adjud.flow3 import Flow3, assigned_cases, current_round
 from adjud.flow4 import Flow4
 from adjud.intake import ImportResult, IntakePipeline
 from adjud.paths import DataPaths
-from adjud.store import FileCaseStore, write_atomic
+from adjud.store import FileCaseStore
 from adjud.studies import people, study_inbox
 from adjud.wording import names_role
 from adjud.workflow import State, state_words
 
-log = logging.getLogger("adjud.slack_app")
+log = logging.getLogger("adjud.agent")
 ROLE_WORDS = {
     "data_manager": "Data manager",
     "site": "Site user",
@@ -45,15 +40,13 @@ ROLE_WORDS = {
     "cec_coordinator": "CEC Coordinator",
     "adjudicator": "Adjudicator",
 }
-ROLE_ORDER = list(ROLE_WORDS)
 FLAG_WORDS = {
     "source_changed": "changed in the EDC",
     "no_longer_eligible": "no longer meets the rules",
     "possible_duplicate": "a possible duplicate",
 }
-# The Suggested Outcome (computed by code in flow2.py) as the one word Slack may show
-# in a notice: never its reasons or any AI text (the Agent shows those, ADR 0005).
-NOTHING_NEXT = "Nothing more for you on this case now."
+# The Suggested Outcome (computed by code in flow2.py) as one word: never its reasons
+# or any AI text (the Agent's tools show those to the Safety Specialist, ADR 0005).
 SUGGESTED_WORDS = {"pass": "pass", "query": "query", "unclear": "none"}
 
 
@@ -68,7 +61,7 @@ class Task:
     case_id: str | None
     words: str  # e.g. "Review the redacted pages and sign": never Clinical Content
     page: str  # the app page where it is finished ("import" for the data manager's queue)
-    in_slack: str | None = None  # the Slack action that does it here, e.g. "import_queued"
+    in_chat: str | None = None  # the Agent's step that does it in the chat, e.g. "import_queued"
 
 
 @dataclass(frozen=True)
@@ -82,24 +75,19 @@ class Status:
 
 @dataclass
 class Directory:
-    """The study's people (users.yaml, in their roles in the study), its site names, and
-    Acting As."""
+    """The study's people (users.yaml, in their roles in the study) and its site names."""
 
     config_dir: Path
-    slack_dir: Path
+    root: Path  # the data folder
     study: str = "DEMO01"
 
     def __post_init__(self) -> None:
-        # the study's members in their roles there (P-67); slack_dir is <data folder>/slack
-        data = DataPaths(self.slack_dir.parent)
-        self.users: list[dict[str, Any]] = list(people(data, self.config_dir, self.study).values())
+        # the study's members in their roles there (P-67)
+        self.users: list[dict[str, Any]] = list(
+            people(DataPaths(self.root), self.config_dir, self.study).values()
+        )
         cfg = yaml.safe_load((self.config_dir / self.study / "study.yaml").read_text()) or {}
         self.site_names: dict[str, str] = {str(k): v for k, v in cfg.get("site_names", {}).items()}
-        # Demo only (P-58): person id -> the name of their character channel
-        self.character_channels: dict[str, str] = {
-            str(k): str(v).lstrip("#")
-            for k, v in (cfg.get("slack_character_channels") or {}).items()
-        }
 
     @property
     def by_id(self) -> dict[str, dict[str, Any]]:
@@ -119,87 +107,6 @@ class Directory:
             parts.append("committee Chair")
         return f"{person['name']} ({', '.join(parts)})" if parts else person["name"]
 
-    # -- Acting As ---------------------------------------------------------------------------
-
-    @property
-    def acting_path(self) -> Path:
-        return self.slack_dir / "acting_as.json"
-
-    def acting(self) -> dict[str, str]:
-        """Slack user id -> demo person id."""
-        if not self.acting_path.exists():
-            return {}
-        return json.loads(self.acting_path.read_text())
-
-    def act_as(self, slack_user: str, person_id: str) -> dict[str, Any]:
-        if person_id not in self.by_id:
-            raise KeyError(person_id)
-        # Re-inserted at the end, so the last account to choose is the demo presenter.
-        mapping = {k: v for k, v in self.acting().items() if k != slack_user}
-        mapping[slack_user] = person_id
-        write_atomic(self.acting_path, json.dumps(mapping, indent=1).encode(), overwrite=True)
-        return self.by_id[person_id]
-
-    def person_for(self, slack_user: str) -> dict[str, Any] | None:
-        """Whom this Slack user is: their Acting As choice, else the person whose
-        `slack_user_id` it is (real use), else no one yet."""
-        chosen = self.acting().get(slack_user)
-        if chosen in self.by_id:
-            return self.by_id[chosen]
-        return next((u for u in self.users if u.get("slack_user_id") == slack_user), None)
-
-    def slack_user_for(self, person_id: str) -> str | None:
-        """Where a notice for this person goes: their own Slack user (real use), else the
-        Slack account acting as them (the last to choose them, when several did), else the
-        demo presenter, the account that last chose anyone. So with one Slack account per
-        character, each notice reaches that character's window (P-58)."""
-        own = self.by_id.get(person_id, {}).get("slack_user_id")
-        if own:
-            return own
-        acting = self.acting()
-        theirs = [slack for slack, pid in acting.items() if pid == person_id]
-        if theirs:
-            return theirs[-1]
-        return next(reversed(acting), None) if acting else None
-
-    # -- character channels (demo only, P-58) ---------------------------------------------------
-
-    @property
-    def channels_path(self) -> Path:
-        return self.slack_dir / "channels.json"
-
-    def channel_ids(self) -> dict[str, str]:
-        """Channel name -> Slack channel id, as the Slack app found or created them at its
-        start (`channels.ensure_channels`). Read on every call: the runner may start first."""
-        if not self.channels_path.exists():
-            return {}
-        try:
-            return dict(json.loads(self.channels_path.read_text()))
-        except (ValueError, TypeError):
-            log.warning("slack/channels.json is not readable: notices go as DMs")
-            return {}
-
-    def save_channel_ids(self, ids: dict[str, str]) -> None:
-        write_atomic(self.channels_path, json.dumps(ids, indent=1).encode(), overwrite=True)
-
-    def channel_of(self, person_id: str) -> str | None:
-        """The id of this person's character channel, when one is configured and the app
-        has it; else None (a DM as before)."""
-        name = self.character_channels.get(person_id)
-        return self.channel_ids().get(name) if name else None
-
-    def person_in_channel(self, channel_id: str | None) -> dict[str, Any] | None:
-        """The person whose character channel this is: whoever writes or clicks there
-        takes their part, whatever their Acting As (demo only)."""
-        if not channel_id or not self.character_channels:
-            return None
-        names = {cid: name for name, cid in self.channel_ids().items()}
-        name = names.get(channel_id)
-        if name is None:
-            return None
-        pid = next((p for p, n in self.character_channels.items() if n == name), None)
-        return self.by_id.get(pid) if pid else None
-
     def find(self, words: str) -> list[dict[str, Any]]:
         """People whose id or name contains every word, e.g. 'safety' or 'site 102'; a
         person's whole name wins ('adjudicator a', not every adjudicator)."""
@@ -215,21 +122,14 @@ class Directory:
         return out
 
 
-@dataclass
-class SlackActionsLog:
-    """Every Slack interaction, hash-chained (ADR 0003): who in Slack, acting as whom,
-    what, on which cases, and the result. Case events stay as they would be from the app."""
-
-    paths: DataPaths
-    clock: Clock = field(default=utc_now)
-
-    @property
-    def log(self) -> ChainedLog:
-        return ChainedLog(self.paths.root / "slack" / "actions.jsonl", clock=self.clock)
+class ActionsLog(Protocol):
+    """Where the Agent records what it did as a person outside a case's own events (an
+    import or a pull): who wrote, acting as whom, what, on which cases, and the result.
+    The Agent in Teams keeps its own (`adjud.teams_app.logs.TeamsActionsLog`)."""
 
     def record(
         self,
-        slack_user: str,
+        user: str,
         acting_as: str | None,
         action: str,
         *,
@@ -237,19 +137,7 @@ class SlackActionsLog:
         result: str = "done",
         reason: str | None = None,
         detail: dict[str, Any] | None = None,
-    ) -> None:
-        entry: dict[str, Any] = {
-            "slack_user": slack_user,
-            "acting_as": acting_as,
-            "action": action,
-            "cases": cases or [],
-            "result": result,
-        }
-        if reason:
-            entry["reason"] = reason
-        if detail:  # e.g. what Slack said when asked to delete an uploaded original (P-58)
-            entry["detail"] = detail
-        self.log.append(entry)
+    ) -> None: ...
 
 
 @dataclass
@@ -266,7 +154,7 @@ class Workspace:
             self.paths.root, self.paths.config, self.paths.edc_mock, self.study, self.clock
         )
         self.store: FileCaseStore = self.pipe.store
-        self.people = Directory(self.paths.config, self.paths.root / "slack", self.study)
+        self.people = Directory(self.paths.config, self.paths.root, self.study)
         self.flow3 = Flow3(self.store, self.paths.config, self.study)
         self.flow4 = Flow4(self.store, self.paths.config, self.study)
 
@@ -384,14 +272,6 @@ class Workspace:
                 return Task(cid, "Sign off the outcome", "outcome")
         return None
 
-    def next_step(self, person: dict[str, Any], case_id: str) -> str:
-        """What this person does next on this case, worded as their Task on App Home, or
-        that nothing more is waiting for them there (P-57: a DM guides, not just notifies)."""
-        for task in self.tasks(person):
-            if task.case_id == case_id:
-                return task.words
-        return NOTHING_NEXT
-
     def suggested(self, case_id: str) -> str:
         """The latest Quality Check round's Suggested Outcome as one word, read from the
         proposal on its `qc.checks_completed` event only (no results file, no reasons)."""
@@ -455,25 +335,25 @@ class ImportReply:
     result: str  # done | refused | failed, as recorded
 
 
-def import_as(ws: Workspace, actions: SlackActionsLog, slack_user: str, person: dict[str, Any],
+def import_as(ws: Workspace, actions: ActionsLog, user: str, person: dict[str, Any],
               action: str = "import", via: str = "") -> ImportReply:  # fmt: skip
     """The data manager's import of the queued files ("import") or EDC pull ("pull"), the
-    same calls as the app's buttons, recorded in the Slack actions log as this person.
-    `via` names where in Slack it was asked ("agent" for the Agent, P-58)."""
+    same calls as the app's buttons, recorded in the actions log as this person. `via`
+    names who asked ("agent" for the Agent, P-58)."""
     run = ws.pull_from_edc if action == "pull" else ws.import_queued
     name = f"{via}:{action}" if via else action
     acting = person["id"]
     try:
         summary, created = run(person)
     except PermissionError as exc:
-        actions.record(slack_user, acting, name, result="refused", reason="not the data manager")
+        actions.record(user, acting, name, result="refused", reason="not the data manager")
         return ImportReply(str(exc), [], "refused")
     except Exception as exc:  # e.g. the runner took the same file: say so, log it
-        log.exception("%s from Slack failed", action)
-        actions.record(slack_user, acting, name, result="failed", reason=type(exc).__name__)
+        log.exception("%s for the Agent failed", action)
+        actions.record(user, acting, name, result="failed", reason=type(exc).__name__)
         return ImportReply(f"The {action} did not finish. Try again, or use AE import in "
                            "the app.", [], "failed")  # fmt: skip
-    actions.record(slack_user, acting, name, cases=created)
+    actions.record(user, acting, name, cases=created)
     return ImportReply(summary + (" The sites are notified now." if created else ""), created,
                        "done")  # fmt: skip
 

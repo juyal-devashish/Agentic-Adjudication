@@ -1,6 +1,6 @@
 """Study setup (P-69): the EDC settings (synthetic adapter, field mapping, connection
 names, schedule, webhook), the go-live check, and the configuration API with its audit
-trail. Offline: TestClient, the mock EDC, AI off, no Slack."""
+trail. Offline: TestClient, the mock EDC, AI off, no Teams."""
 
 from __future__ import annotations
 

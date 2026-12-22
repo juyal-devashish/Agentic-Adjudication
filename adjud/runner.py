@@ -25,7 +25,6 @@ from typing import Any
 
 import yaml
 
-from adjud.delivery import SLACK
 from adjud.documents import DeidBusy, DocumentProcessor
 from adjud.edc_pull import SYSTEM_PULL, EdcRefused, pull
 from adjud.events import Clock, utc_now
@@ -65,8 +64,6 @@ class Runner:
         self.uploads = UploadFolders(self.pipeline.store, self.documents.outbox, self.clock)
         self.notifier = Notifier(self.paths, self.pipeline.store, self.study, self.clock)
         self.inbox, self.processed = study_inbox(self.paths, self.study)
-        if SLACK in self.notifier.channels:
-            log.info("Slack on: notifications queued from now on are sent as DMs too")
 
     def send_notices(self) -> None:
         """Deliver queued notifications through every Channel chosen by config (P-63).
@@ -75,7 +72,7 @@ class Runner:
 
     def announce_waiting_files(self) -> bool:
         """Tell the data manager, once per file, that AE records wait in the import queue
-        (P-57): a DM with an Import button in Slack and an e-mail. The files announced are
+        (P-57): a notice through every Channel, with a link to AE import. The files announced are
         kept in a hidden `inbox/.announced`, which the import ignores and a reset removes.
         True for the first notice since the inbox was reset (no marker yet)."""
         waiting = {f"{f.name}|{f.stat().st_size}|{f.stat().st_mtime_ns}"

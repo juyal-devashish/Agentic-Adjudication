@@ -5,11 +5,15 @@ They only deliver: the text is the app's (`adjud.message`), with the case ID, th
 a link, never clinical content. Every URL and secret comes from the environment; none is
 ever logged or recorded (a failure's reason is a status, e.g. "HTTP 403", or a type name).
 
-- **Teams** (`TeamsWebhookChannel`, Channel `teams`). Office 365 Connectors (the old
-  "Incoming Webhook") were retired in May 2026; their replacement is a Teams *Workflows*
-  flow with the trigger "When a Teams webhook request is received". The app posts one
-  Adaptive Card per person in the envelope that trigger expects, plus `recipient`, so the
-  flow can post it to the channel or to that person's chat with the Flow bot.
+- **Teams** (Channel `teams`). With the Agent's bot registered (`CLIENT_ID`,
+  `CLIENT_SECRET`, `TENANT_ID`, P-71), each person's card goes to every Teams chat bound
+  to them with "act as" (`TeamsBotChannel`, P-73), through the Bot Connector API with the
+  bot's token. Anyone with no bound chat, or every card without the bot, goes to the
+  Workflows webhook (`TeamsWebhookChannel`): Office 365 Connectors (the old "Incoming
+  Webhook") were retired in May 2026; their replacement is a Teams *Workflows* flow with
+  the trigger "When a Teams webhook request is received". The app posts one Adaptive Card
+  per person in the envelope that trigger expects, plus `recipient`, so the flow can post
+  it to the channel or to that person's chat with the Flow bot.
 - **Graph** (`GraphMailTransport`): `POST /users/{GRAPH_SENDER}/sendMail` with an app-only
   token (client credentials, `Mail.Send` scoped by Exchange RBAC for Applications to the
   shared mailbox).
@@ -26,10 +30,11 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -40,6 +45,11 @@ log = logging.getLogger("adjud.microsoft")
 TEAMS = "teams"
 GRAPH_SCOPE = "https://graph.microsoft.com/.default"
 FLOW_SCOPE = "https://service.flow.microsoft.com//.default"
+BOT_SCOPE = "https://api.botframework.com/.default"
+# The bot's token goes only to the Bot Framework's own hosts, whatever a chat's address says
+BOT_HOSTS = re.compile(
+    r"^https://(?:smba\.trafficmanager\.net|(?:[a-z0-9-]+\.)+botframework\.com)/", re.IGNORECASE
+)
 GRAPH_URL = "https://graph.microsoft.com/v1.0"
 LOGIN_URL = "https://login.microsoftonline.com"
 CARD_VERSION = "1.4"  # Workflows renders 1.4 safely; newer versions are not documented for it
@@ -98,6 +108,12 @@ class EntraApp:
         values = [
             env.get(k, "").strip() for k in ("MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET")
         ]
+        return cls(*values) if all(values) else None
+
+    @classmethod
+    def bot_from_env(cls, env: Mapping[str, str]) -> EntraApp | None:
+        """The Agent's bot registration, as `teams app create` writes it (P-71)."""
+        values = [env.get(k, "").strip() for k in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET")]
         return cls(*values) if all(values) else None
 
 
@@ -212,6 +228,53 @@ class TeamsWebhookChannel:
             message = compose(note, p, self.settings.base_url, signer)
             payload = envelope(message, p, self.redirect_to or p.get("email"))
             post(self.http, self.settings.url, "Teams", headers, json=payload)
+
+
+@dataclass
+class TeamsBotChannel:
+    """The `teams` Channel with the Agent's bot (P-73): each person's card to every Teams
+    chat bound to them with "act as" (`adjud.teams_app.chats`); the people with none go to
+    the webhook, when one is set."""
+
+    config_dir: Path
+    base_url: str
+    token: TokenSource  # the bot's (BOT_SCOPE)
+    chats: Callable[[str], list[Any]]  # person id -> their chats (conversation, service_url)
+    webhook: TeamsWebhookChannel | None = None
+    http: httpx.Client = field(default_factory=http_client)
+    name: str = TEAMS
+
+    def send(self, note: dict[str, Any], people: list[dict[str, Any]]) -> None:
+        signer = organisation(self.config_dir, note.get("study", ""))
+        rest = []
+        for p in people:
+            chats = [c for c in self.chats(p["id"]) if BOT_HOSTS.match(c.service_url)]
+            if not chats:
+                rest.append(p)
+                continue
+            message = compose(note, p, self.base_url, signer)
+            body = {
+                "type": "message",
+                "attachments": [
+                    {
+                        "contentType": "application/vnd.microsoft.card.adaptive",
+                        "content": card(message, p.get("name") or p["id"]),
+                    }
+                ],
+            }
+            for chat in chats:
+                url = (f"{chat.service_url.rstrip('/')}/v3/conversations/"
+                       f"{quote(chat.conversation, safe='')}/activities")  # fmt: skip
+                post(self.http, url, "Teams bot", self.token.header(), json=body)
+        if not rest:
+            return
+        if self.webhook is not None:
+            self.webhook.send(note, rest)
+        elif len(rest) == len(people):
+            raise ChannelError("no Teams chat for this notice's people, and no webhook")
+        else:
+            log.info("Teams: %d of the notice's people have no chat and there is no webhook",
+                     len(rest))  # fmt: skip
 
 
 @dataclass

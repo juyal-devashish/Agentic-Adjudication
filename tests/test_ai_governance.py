@@ -42,7 +42,7 @@ def test_off_or_a_limit_of_0_makes_no_call_and_logs_the_block(case, tmp_path, li
     store, cid = case
     client = FakeClient()  # no answers: a call would raise
     gw = governed(store, tmp_path, client, **limits)
-    if "user_tokens_per_month" in limits:  # a person's limit: the Slack Agent
+    if "user_tokens_per_month" in limits:  # a person's limit: the Agent
         r = gw.converse(SITE, ASK, Tasks().toolbox())
         assert (r.status, r.note) == ("unavailable", why)
         assert ledger(store)[-1]["user"] == "site101.coord"

@@ -1,27 +1,25 @@
-"""The Agent in Microsoft Teams (plan P-71, ADR 0011): the Slack Agent's conversation, in
-Teams, with the same rules and the same parts.
+"""The Agent in Microsoft Teams (plan P-71, ADR 0011): a conversation with the app, as one
+person.
 
 A person writes to the bot in a 1:1 chat, or in a channel of the demo team; the Agent
 answers in that message's thread, as that person, with that role's tools only
-(`adjud.slack_app.agent_tools`, enforced in code, P-58 Q5). Every text it posts passes the
-PHI gate first (`adjud.slack_app.phi_gate`); a held reply says so and links to the app.
-Signed steps are never done here: every reply carries *Open in the app*.
+(`adjud.agent.tools`, enforced in code, P-58 Q5). Every text it posts passes the PHI gate
+first (`adjud.agent.phi_gate`); a held reply says so and links to the app. Signed steps
+are never done here: every reply carries *Open in the app*.
 
 Who the Agent acts as: whom this chat or channel was set to with "act as <person>" (in the
-demo one Teams account plays every part: one channel per role, as Slack's character
-channels, or one chat switched as it goes), else the person whose `teams_user_id` in
-users.yaml is the writer's (real use). "act as <person> in <STUDY>" also chooses the study;
-the default is `ADJUD_TEAMS_STUDY`, else the demo study.
+demo one Teams account plays every part: one channel per role, or one chat switched as it
+goes), else the person whose `teams_user_id` in users.yaml is the writer's (real use).
+"act as <person> in <STUDY>" also chooses the study; the default is `ADJUD_TEAMS_STUDY`,
+else the demo study. The binding keeps the chat's Teams address, so the runner posts that
+person's notices there (`adjud.teams_app.chats`, P-73).
 
-What differs from Slack, and why:
 - The bot cannot read a Teams thread back, and nothing a person types is stored, so the
   conversation so far is kept in memory only, per thread, the last `MAX_HISTORY`
   messages. A restart forgets it; the conversation log keeps every turn.
-- Notices reach Teams through the Workflows webhook (P-63), not this bot, so a reply to a
-  notice is not tied to its case. A case is taken from the case ID the person names, and
-  then kept for that thread.
-- Files are not taken: ADR 0005's demo exception for originals is Slack's only. A message
-  with files is answered with the Documents page.
+- A notice is a new post, so a reply to it is not tied to its case. A case is taken from
+  the case ID the person names, and then kept for that thread.
+- Files are not taken (ADR 0005): a message with files is answered with the Documents page.
 - Teams may deliver a message again when a turn is slow: each activity id is answered once.
 
 Nothing here imports the Teams SDK: `adjud.teams_app.app` turns activities into `Incoming`
@@ -30,7 +28,6 @@ and `Outgoing` into cards, so these rules are tested offline (tests/test_teams_a
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
@@ -38,17 +35,16 @@ from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from typing import Any
 
+from adjud.agent.phi_gate import HOLD_TEXT, PhiGate, Verdict
+from adjud.agent.tools import Turn, agent_toolbox
+from adjud.agent.workspace import Workspace
 from adjud.ai.functions import TEAMS_AGENT
 from adjud.ai.gateway import KEY_INVALID, AgentContext, AgentReply, ChatMessage, Gateway
 from adjud.events import Clock, utc_now
 from adjud.paths import DataPaths
-from adjud.slack_app.agent import CASE_RE, LANDING, SUBJECT_RE, done_text
-from adjud.slack_app.agent_tools import Turn, agent_toolbox
-from adjud.slack_app.core import Workspace
-from adjud.slack_app.phi_gate import HOLD_TEXT, PhiGate, Verdict
-from adjud.store import write_atomic
 from adjud.studies import StudyStore
-from adjud.teams_app.logs import FOLDER, TeamsActionsLog, TeamsConversationLog
+from adjud.teams_app.chats import Chats
+from adjud.teams_app.logs import TeamsActionsLog, TeamsConversationLog
 
 log = logging.getLogger("adjud.teams_app")
 DEFAULT_STUDY = "DEMO01"
@@ -71,6 +67,33 @@ NOTHING = "I can't answer questions right now, and nothing is waiting for you."
 FAILED = "Something went wrong with that answer. Your tasks are in the app."
 NO_FILES = ("Files are not taken in Teams, so nothing was added. Upload them on the Documents "
             "page in the app.")  # fmt: skip
+CASE_RE = re.compile(r"\b[A-Z][A-Z0-9]*-\d{4}\b")
+SUBJECT_RE = re.compile(r"\b[A-Z][A-Z0-9]*-\d{3}-\d{4}\b")
+LANDING = {  # each role's own work page in the app (P-56)
+    "data_manager": "import",
+    "site": "documents",
+    "safety_specialist": "qc",
+    "cec_coordinator": "assignments",
+    "adjudicator": "adjudicate",
+}
+
+
+def done_text(done: list[dict[str, Any]]) -> str:
+    """What the Agent's tools did in a turn whose answer then failed, in words: the
+    person learns that it happened, never only that something went wrong."""
+    lines = []
+    for d in done:
+        action, case = d.get("action"), d.get("case")
+        if action in ("import", "pull") and d.get("result") == "done":
+            n = len(d.get("cases") or [])
+            lines.append(f"The {action} is done: {n} new case{'s' if n != 1 else ''}"
+                         + (f" ({', '.join(d['cases'])})." if n else "."))  # fmt: skip
+        elif action == "narrative_draft":
+            lines.append(f"Saved the narrative draft of {case}, unsigned. Sign it in the app.")
+        elif action == "query_draft":
+            lines.append(f"Saved the Site Query draft of {case}, unsigned. Nothing goes to the "
+                         "site until it is signed in the app.")  # fmt: skip
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -83,6 +106,7 @@ class Incoming:
     thread: str  # the reply chain's root message, or the conversation when there is none
     text: str  # with the bot's @mention taken out
     attachments: int = 0  # files attached (cards and the like are not counted)
+    service_url: str = ""  # where the bot posts to this conversation (for notices, P-73)
 
 
 @dataclass(frozen=True)
@@ -110,6 +134,7 @@ class TeamsAgent:
     def __post_init__(self) -> None:
         self.conversations = TeamsConversationLog(self.paths, clock=self.clock)
         self.actions = TeamsActionsLog(self.paths, clock=self.clock)
+        self.chats = Chats(self.paths.root)
         self._ws: dict[str, Workspace] = {}
         self._gates: dict[str, PhiGate] = {}
 
@@ -133,23 +158,9 @@ class TeamsAgent:
 
     # -- whom this conversation is ----------------------------------------------------------------
 
-    @property
-    def acting_path(self):
-        return self.paths.root / FOLDER / "acting_as.json"
-
     def acting(self) -> dict[str, dict[str, str]]:
-        """Chat or channel id -> {"person", "study"}: what "act as" chose there."""
-        if not self.acting_path.exists():
-            return {}
-        try:
-            return dict(json.loads(self.acting_path.read_text()))
-        except (ValueError, TypeError):
-            log.warning("teams/acting_as.json is not readable: nobody is chosen")
-            return {}
-
-    def _bind(self, conversation: str, person_id: str, study: str) -> None:
-        mapping = {**self.acting(), conversation: {"person": person_id, "study": study}}
-        write_atomic(self.acting_path, json.dumps(mapping, indent=1).encode(), overwrite=True)
+        """Chat or channel id -> {"person", "study", ...}: what "act as" chose there."""
+        return self.chats.acting()
 
     def who(self, msg: Incoming) -> tuple[Workspace, dict[str, Any]] | None:
         """The study and person the Agent acts as for this message, or None."""
@@ -206,7 +217,7 @@ class TeamsAgent:
                                site=person.get("site"), case_id=case_id)  # fmt: skip
         earlier = self.history.setdefault(key, deque(maxlen=MAX_HISTORY))
         messages = [*earlier, ChatMessage(role="user", text=msg.text)]
-        turn = Turn(slack_user=msg.teams_user, actions=self.actions)
+        turn = Turn(user=msg.teams_user, actions=self.actions, via="teams")
         if msg.text.strip():
             toolbox = agent_toolbox(ws, person, turn)
             reply = self.gateway(ws).converse(context, messages, toolbox, fn=TEAMS_AGENT)
@@ -251,7 +262,7 @@ class TeamsAgent:
                                       outcome="refused", note="no single match")  # fmt: skip
             return Outgoing(text, None, "Synthetic data only.")
         (person,) = matches
-        self._bind(msg.conversation, person["id"], study)
+        self.chats.bind(msg.conversation, person["id"], study, msg.service_url)
         for key in [k for k in self.history if k[0] == msg.conversation]:  # a new person:
             self.history.pop(key)  # nothing said as the last one carries over (Q5)
             self.thread_cases.pop(key, None)

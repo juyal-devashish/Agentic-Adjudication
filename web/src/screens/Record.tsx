@@ -22,7 +22,7 @@ type Source = {
   related: { title: string; rows: Record<string, string>[] }[];
   prior: Record<string, string | number>[];
 };
-type Notes = { notes: { at: string; to: string; subject: string; email: string; slack: string; teams: string }[] };
+type Notes = { notes: { at: string; to: string; subject: string; email: string; teams: string }[] };
 
 function Rules({ rules }: { rules: Rule[] }) {
   return (
@@ -147,7 +147,6 @@ export function Record({ caseId }: TabProps) {
               To: n.to,
               Message: n.subject,
               "E-mail": n.email,
-              Slack: n.slack,
               ...(notes.data.notes.some((x) => x.teams !== "Not posted") ? { Teams: n.teams } : {}),
             }))}
           />
