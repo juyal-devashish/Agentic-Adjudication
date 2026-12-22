@@ -1,6 +1,6 @@
 # The Agent in Teams acts for a person named in the chat
 
-**Status:** accepted (plan P-71, user, 2026-12-18). **Basis:** the user asked for the Slack Agent's conversation in Microsoft Teams, assuming a Teams app may be installed (sideloaded) in the demo tenant. It is not an approval from IT or compliance, and it covers synthetic data only.
+**Status:** accepted (plan P-71, user, 2026-12-18). **Basis:** the user asked for the Slack Agent's conversation in Microsoft Teams, assuming a Teams app may be installed (sideloaded) in the demo tenant. It is not an approval from IT or compliance, and it covers synthetic data only. **Amended by [ADR 0012](0012-teams-replaces-slack.md)** (22 Dec 2026): Slack is removed, the shared parts are in `adjud/agent/`, and notices go to the chats bound with `act as`.
 
 The Teams bot (`adjud/teams_app/`) runs the same Agent as Slack: one conversation acting for one person, with only that person's role tools (`adjud/slack_app/agent_tools.py`), the same PHI gate on every reply (ADR 0005), and only unsigned steps. Signed steps stay in the app behind *Open in the app*. Its turns and actions go to their own hash-chained logs, `data/teams/conversations.jsonl` and `data/teams/actions.jsonl`, and its AI calls to their own function, `teams_agent`, with its own mode and prompt.
 

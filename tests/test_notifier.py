@@ -427,3 +427,14 @@ def test_a_bot_post_that_fails_is_a_recorded_failure_without_its_url(pipe):  # n
     errors = {d["error"] for d in DeliveryLog(pipe.store).lines()}
     assert "Teams bot HTTP 403" in errors
     assert "smba" not in recorded(pipe) and "1site-chat" not in recorded(pipe)
+
+
+def test_a_chat_that_refuses_the_card_falls_back_to_the_webhook(pipe):  # noqa: F811
+    """A stale binding (the app removed from that chat) never costs the person their
+    notice: the webhook takes it, and the others still get theirs."""
+    hook = FakeMicrosoft()
+    fake = FakeMicrosoft(status=403)
+    counts = deliver(pipe, bot(fake, {"site101.coord": [SITE_CHAT]}, teams(hook)))
+    assert counts["failed"] == 0 and counts["sent"] == len(DeliveryLog(pipe.store).notes())
+    assert any(p["recipient"]["name"] == "Site user 101" for p in hook.posts())
+    assert any(p["recipient"]["name"] != "Site user 101" for p in hook.posts())

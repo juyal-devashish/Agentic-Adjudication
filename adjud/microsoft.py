@@ -243,38 +243,51 @@ class TeamsBotChannel:
     webhook: TeamsWebhookChannel | None = None
     http: httpx.Client = field(default_factory=http_client)
     name: str = TEAMS
+    _last: str | None = None  # the last chat's refusal, for the record
 
     def send(self, note: dict[str, Any], people: list[dict[str, Any]]) -> None:
         signer = organisation(self.config_dir, note.get("study", ""))
-        rest = []
+        rest, failed = [], None
         for p in people:
             chats = [c for c in self.chats(p["id"]) if BOT_HOSTS.match(c.service_url)]
-            if not chats:
-                rest.append(p)
-                continue
-            message = compose(note, p, self.base_url, signer)
-            body = {
-                "type": "message",
-                "attachments": [
-                    {
-                        "contentType": "application/vnd.microsoft.card.adaptive",
-                        "content": card(message, p.get("name") or p["id"]),
-                    }
-                ],
-            }
-            for chat in chats:
-                url = (f"{chat.service_url.rstrip('/')}/v3/conversations/"
-                       f"{quote(chat.conversation, safe='')}/activities")  # fmt: skip
-                post(self.http, url, "Teams bot", self.token.header(), json=body)
+            if not chats or not self._post(note, p, chats, signer):
+                rest.append(p)  # no chat, or no chat took it: the webhook, if any
+                failed = failed or (self._last if chats else None)
         if not rest:
             return
         if self.webhook is not None:
             self.webhook.send(note, rest)
         elif len(rest) == len(people):
-            raise ChannelError("no Teams chat for this notice's people, and no webhook")
+            raise ChannelError(failed or "no Teams chat for this notice's people, and no webhook")
         else:
-            log.info("Teams: %d of the notice's people have no chat and there is no webhook",
+            log.info("Teams: %d of the notice's people got no card and there is no webhook",
                      len(rest))  # fmt: skip
+
+    def _post(self, note: dict[str, Any], p: dict[str, Any], chats: list[Any],
+              signer: str) -> bool:  # fmt: skip
+        """The person's card to each of their chats; True if any took it. A chat that
+        refuses (a stale binding, the app removed) is logged by status only."""
+        message = compose(note, p, self.base_url, signer)
+        body = {
+            "type": "message",
+            "attachments": [
+                {
+                    "contentType": "application/vnd.microsoft.card.adaptive",
+                    "content": card(message, p.get("name") or p["id"]),
+                }
+            ],
+        }
+        took = False
+        for chat in chats:
+            url = (f"{chat.service_url.rstrip('/')}/v3/conversations/"
+                   f"{quote(chat.conversation, safe='')}/activities")  # fmt: skip
+            try:
+                post(self.http, url, "Teams bot", self.token.header(), json=body)
+                took = True
+            except ChannelError as exc:
+                self._last = exc.reason
+                log.warning("Teams bot: a chat of %s refused the card: %s", p["id"], exc.reason)
+        return took
 
 
 @dataclass
