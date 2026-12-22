@@ -18,6 +18,7 @@ dependencies = [
     { name = "faker" },
     { name = "fastapi" },
     { name = "filelock" },
+    { name = "httpx" },
     { name = "itsdangerous" },
     { name = "jsonschema" },
     { name = "microsoft-teams-apps" },
@@ -39,7 +40,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "playwright" },
     { name = "pypdf" },
     { name = "pytest" },
@@ -54,6 +54,7 @@ requires-dist = [
     { name = "faker", specifier = ">=40.44.0" },
     { name = "fastapi", specifier = ">=0.167.0" },
     { name = "filelock", specifier = ">=4.2.9" },
+    { name = "httpx", specifier = ">=0.28.1" },
     { name = "itsdangerous", specifier = ">=2.2.0" },
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "microsoft-teams-apps", specifier = "==2.3.0" },
@@ -75,7 +76,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.28.1" },
     { name = "playwright", specifier = ">=1.64.1" },
     { name = "pypdf", specifier = ">=7.0.0" },
     { name = "pytest", specifier = ">=9.2.0" },

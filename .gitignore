@@ -19,6 +19,12 @@ data/*
 !data/flow1-testkit/
 !data/.gitkeep
 
+# Local only: Claude Code settings, seeded study configs (tools.seed_studies writes them)
+.claude/
+data/config/CARD02/
+data/config/NEURO03/
+docs/diagram-for-founder.png
+
 # OS / editor
 .DS_Store
 .idea/

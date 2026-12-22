@@ -3,6 +3,7 @@ services:
   # Demo sign-in; it refuses to start with APP_ENV=production.
   web:
     build: .
+    image: adjudication:latest  # every service runs this one image
     command: python -m adjud.api
     ports:
       - "8000:8000"
@@ -13,9 +14,17 @@ services:
         required: false
     environment:
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8000}
+    healthcheck:  # the sign-in page's list of people: answers once the API is up
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/session/people', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
 
   runner:
     build: .
+    image: adjudication:latest
     command: python -m adjud.runner
     volumes:
       - ./data:/app/data
@@ -31,6 +40,7 @@ services:
   #   docker compose --profile slack up
   slack:
     build: .
+    image: adjudication:latest
     command: python -m adjud.slack_app
     profiles: ["slack"]
     volumes:
@@ -46,6 +56,7 @@ services:
   #   docker compose --profile teams up
   teams:
     build: .
+    image: adjudication:latest
     command: python -m adjud.teams_app
     profiles: ["teams"]
     volumes:
