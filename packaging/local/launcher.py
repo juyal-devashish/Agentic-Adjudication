@@ -180,7 +180,7 @@ def check() -> None:
     print("Checking the install (the language model takes a moment) ...")
     os.environ["PYTHONUTF8"] = "1"
     try:
-        import fitz  # noqa: F401  PyMuPDF
+        import pymupdf  # noqa: F401
         import spacy
 
         spacy.load("en_core_web_lg")
@@ -318,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--reset", action="store_true", help="wipe the test data and load it again")
     sub.add_parser("start")
     args = parser.parse_args(argv)
+    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]  # each line at once
     LOGS.mkdir(exist_ok=True)
     logging.basicConfig(
         filename=LOGS / "launcher.log",
