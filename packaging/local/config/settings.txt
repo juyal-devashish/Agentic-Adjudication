@@ -1,0 +1,9 @@
+# Settings for the local test build. One NAME=value per line; # starts a comment.
+
+# Teams notices: off or on. Leave off for this test: every notice is still recorded in the
+# app. "on" also needs TEAMS_WEBHOOK_URL below (from the person who shared this folder).
+TEAMS_NOTIFICATIONS=off
+TEAMS_WEBHOOK_URL=
+
+# The port the app uses on this computer: http://localhost:8000
+PORT=8000

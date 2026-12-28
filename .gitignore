@@ -32,3 +32,7 @@ docs/diagram-for-founder.png
 
 # Vendor cost estimates: kept locally next to the specs, never committed
 docs/requirements/*.xlsx
+
+# Local test build (packaging/local): uv binaries and built zips, never committed
+packaging/local/vendor/
+packaging/local/dist/
