@@ -11,7 +11,7 @@ people and cases already loaded. Never upload real patient or study documents.
 
 - **Windows:** Windows 10 or 11 on a standard PC.
 - **Mac:** a Mac with Apple Silicon (M1 or later). Intel Macs are not supported.
-- About 1.5 GB of free disk space.
+- About 2 GB of free disk space.
 - Internet access the first time you run setup (it downloads about 700 MB).
 - The Claude API key from the person who shared this folder with you.
 
