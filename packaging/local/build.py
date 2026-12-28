@@ -66,6 +66,11 @@ def git(*args: str) -> bytes:
     return subprocess.run(["git", *args], cwd=REPO, check=True, capture_output=True).stdout  # noqa: S603, S607 (our own git)
 
 
+def windows_lines(content: bytes) -> bytes:
+    """CRLF line ends: cmd.exe can misread a batch file with LF only."""
+    return content.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+
+
 def problems(files: dict[str, bytes]) -> list[str]:
     """Anything that must never be in the zip: a key, a .env file, a key file, a zip."""
     found = []
@@ -112,7 +117,7 @@ def collect(skip_web: bool) -> dict[str, bytes]:
         }
     files["app/launcher.py"] = local["launcher.py"]
     for name in ROOT_FILES:
-        files[name] = local[name]
+        files[name] = windows_lines(local[name]) if name.endswith((".cmd", ".ps1")) else local[name]
     files["config/api_key.template.txt"] = local["config/api_key.template.txt"]
     files["config/settings.txt"] = local["config/settings.txt"]
     for name, path in UV_BINARIES.items():

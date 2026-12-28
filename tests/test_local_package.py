@@ -130,3 +130,7 @@ def test_the_build_refuses_keys_and_secret_files() -> None:
         "app/data/x.zip",
         "app/adjud/leak.py",
     ]
+
+
+def test_windows_scripts_get_windows_line_ends() -> None:
+    assert build.windows_lines(b"@echo off\nrem x\r\npause\n") == b"@echo off\r\nrem x\r\npause\r\n"
