@@ -1,8 +1,0 @@
-# The Claude API key for this test build.
-#
-# 1. Make a copy of this file in the same folder, named api_key.txt
-# 2. Replace the line below with the key from the person who shared this folder
-# 3. Save the file, then start the app
-#
-# Keep the key to yourself: don't e-mail it, share the folder with it in, or paste it in chat.
-sk-ant-REPLACE-WITH-THE-KEY
