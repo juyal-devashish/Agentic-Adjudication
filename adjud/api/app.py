@@ -133,5 +133,6 @@ def main() -> None:
     app = create_app()
     if not (WEB_DIST / "index.html").exists():
         log.warning("web/dist not built: only the API is served (cd web && npm run build)")
-    port = int(os.environ.get("ADJUD_WEB_PORT", "8000"))
-    uvicorn.run(app, host=os.environ.get("ADJUD_WEB_HOST", "0.0.0.0"), port=port)  # noqa: S104
+    # An empty value, as in a .env copied from .env.example, means the default
+    port = int(os.environ.get("ADJUD_WEB_PORT") or "8000")
+    uvicorn.run(app, host=os.environ.get("ADJUD_WEB_HOST") or "0.0.0.0", port=port)  # noqa: S104
