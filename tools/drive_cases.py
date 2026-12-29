@@ -39,7 +39,7 @@ from adjud.store import FileCaseStore
 from adjud.studies import StudyStore, people
 from tools.reset_demo import KIT
 
-PASSWORD = os.environ.get("ADJUD_DEMO_PASSWORD", "demo")  # the demo users' password
+PASSWORD = os.environ.get("ADJUD_DEMO_PASSWORD") or "demo"  # the demo users' password; empty: demo
 WAIT_SECONDS = 600  # live AI takes about a minute; the runner ticks every ~10 s
 TYPES = {
     ".pdf": "application/pdf",
