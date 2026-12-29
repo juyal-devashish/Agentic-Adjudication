@@ -112,7 +112,9 @@ def write_zip(files: dict[str, bytes], out: Path, top: str) -> None:
         for name in sorted(files):
             info = zipfile.ZipInfo(f"{top}/{name}", date_time=(2026, 1, 1, 0, 0, 0))
             info.create_system = 3  # unix, so the mode below is kept
-            info.external_attr = (0o755 if name in EXECUTABLE else 0o644) << 16
+            info.external_attr = (
+                0o100755 if name in EXECUTABLE else 0o100644
+            ) << 16  # regular file
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, files[name])
         folder = zipfile.ZipInfo(f"{top}/sample-documents/")  # filled on the first start

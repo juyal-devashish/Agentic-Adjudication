@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import zipfile
 from pathlib import Path
 
 import yaml
@@ -81,3 +82,11 @@ def test_the_zip_build_refuses_keys_and_secret_files_but_packs_the_example() -> 
 
 def test_the_windows_start_file_gets_windows_line_ends() -> None:
     assert build_module().windows_lines(b"a\nb\r\nc\n") == b"a\r\nb\r\nc\r\n"
+
+
+def test_the_mac_start_file_stays_executable_in_the_zip(tmp_path: Path) -> None:
+    build, out = build_module(), tmp_path / "t.zip"
+    build.write_zip({"start.command": b"#!/bin/bash\n", "README-TESTERS.md": b"x"}, out, "top")
+    modes = {i.filename: i.external_attr >> 16 for i in zipfile.ZipFile(out).infolist()}
+    assert modes["top/start.command"] == 0o100755  # a regular file, so macOS keeps the x bit
+    assert modes["top/README-TESTERS.md"] == 0o100644
