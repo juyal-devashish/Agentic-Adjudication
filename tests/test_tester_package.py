@@ -3,6 +3,7 @@ into a new volume, the app on this laptop only, and an example settings file wit
 
 from __future__ import annotations
 
+import importlib.util
 import re
 from pathlib import Path
 
@@ -45,3 +46,38 @@ def test_the_example_settings_hold_names_only() -> None:
     assert settings == ["ANTHROPIC_API_KEY="]
     commented = [line for line in lines if re.match(r"# [A-Z_]+=", line)]
     assert commented and all(line.endswith("=") for line in commented)
+
+
+def build_module():
+    spec = importlib.util.spec_from_file_location("tester_build_zip", HERE / "build_zip.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_zip_build_refuses_keys_and_secret_files_but_packs_the_example() -> None:
+    build = build_module()
+    key = ("sk-ant-" + "test01-" + "a" * 40).encode()  # built here, so no key-like text in git
+    found = build.problems(
+        {
+            ".env": b"x",
+            "app/.env.local": b"x",
+            "api_key.txt": b"x",
+            "old.zip": b"x",
+            "notes.md": b"ANTHROPIC_API_KEY=" + key,
+            ".env.example": b"ANTHROPIC_API_KEY=\n",
+            "README-TESTERS.md": b"Put the key after ANTHROPIC_API_KEY=",
+        }
+    )
+    assert [f.split(":")[0] for f in found] == [
+        ".env",
+        "app/.env.local",
+        "api_key.txt",
+        "old.zip",
+        "notes.md",
+    ]
+
+
+def test_the_windows_start_file_gets_windows_line_ends() -> None:
+    assert build_module().windows_lines(b"a\nb\r\nc\n") == b"a\r\nb\r\nc\r\n"
