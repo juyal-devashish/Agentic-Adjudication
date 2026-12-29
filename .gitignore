@@ -34,7 +34,6 @@ docs/diagram-for-founder.png
 docs/requirements/*.xlsx
 
 
-# The testers' Docker package (packaging/docker): built zips, never committed
-packaging/docker/dist/
-# The removed no-Docker build's local leftovers (uv binaries, old zips), never committed
+# Local leftovers of the removed tester builds (uv binaries, zips), never committed
 packaging/local/
+packaging/docker/dist/
