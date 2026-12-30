@@ -1,9 +1,10 @@
 """Study setup in the web app (P-69, docs/study-configuration.md): the study's versioned
-configuration. Every member reads it; the Study Administrator and the Database Programmer
-edit the draft one tab at a time, see the go-live check and submit a version with a
-reason; a second of them approves it, with the date it takes effect, or rejects it (CFG-02,
-P-70); and they move a case in progress to another version. The EDC's webhook is here too: it
-starts a pull, authenticated by a token from the environment, without a session."""
+configuration. Every member reads it; the Database Programmer edits the draft one tab at a
+time, sees the go-live check and submits a version with a reason; the Admin or another
+Database Programmer approves it, with the date it takes effect, or rejects it (CFG-02,
+P-70, P-74); and the Database Programmer moves a case in progress to another version. The
+EDC's webhook is here too: it starts a pull, authenticated by a token from the environment,
+without a session."""
 
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ from adjud.workflow import State, state_words
 router = APIRouter(prefix="/api")
 
 Manager = Annotated[SessionPerson, Depends(permission(roles.MANAGE_STUDY))]
+Approver = Annotated[SessionPerson, Depends(permission(roles.APPROVE_CONFIG))]
 WEBHOOK_ACTOR = "system:edc_webhook"
 WEBHOOK_TOKEN_ENV = "ADJUD_EDC_WEBHOOK_TOKEN"  # noqa: S105 - the name, not a secret
 
@@ -80,12 +82,13 @@ def _scrub(cfg: dict[str, Any]) -> dict[str, Any]:
 def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
     store = configs(svc)
     may_edit = roles.may(me["role"], roles.MANAGE_STUDY)
+    may_approve = roles.may(me["role"], roles.APPROVE_CONFIG)  # the Admin too (P-74)
     blinded = me["role"] in BLINDED
     draft, changed = store.draft()
     in_force = store.published()
     latest = store.latest()
-    waiting = store.pending() if may_edit else None
-    managers = [u for u in svc.users() if roles.may(u["role"], roles.MANAGE_STUDY)]
+    waiting = store.pending() if may_edit or may_approve else None
+    approvers = [u for u in svc.users() if roles.may(u["role"], roles.APPROVE_CONFIG)]
     findings = check(svc.paths, svc.study, draft)
     if not may_edit:  # the version in force only: an unpublished draft is not theirs to read
         draft, changed = store.current(), False
@@ -97,6 +100,7 @@ def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
     return {
         "study": svc.study,
         "may_edit": may_edit,
+        "may_approve": may_approve,
         "blinded": blinded,
         "draft": scrub(draft.model_dump(mode="json")),
         "draft_changed": may_edit and (changed or in_force is None),
@@ -115,7 +119,7 @@ def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
             "number": waiting.number, "at": waiting.at, "by": _name(svc, waiting.by),
             "mine": waiting.by == me["id"], "reason": waiting.reason,
             "changes": waiting.changes},
-        "approvers": len(managers),
+        "approvers": len(approvers),
         "check": [f.as_dict() for f in findings if not (blinded and f.tab == "assignment")],
         "ready": not blocking(findings),
         "words": {"sections": SECTION_WORDS, "steps": STEP_WORDS, "always_on": ALWAYS_ON,
@@ -170,7 +174,7 @@ def submit(req: ReasonBody, me: Manager, svc: Svc) -> dict[str, Any]:
 
 
 @router.post("/study-config/approve")
-def approve(req: ApproveBody, me: Manager, svc: Svc) -> dict[str, Any]:
+def approve(req: ApproveBody, me: Approver, svc: Svc) -> dict[str, Any]:
     store = configs(svc)
     waiting = store.pending()
     problems = blocking(check(svc.paths, svc.study, waiting.config)) if waiting else []
@@ -182,7 +186,7 @@ def approve(req: ApproveBody, me: Manager, svc: Svc) -> dict[str, Any]:
 
 
 @router.post("/study-config/reject")
-def reject(req: ReasonBody, me: Manager, svc: Svc) -> dict[str, Any]:
+def reject(req: ReasonBody, me: Approver, svc: Svc) -> dict[str, Any]:
     configs(svc).reject(me["id"], req.reason)
     return {**_setup(svc, me), "message": "Rejected: the draft stays for its author to change."}
 

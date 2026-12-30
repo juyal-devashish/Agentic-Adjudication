@@ -22,6 +22,7 @@ from tools.reset_demo import DEMO_AES, reset
 CID = "DEMO01-0001"  # AE-001, the clean MI case at site 101
 TODAY = date(2026, 12, 11)
 ADMIN = "admin.test"
+BUILDER = "dbp.omar"  # builds the study forms (P-74)
 SOURCES = {"ae.ae_term", "ae.onset_date", "ae.serious", "ae.outcome",
            "ae.relatedness_investigator", "ae.seriousness_criteria",
            "demographics.age"}  # fmt: skip
@@ -29,8 +30,8 @@ SOURCES = {"ae.ae_term", "ae.onset_date", "ae.serious", "ae.outcome",
 
 @pytest.fixture
 def demo(tmp_path, monkeypatch) -> DataPaths:
-    """The short demo, imported (three cases), with a Study Administrator in its own copy
-    of the config."""
+    """The short demo, imported (three cases), with an Admin in its own copy of the
+    config."""
     data = tmp_path / "data"
     data.mkdir()
     (data / "config").symlink_to(ROOT / "data" / "config")
@@ -218,7 +219,7 @@ def test_every_change_is_in_the_hash_chained_log_and_tampering_is_found(demo):
 
 
 def publish_generic(paths: DataPaths) -> None:
-    admin = client(paths, admin_id(paths))
+    admin = client(paths, BUILDER)
     assert (
         admin.post("/api/forms", json={"form_id": "ae_main", "template": "ae_generic"}).status_code
         == 200
@@ -256,7 +257,7 @@ def test_a_case_shows_the_form_filled_from_its_data_and_keeps_its_version(demo):
     assert again.status_code == 409 and "reason" in again.json()["detail"]
 
     # Version 2: the submitted case keeps version 1; a case not yet submitted shows v2.
-    admin = client(demo, admin_id(demo))
+    admin = client(demo, BUILDER)
     body = admin.get("/api/forms/ae_main").json()["draft"]
     body["sections"][0]["fields"].append({"id": "AELOC", "label": "Location", "type": "text"})
     assert admin.put("/api/forms/ae_main/draft", json={"form": body}).status_code == 200
@@ -283,9 +284,9 @@ def test_a_case_shows_the_form_filled_from_its_data_and_keeps_its_version(demo):
     assert "AE form submitted" in words
 
 
-def test_only_the_study_administrator_builds_and_only_the_data_manager_submits(demo):
+def test_only_the_database_programmer_builds_and_only_the_data_manager_submits(demo):
     publish_generic(demo)
-    for who in ("dm.dana", "ss.anna", "site101.coord", "adj.okafor"):
+    for who in ("dm.dana", "ss.anna", "site101.coord", "adj.okafor", admin_id(demo)):
         assert client(demo, who).get("/api/forms").status_code == 403, who
     admin = client(demo, admin_id(demo))
     assert admin.get("/api/cases").json()["cases"] == []  # no clinical content
@@ -305,16 +306,20 @@ def test_only_the_study_administrator_builds_and_only_the_data_manager_submits(d
     assert "ae_form" not in site_tabs
 
 
-def test_the_database_programmer_has_the_study_administrators_access(demo):
-    """P-65: Nirav (14 Dec 2026) asked for a Database Programmer with the Study
-    Administrator's access until the team splits them; both come from one mapping."""
-    assert roles.PERMISSIONS["database_programmer"] == roles.PERMISSIONS["study_admin"]
-    dbp = client(demo, "dbp.omar")
+def test_the_admin_and_the_database_programmer_split_the_set_up_work(demo):
+    """P-74 (Nirav Darji, 30 Dec 2026; replaces P-65's shared access): the Admin manages
+    people and their roles; the Database Programmer manages the study and builds its forms.
+    Both approve a configuration version (CFG-02). One mapping holds both."""
+    dbp = client(demo, BUILDER)
     person = dbp.get("/api/session").json()["person"]
-    setup = ["build_forms", "manage_study"]  # the forms, and the study itself (P-67)
+    setup = ["approve_config", "build_forms", "manage_study"]
     assert (person["role_words"], person["permissions"]) == ("Database Programmer", setup)
-    assert client(demo, admin_id(demo)).get("/api/session").json()["person"]["permissions"] == setup
-    # builds and publishes a form, as the Study Administrator does
+    admin = client(demo, admin_id(demo)).get("/api/session").json()
+    assert (admin["person"]["role_words"], admin["person"]["permissions"]) == (
+        "Admin", ["approve_config", "manage_people"])  # fmt: skip
+    assert admin["admin"] is True and admin["may_create_study"] is False
+    assert not roles.may("study_admin", roles.BUILD_FORMS)
+    # builds and publishes a form
     assert (
         dbp.post("/api/forms", json={"form_id": "ae_dbp", "template": "ae_generic"}).status_code
         == 200

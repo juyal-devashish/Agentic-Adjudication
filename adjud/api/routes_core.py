@@ -105,7 +105,11 @@ def session_json(request: Request, user_id: str) -> dict[str, Any]:
     words = wording.WEB_ROLE_NAMES
     studies = [{"id": s.id, "name": s.name, "role_words": words.get(m.role, m.role)}
                for s, m in mine]  # fmt: skip
-    base = {"studies": studies, "may_create_study": plat.studies.may_create(user_id)}
+    base = {
+        "studies": studies,
+        "may_create_study": plat.studies.may_create(user_id),
+        "admin": plat.studies.is_admin(user_id),
+    }  # manages people (P-74)
     if study is None:
         return {**base, "person": public(plat.identity(user_id) or {}, None), "study": None,
                 "study_name": None, "organisation": "", "pages": []}  # fmt: skip

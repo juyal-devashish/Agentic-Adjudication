@@ -25,8 +25,8 @@ documents (one folder per case key), ready to drag into the UI during the demo.
 
 The study's adjudication form and safety assessment form are published from the library's
 synthetic templates (P-66), logged as the reset's, so adjudication can start; the AE form
-is left for the Study Administrator to build during the demo. The Database Programmer can
-change either form and publish a new version.
+is left for the Database Programmer to build during the demo, who can also change either
+form and publish a new version (P-74).
 """
 
 from __future__ import annotations

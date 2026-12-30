@@ -32,14 +32,15 @@ users:
     role: data_manager
     email: data.manager@techobserver.com
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
-  # P-62: the Study Administrator builds and publishes the study's AE forms and sees no case.
+  # P-74: the Admin is the tool's administrator: people's profiles and their roles in each
+  # study, and the second approver of a study configuration version. Sees no case.
   - id: admin.lena
-    name: Study Administrator
+    name: Admin
     role: study_admin
     email: study.admin@techobserver.com
     password_hash: "$2b$10$xbWqwsDICup0SDCEkslCWuLh5HVeJpRndHkPhbIrU8TFmfgktBZ96"
-  # P-65: the Database Programmer builds the study's forms and sets the study up. Same access
-  # as the Study Administrator until the team splits them (adjud/roles.py).
+  # P-74: the Database Programmer is the study administrator: creates studies, gives people
+  # access to them, sets each study up and builds its forms (adjud/roles.py).
   - id: dbp.omar
     name: Database Programmer
     role: database_programmer

@@ -70,12 +70,12 @@ def two_studies(tmp_path, monkeypatch):
     Runner(paths).run_once()
     from tests.test_api import client
 
-    admin = client(paths, "admin.lena")
-    r = admin.post("/api/studies", json={"id": NEW, **DETAILS, "settings_from": "DEMO01"})
+    dbp = client(paths, "dbp.omar")  # the Database Programmer creates studies (P-74)
+    r = dbp.post("/api/studies", json={"id": NEW, **DETAILS, "settings_from": "DEMO01"})
     assert r.status_code == 200, r.text
     for member in ({"user": "dm.dana", "role": "data_manager"},
-                   {"user": "dbp.omar", "role": "data_manager"}):  # fmt: skip
-        assert admin.post(f"/api/studies/{NEW}/members", json=member).status_code == 200
+                   {"user": "admin.lena", "role": "data_manager"}):  # fmt: skip
+        assert dbp.post(f"/api/studies/{NEW}/members", json=member).status_code == 200
     import_one(paths)
     return paths
 

@@ -1,25 +1,31 @@
-"""What the study set-up roles may do, defined once (plan P-62, P-65).
+"""What the set-up roles may do, defined once (plan P-62, P-65, P-74).
 
-The Database Programmer has exactly the Study Administrator's access until the team decides
-how to split the two (Nirav Darji, 14 Dec 2026). To split them, change a role's set in
-`PERMISSIONS`: no access check anywhere else names either role.
+The two set-up roles split the work (Nirav Darji, 30 Dec 2026; P-74):
 
-Their access: the study forms (builder and library), and the study itself: its details and
-who is a member in which role (P-67). Both are per study: a person holds these permissions
-in the studies where their membership gives them a set-up role. A study's settings live in
-`data/config/<STUDY>/` and are edited there.
+- The **Admin** (role id `study_admin`, kept so existing registers still replay) is the
+  tool's administrator: people's profiles and their role in every study. The Admin also
+  approves or rejects a study configuration version (CFG-02), so one Database Programmer
+  can still have a second approver.
+- The **Database Programmer** is the study administrator: creates studies, gives people
+  access to a study (adds and removes members), edits the study's details and
+  configuration, and builds its forms.
+
+Membership of a study still decides where a person may act, except for managing people:
+an Admin of any study manages people across the tool (`StudyStore.is_admin`). To change
+the split, change a role's set in `PERMISSIONS`: no access check anywhere else names
+either role. A study's settings live in `data/config/<STUDY>/` and are edited there.
 """
 
 from __future__ import annotations
 
 BUILD_FORMS = "build_forms"  # build, edit and publish the study's forms (P-62, P-66)
-MANAGE_STUDY = "manage_study"  # the study's details and members; create studies (P-67)
-
-STUDY_SETUP = frozenset({BUILD_FORMS, MANAGE_STUDY})
+MANAGE_STUDY = "manage_study"  # create studies; a study's details, members, configuration
+MANAGE_PEOPLE = "manage_people"  # people's profiles and their role in every study (P-74)
+APPROVE_CONFIG = "approve_config"  # approve or reject a configuration version (CFG-02)
 
 PERMISSIONS: dict[str, frozenset[str]] = {
-    "study_admin": STUDY_SETUP,
-    "database_programmer": STUDY_SETUP,
+    "study_admin": frozenset({MANAGE_PEOPLE, APPROVE_CONFIG}),
+    "database_programmer": frozenset({BUILD_FORMS, MANAGE_STUDY, APPROVE_CONFIG}),
 }
 
 

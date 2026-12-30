@@ -27,7 +27,7 @@ from tools.reset_demo import DEMO_AES, reset
 NEW = "CARD02"
 DETAILS = {"name": "Cardio Outcomes Study", "protocol_number": "CO-2027-01",
            "sponsor": "Synthetic Cardio Ltd"}  # fmt: skip
-ADMIN, DM, SS, SITE = "admin.lena", "dm.dana", "ss.anna", "site101.coord"
+ADMIN, DBP, DM, SS, SITE = "admin.lena", "dbp.omar", "dm.dana", "ss.anna", "site101.coord"
 
 
 @pytest.fixture
@@ -44,15 +44,16 @@ def demo(tmp_path, monkeypatch) -> DataPaths:
 
 
 def second_study(paths: DataPaths) -> None:
-    """The Study Administrator creates CARD02 from the Demo Study's settings and adds the
-    Data Manager as its Safety Specialist and site user 101 as its site."""
-    admin = client(paths, ADMIN)
-    r = admin.post("/api/studies", json={"id": NEW, **DETAILS, "settings_from": LEGACY_STUDY})
+    """The Database Programmer creates CARD02 from the Demo Study's settings (P-74) and adds
+    the Data Manager as its Safety Specialist, site user 101 as its site and the Admin as
+    its Data Manager."""
+    dbp = client(paths, DBP)
+    r = dbp.post("/api/studies", json={"id": NEW, **DETAILS, "settings_from": LEGACY_STUDY})
     assert r.status_code == 200, r.text
     for member in ({"user": DM, "role": "safety_specialist"},
                    {"user": SITE, "role": "site", "site": "101"},
-                   {"user": "dbp.omar", "role": "data_manager"}):  # fmt: skip
-        r = admin.post(f"/api/studies/{NEW}/members", json=member)
+                   {"user": ADMIN, "role": "data_manager"}):  # fmt: skip
+        r = dbp.post(f"/api/studies/{NEW}/members", json=member)
         assert r.status_code == 200, r.text
 
 
@@ -71,7 +72,7 @@ def subject_in_the_edc(paths: DataPaths, study: str = NEW) -> str:
 def import_one(paths: DataPaths, study: str = NEW) -> str:
     """One serious AE for the study, imported by its Data Manager through the app."""
     csv = subject_in_the_edc(paths, study)
-    dm = client(paths, "dbp.omar")
+    dm = client(paths, ADMIN)  # CARD02's Data Manager
     assert dm.post(f"/api/studies/{study}/open").status_code == 200
     r = dm.post("/api/import/file", files={"file": ("card02.csv", csv.encode(), "text/csv")})
     assert r.status_code == 200, r.text
@@ -103,11 +104,13 @@ def test_a_folder_from_before_becomes_the_demo_study_without_touching_a_case(tmp
     assert all(r.ok for r in verify_all(paths))
 
 
-def test_only_a_study_set_up_role_creates_a_study_and_its_settings_are_copied(demo):
+def test_only_the_database_programmer_creates_a_study_and_its_settings_are_copied(demo):
     body = {"id": NEW, **DETAILS, "settings_from": LEGACY_STUDY}
-    r = client(demo, DM).post("/api/studies", json=body)
-    assert r.status_code == 409 and "Study Administrator" in r.json()["detail"]
-    admin = client(demo, ADMIN)
+    for who in (DM, ADMIN):  # P-74: the Admin manages people, not studies
+        r = client(demo, who).post("/api/studies", json=body)
+        assert r.status_code == 409 and "Database Programmer" in r.json()["detail"], who
+    assert client(demo, ADMIN).get("/api/session").json()["may_create_study"] is False
+    admin = client(demo, DBP)
     bad = admin.post("/api/studies", json={"id": "CARD-02", **DETAILS,
                                            "settings_from": LEGACY_STUDY})  # fmt: skip
     assert bad.status_code == 409 and "hyphens" in bad.json()["detail"]
@@ -124,10 +127,10 @@ def test_only_a_study_set_up_role_creates_a_study_and_its_settings_are_copied(de
     assert yaml.safe_load((cfg / "study.yaml").read_text())["study"] == NEW
     assert f"{NEW}-*" in (cfg / "deid_policy.yaml").read_text()  # its case IDs stay readable
     assert not (cfg / "ai_replays").exists()
-    # the creator is its Study Administrator, and the session moved into it
+    # the creator is its Database Programmer, and the session moved into it
     me = admin.get("/api/session").json()
     assert (me["study"], me["study_name"], me["person"]["role"]) == (
-        NEW, DETAILS["name"], "study_admin")  # fmt: skip
+        NEW, DETAILS["name"], "database_programmer")  # fmt: skip
 
 
 def test_a_person_holds_a_different_role_in_each_study(demo):
@@ -163,10 +166,11 @@ def test_each_person_sees_only_their_studies(demo):
     people_ = {p["id"]: p for p in anna.get("/api/session/people").json()["people"]}
     assert (people_[DM]["studies"], people_[SS]["studies"]) == (2, 1)
 
-    # a member removed from a study loses it at once
-    admin = client(demo, ADMIN)
-    admin.post(f"/api/studies/{NEW}/open")
-    assert admin.delete(f"/api/studies/{NEW}/members/{DM}").status_code == 200
+    # a member removed from a study loses it at once; giving and taking access is the
+    # Database Programmer's (P-74)
+    assert client(demo, ADMIN).delete(f"/api/studies/{NEW}/members/{DM}").status_code == 409
+    dbp = client(demo, DBP)
+    assert dbp.delete(f"/api/studies/{NEW}/members/{DM}").status_code == 200
     dana = client(demo, DM)
     assert [s["id"] for s in dana.get("/api/studies").json()["studies"]] == [LEGACY_STUDY]
     assert dana.post(f"/api/studies/{NEW}/open").status_code == 404
@@ -198,7 +202,7 @@ def test_no_case_crosses_from_one_study_to_another(demo):
     assert cid not in demo_store.list_cases()
     with pytest.raises(CaseNotFound):
         demo_store.state(cid)
-    dm = client(demo, "dbp.omar")
+    dm = client(demo, ADMIN)
     dm.post(f"/api/studies/{NEW}/open")
     assert dm.get("/api/import").json()["reports"] == ["card02.csv"]
     assert "card02.csv" not in client(demo, DM).get("/api/import").json()["reports"]
@@ -218,33 +222,33 @@ def test_the_runner_runs_every_study_on_its_own_queue(demo):
     assert mine and all(n["study"] == NEW for n in mine)
     lines = [json.loads(x) for x in (demo.outbox / "delivery.jsonl").read_text().splitlines()]
     ids = {n["id"] for n in mine}
-    assert {u for x in lines if x["id"] in ids for u in x["to"]} <= {DM, SITE, "dbp.omar", ADMIN}
+    assert {u for x in lines if x["id"] in ids for u in x["to"]} <= {DM, SITE, DBP, ADMIN}
 
 
 def test_every_study_change_is_an_audited_entry_in_a_verified_log(demo):
     second_study(demo)
-    admin = client(demo, ADMIN)
-    admin.patch(f"/api/studies/{NEW}", json={"status": "active"})
-    admin.patch(f"/api/studies/{NEW}/members/{DM}", json={"user": DM, "role": "cec_coordinator"})
-    admin.delete(f"/api/studies/{NEW}/members/{SITE}")
-    setup = admin.get(f"/api/studies/{NEW}/setup").json()
+    dbp, admin = client(demo, DBP), client(demo, ADMIN)
+    dbp.patch(f"/api/studies/{NEW}", json={"status": "active"})
+    r = admin.patch(f"/api/people/{DM}/studies/{NEW}", json={"role": "cec_coordinator"})
+    assert r.status_code == 200, r.text
+    dbp.delete(f"/api/studies/{NEW}/members/{SITE}")
+    setup = dbp.get(f"/api/studies/{NEW}/setup").json()
     log = [(e["who"], e["what"]) for e in reversed(setup["log"])]
     assert log == [
-        ("Study Administrator", "Created the study, settings copied from DEMO01"),
-        ("Study Administrator", "Added Study Administrator as Study Administrator"),
-        ("Study Administrator", "Added Data Manager as Safety Specialist"),
-        ("Study Administrator", "Added Site user 101 as Site user (site 101)"),
-        ("Study Administrator", "Added Database Programmer as Data manager"),
-        ("Study Administrator", "Changed status from Being set up to Active"),
-        ("Study Administrator", "Changed Data Manager from Safety Specialist to CEC Coordinator"),
-        ("Study Administrator", "Removed Site user 101 (was Site user (site 101))"),
+        ("Database Programmer", "Created the study, settings copied from DEMO01"),
+        ("Database Programmer", "Added Database Programmer as Database Programmer"),
+        ("Database Programmer", "Added Data Manager as Safety Specialist"),
+        ("Database Programmer", "Added Site user 101 as Site user (site 101)"),
+        ("Database Programmer", "Added Admin as Data manager"),
+        ("Database Programmer", "Changed status from Being set up to Active"),
+        ("Admin", "Changed Data Manager from Safety Specialist to CEC Coordinator"),
+        ("Database Programmer", "Removed Site user 101 (was Site user (site 101))"),
     ]
-    # the study keeps a set-up member, and a site user needs one of the study's sites
-    last = admin.patch(f"/api/studies/{NEW}/members/{ADMIN}", json={"user": ADMIN, "role": "site",
-                                                                    "site": "101"})  # fmt: skip
+    # the study keeps a Database Programmer, and a site user needs one of the study's sites
+    last = admin.patch(f"/api/people/{DBP}/studies/{NEW}", json={"role": "site", "site": "101"})
     assert last.status_code == 409 and "at least one" in last.json()["detail"]
-    nowhere = admin.post(f"/api/studies/{NEW}/members", json={"user": SS, "role": "site",
-                                                              "site": "999"})  # fmt: skip
+    nowhere = dbp.post(f"/api/studies/{NEW}/members", json={"user": SS, "role": "site",
+                                                            "site": "999"})  # fmt: skip
     assert nowhere.status_code == 409 and "no site 999" in nowhere.json()["detail"]
 
     assert all(r.ok for r in verify_all(demo))
@@ -255,6 +259,58 @@ def test_every_study_change_is_an_audited_entry_in_a_verified_log(demo):
     lines[-1] = json.dumps(entry, separators=(",", ":"), sort_keys=True)
     register.write_text("\n".join(lines) + "\n")
     assert any(r.log == register and not r.ok for r in verify_all(demo))
+
+
+def test_the_admin_manages_people_and_their_roles_and_no_one_else_does(demo):
+    """P-74: the Admin changes a person's name and e-mail and their role in any study, even
+    one the Admin is not a member of; the Database Programmer gives and takes access."""
+    second_study(demo)
+    dbp = client(demo, DBP)
+    assert dbp.delete(f"/api/studies/{NEW}/members/{ADMIN}").status_code == 200
+    admin = client(demo, ADMIN)  # now a member of the Demo Study only
+    people = {p["id"]: p for p in admin.get("/api/people").json()["people"]}
+    assert [x["study"] for x in people[DM]["studies"]] == [LEGACY_STUDY, NEW]
+    assert admin.get("/api/session").json()["admin"] is True
+
+    for who in (DBP, DM, SS, SITE):
+        c = client(demo, who)
+        assert c.get("/api/people").status_code == 403, who
+        assert c.patch(f"/api/people/{SS}", json={"name": "X"}).status_code == 409, who
+        r = c.patch(f"/api/people/{DM}/studies/{NEW}", json={"role": "data_manager"})
+        assert r.status_code == 409 and "Admin" in r.json()["detail"], who
+
+    r = admin.patch(
+        f"/api/people/{SS}",
+        json={"name": "  Anna  Safety ", "email": "anna.safety@techobserver.com"},
+    )
+    assert r.status_code == 200, r.text
+    assert {p["id"]: p for p in r.json()["people"]}[SS]["name"] == "Anna Safety"
+    for bad, words in (({"email": "not-an-address"}, "e-mail"), ({"name": " "}, "name"),
+                       ({"name": "Anna Safety"}, "Nothing has changed")):  # fmt: skip
+        r = admin.patch(f"/api/people/{SS}", json=bad)
+        assert r.status_code == 409 and words in r.json()["detail"], bad
+    assert admin.patch("/api/people/nobody", json={"name": "X"}).status_code == 409
+
+    # the new name and e-mail are what sign-in, the study and notices use
+    shown = {p["id"]: p for p in admin.get("/api/session/people").json()["people"]}
+    assert shown[SS]["name"] == "Anna Safety"
+    assert {u["id"]: u for u in directory(demo.config, LEGACY_STUDY, demo)}[SS]["email"] == (
+        "anna.safety@techobserver.com")  # fmt: skip
+    r = admin.patch(f"/api/people/{DM}/studies/{NEW}", json={"role": "cec_coordinator"})
+    assert r.status_code == 200, r.text
+    assert StudyStore(demo).members(NEW)[DM].role == "cec_coordinator"
+    log = admin.get("/api/people").json()["log"]
+    assert [(e["who"], e["what"]) for e in log] == [
+        ("Admin", "Changed Data Manager from Safety Specialist to CEC Coordinator"),
+        (
+            "Admin",
+            "Changed Anna Safety's name from Safety Specialist to Anna Safety; "
+            "e-mail from safety.specialist@techobserver.com to anna.safety@techobserver.com",
+        ),
+    ]
+    # the users.yaml file is never written; the register verifies
+    assert "Anna Safety" not in (demo.config / "users.yaml").read_text()
+    assert all(r.ok for r in verify_all(demo))
 
 
 def test_a_demo_reset_removes_the_studies_created_in_the_app(demo):

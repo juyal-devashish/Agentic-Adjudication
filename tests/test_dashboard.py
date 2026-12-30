@@ -84,8 +84,8 @@ def seeded(tmp_path) -> DataPaths:
     studies = StudyStore(paths)
     for sid, role in ((OTHER, "data_manager"), ("CARD03", "safety_specialist")):
         details = {"name": f"Study {sid}", "protocol_number": sid, "sponsor": "Synthetic Sponsor"}
-        studies.create("admin.lena", sid, details, LEGACY_STUDY)
-        studies.add_member("admin.lena", sid, {"user": "dm.dana", "role": role})
+        studies.create("dbp.omar", sid, details, LEGACY_STUDY)
+        studies.add_member("dbp.omar", sid, {"user": "dm.dana", "role": role})
     clock = SetClock()
     store = FileCaseStore(paths, clock=clock)
     seed(store, clock, "DEMO01-0001", day(1), ["edc.related_data_pulled"])  # documents

@@ -558,7 +558,7 @@ class Flow3:
 
     def migrate(self, case_id: str, user_id: str, to: int, reason: str) -> None:
         """Move a case in progress to another configuration version (P-69, CFG-01): only
-        the study's Database Programmer or Study Administrator, with a reason; an event in
+        the study's Database Programmer (P-74), with a reason; an event in
         the case's log and an entry in the configuration log."""
         from adjud import roles
 

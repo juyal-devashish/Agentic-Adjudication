@@ -166,7 +166,9 @@ def test_the_go_live_check_names_what_blocks_and_what_only_warns(demo):  # noqa:
 # -- the API ---------------------------------------------------------------------------------
 
 
-def test_every_member_reads_the_setup_only_the_set_up_roles_change_it(demo):  # noqa: F811
+def test_every_member_reads_the_setup_the_database_programmer_changes_it_the_admin_approves(
+    demo,  # noqa: F811
+):
     site = client(demo, "site101.coord")
     body = site.get("/api/study-config").json()
     assert body["may_edit"] is False and body["in_force"] is None
@@ -192,16 +194,22 @@ def test_every_member_reads_the_setup_only_the_set_up_roles_change_it(demo):  # 
     assert sent.json()["pending"]["mine"] and sent.json()["approvers"] == 2
     assert dbp.post("/api/study-config/approve", json={}).status_code == 409  # not their own
     admin = client(demo, ADMIN)
-    assert admin.get("/api/study-config").json()["pending"]["mine"] is False
+    seen = admin.get("/api/study-config").json()
+    assert seen["pending"]["mine"] is False and (seen["may_edit"], seen["may_approve"]) == (
+        False, True)  # fmt: skip
+    # P-74: the Admin approves a version but never edits or submits one
+    assert admin.put("/api/study-config/assignment",
+                     json={"body": {"strategy": "least_loaded"}}).status_code == 403  # fmt: skip
+    assert admin.post("/api/study-config/submit", json={"reason": "x"}).status_code == 403
     done = admin.post("/api/study-config/approve", json={})
     assert done.status_code == 200 and done.json()["in_force"]["version"] == 1
     assert "Version 1 approved: in force now." in done.json()["message"]
     [v1] = done.json()["versions"]
     assert (v1["by"], v1["approved_by"], v1["in_force"]) == (
-        "Database Programmer", "Study Administrator", True)  # fmt: skip
+        "Database Programmer", "Admin", True)  # fmt: skip
 
     trail = site.get("/api/study-config/audit").json()["entries"]
-    by, ok = "Database Programmer", "Study Administrator"
+    by, ok = "Database Programmer", "Admin"
     assert [(e["what"], e["by"]) for e in trail] == [
         ("Version approved", ok),
         ("Version submitted for approval", by),

@@ -67,9 +67,10 @@ def ready(tmp_path, clock):
 # -- who builds them ----------------------------------------------------------------------------
 
 
-def test_only_the_study_set_up_roles_build_and_publish_adjudication_forms(demo):  # noqa: F811
+def test_only_the_database_programmer_builds_and_publishes_adjudication_forms(demo):  # noqa: F811
     new = {"form_id": "adj_v2", "template": "adjudication_generic"}
-    for who in ("dm.dana", "ss.anna", "cec.sofia", "adj.okafor", "site101.coord"):
+    # P-74: the Admin manages people, not forms
+    for who in ("dm.dana", "ss.anna", "cec.sofia", "adj.okafor", "site101.coord", ADMIN):
         c = client(demo, who)
         assert c.post("/api/forms", json=new).status_code == 403, who
         assert c.get("/api/forms").status_code == 403, who
@@ -81,10 +82,9 @@ def test_only_the_study_set_up_roles_build_and_publish_adjudication_forms(demo):
     assert detail["kind"] == "adjudication" and detail["problems"] == []
     r = dbp.post("/api/forms/adj_v2/publish", json={"reason": "The study's own form"})
     assert r.status_code == 200 and "Adjudication rounds that start from now on" in r.json()["text"]
-    admin = client(demo, ADMIN)
     scratch = {"form_id": "sa_scratch", "title": "Safety", "kind": "safety_assessment"}
-    assert admin.post("/api/forms", json=scratch).status_code == 200
-    assert admin.get("/api/forms/sa_scratch").json()["kind"] == "safety_assessment"
+    assert dbp.post("/api/forms", json=scratch).status_code == 200
+    assert dbp.get("/api/forms/sa_scratch").json()["kind"] == "safety_assessment"
 
     # The kind is fixed at creation; one form of each kind is in use
     body = detail["draft"] | {"kind": "ae", "title": "Renamed"}

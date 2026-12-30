@@ -1,5 +1,5 @@
 """Study forms in the web app (plan P-62, P-66; docs/form-builder.md): the builder and
-library of the study set-up roles (the Study Administrator and the Database Programmer,
+library of the Database Programmer (P-74; was shared with the Study Administrator,
 P-65), for every kind of form (AE, adjudication, safety assessment); and a case's AE form,
 filled from its data, that the Data Manager submits and the Safety Specialist and CEC
 Coordinator read. Adjudicators read the AE form inside their review (routes_flow34)."""
@@ -75,7 +75,7 @@ def name_of(svc: Svc, user_id: str) -> str:
     return found["name"] if found else user_id
 
 
-# -- the library and the study's forms (Study Administrator) ----------------------------------
+# -- the library and the study's forms (Database Programmer) --------------------------------
 
 
 def in_use_by_kind(fs: FormStore) -> dict[str, dict[str, Any] | None]:

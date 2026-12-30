@@ -10,9 +10,10 @@
   hand, only serious AEs qualify, no Chair's signature (the outcome is derived from the
   agreed answers), and the synthetic EDC pulled once a day at 06:00 UTC.
 
-Both are created the way the app does it: by the Study Administrator from the Demo
+Both are created the way the app does it: by the Database Programmer from the Demo
 Study's settings, with members added, forms published from the library and a
-configuration version published by the Database Programmer with a reason. Each gets its
+configuration version submitted by the Database Programmer with a reason and approved by
+the Admin (P-74). Each gets its
 own synthetic subjects in the mock EDC. Synthetic data only; a demo reset removes both.
 """
 
@@ -33,7 +34,7 @@ ADMIN, DBP = "admin.lena", "dbp.omar"
 FORMS = (("ae", "ae_generic"), ("adjudication", "adjudication_generic"),
          ("safety_assessment", "safety_assessment_generic"))  # fmt: skip
 TEAM: list[dict[str, Any]] = [
-    {"user": DBP, "role": "database_programmer"},
+    {"user": ADMIN, "role": "study_admin"},  # approves the configuration (CFG-02)
     {"user": "dm.dana", "role": "data_manager"},
     {"user": "ss.anna", "role": "safety_specialist"},
     {"user": "cec.sofia", "role": "cec_coordinator"},
@@ -93,10 +94,10 @@ STUDIES: dict[str, dict[str, Any]] = {
 def seed_study(paths: DataPaths, study: str, spec: dict[str, Any]) -> int:
     """Create one study as the app would; returns its published configuration version."""
     register = StudyStore(paths)
-    register.create(ADMIN, study, spec["details"], LEGACY_STUDY)
+    register.create(DBP, study, spec["details"], LEGACY_STUDY)  # DBP becomes a member
     for member in TEAM:
         m = {**member, "chair": member["user"] == spec["chair"]}
-        register.add_member(ADMIN, study, m)
+        register.add_member(DBP, study, m)
     forms = FormStore(paths, study)
     sources = {s["value"] for s in field_sources(paths, study)}
     for form_id, template in FORMS:

@@ -82,11 +82,11 @@ ROLE_NAMES = {  # in demo order; the first is where the app opens (on AE import)
     "cec_coordinator": "CEC Coordinator",  # Flows 3 and 4 (P-41)
     "adjudicator": "Adjudicator",
 }
-# The web app also has the study set-up roles, who build the AE forms and see no case (P-62;
-# their access is in adjud/roles.py, P-65). Not in ROLE_NAMES: they work on no case.
+# The web app also has the set-up roles, who see no case (P-62): the Admin and the Database
+# Programmer (their access is in adjud/roles.py, P-74). Not in ROLE_NAMES: they work on no case.
 WEB_ROLE_NAMES = {
     **ROLE_NAMES,
-    "study_admin": "Study Administrator",
+    "study_admin": "Admin",  # the tool's administrator: people and roles (P-74)
     "database_programmer": "Database Programmer",
 }
 
