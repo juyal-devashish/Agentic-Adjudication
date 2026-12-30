@@ -6,5 +6,15 @@ web/node_modules
 web/dist
 **/__pycache__
 **/.pytest_cache
+# Secrets never enter an image, at any depth (the key comes from the environment only)
 .env
 .env.*
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/credentials*.json
+**/secrets*
+**/*.zip
