@@ -27,12 +27,20 @@ A person who works on a study, in one role there (and, for a site user, one site
 _Avoid_: study user, assignment (that is an adjudicator on a case), access grant
 
 **Admin**:
-The tool's administrator: keeps each person's profile (name, e-mail) and sets their role in every study. Also approves or rejects a study configuration version. Builds no forms, creates no study and sees no case.
+The tool's administrator: adds people to the tool, keeps their profile (name, e-mail), gives each an access level, and sees every study with its status and members. Holds no role in any study: gives no study role, opens no study configuration, builds no forms and sees no case.
 _Avoid_: Study Administrator (the earlier name), system admin
 
+**Access Level**:
+What a person may do anywhere in the tool, given by the Admin: a **study manager** creates studies and changes their details, a **study editor** works inside a study, a **viewer** only reads and downloads. It caps the study role: a viewer changes nothing, whatever their role.
+_Avoid_: permission, privilege
+
 **Database Programmer**:
-The study administrator: creates studies, gives people access to a study by making them members, and sets the study up (details, configuration, forms). Sees no case.
+The study administrator: adds people to a study and gives each their role and site, sets the study up (configuration, forms) and approves another Database Programmer's configuration version. Creates studies when their access level is study manager. Sees no case.
 _Avoid_: study admin (for this role, say Database Programmer)
+
+**Report**:
+A spreadsheet downloaded from the Reports tab, holding only what the person downloading it may see. Every download is recorded.
+_Avoid_: export (that is the outcome sent to the EDC)
 
 ## Safety review
 

@@ -11,9 +11,8 @@ claim).
 
 | Role | On *Study configuration* |
 |---|---|
-| Database Programmer | Edit the draft tab by tab, see the go-live check, submit a version with a reason, approve or reject a version someone else submitted (CFG-02), move a case in progress to another version |
-| Admin (P-74) | Read the version in force and approve or reject a submitted version (CFG-02); never edit or submit |
-| Everyone else in the study | Read the version in force, its history and every change. No edit controls |
+| Database Programmer | Edit the draft tab by tab, see the go-live check, submit a version with a reason, approve or reject a version another Database Programmer submitted (CFG-02), move a case in progress to another version |
+| Everyone else, the Admin included (P-75) | No *Study configuration* in the menu; the API refuses the page and every change to it |
 
 A Database Programmer creates a study under *Studies* (P-67), adds its
 members, builds its forms under *Study forms* (P-62, P-66), then sets it up here.
@@ -52,8 +51,8 @@ Everything is under `data/studies/<STUDY>/`:
 - Before the first version, a study runs on its configuration folder
   (`data/config/<STUDY>/`), exactly as it did before P-69. The draft starts from those
   settings; see the defaults in §4.
-- A version needs two people (CFG-02, P-70, P-74): a Database Programmer submits the
-  draft with a reason, and the Admin or another Database Programmer approves it or rejects it with a
+- A version needs two people (CFG-02, P-70, P-75): a Database Programmer submits the
+  draft with a reason, and another Database Programmer approves it or rejects it with a
   reason; the author can withdraw it. One submission waits at a time. The screen warns when
   the study has only one person who could approve.
 - The approver may set an effective date and time (UTC). Until then the version before stays
@@ -234,7 +233,7 @@ Each row is an assumption Nirav can overturn.
 
 | # | Question | Assumed answer | Why | Built |
 |---|---|---|---|---|
-| 1 | Second approver and effective date | Yes to both: a second person (the Admin or another Database Programmer, not the one who submitted it; P-74) approves a version, and it takes effect from a date and time they set, now by default | CFG-02 is a Must: "a second person's approval and an effective date" | Built, Step 41 |
+| 1 | Second approver and effective date | Yes to both: a second person (another Database Programmer, not the one who submitted it; P-75) approves a version, and it takes effect from a date and time they set, now by default | CFG-02 is a Must: "a second person's approval and an effective date" | Built, Step 41 |
 | 2 | More than two adjudicators per case | No: two, as today | ADJ-14 asks for one or two independent reviewers, never three | No change |
 | 3 | Whose AI limit runner calls count against | The study's only, as today | The spec is silent | No change |
 | 4 | Whether recorded (replay) answers count | Yes, as today | The spec is silent; counting them keeps a replay demo within the same limits as a live one | No change |
