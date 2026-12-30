@@ -358,6 +358,14 @@ class Submission:
     changes: list[Record]
 
 
+# The configuration log's entries in words: its audit trail and the Audit Log report
+ENTRY_WORDS = {"config.draft_saved": "Draft saved",
+               "config.submitted": "Version submitted for approval",
+               "config.published": "Version approved", "config.rejected": "Version rejected",
+               "config.withdrawn": "Submission withdrawn",
+               "config.case_migrated": "Case moved to another version"}  # fmt: skip
+
+
 @dataclass
 class ConfigStore:
     """One study's configuration log, drafts and versions under `data/studies/<STUDY>/`."""

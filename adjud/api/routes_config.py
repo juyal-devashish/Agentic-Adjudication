@@ -25,6 +25,7 @@ from adjud.intake import OPTIONAL_COLUMNS, REQUIRED_COLUMNS
 from adjud.study_config import (
     ALWAYS_ON,
     EDC_WORDS,
+    ENTRY_WORDS,
     FREQUENCY_WORDS,
     SECTION_WORDS,
     STEP_WORDS,
@@ -199,11 +200,6 @@ def withdraw(me: Manager, svc: Svc) -> dict[str, Any]:
 @router.get("/study-config/audit")
 def audit(me: Manager, svc: Svc) -> dict[str, Any]:
     """Who changed what, when, and why: the configuration log, newest first."""
-    words = {"config.draft_saved": "Draft saved",
-             "config.submitted": "Version submitted for approval",
-             "config.published": "Version approved", "config.rejected": "Version rejected",
-             "config.withdrawn": "Submission withdrawn",
-             "config.case_migrated": "Case moved to another version"}  # fmt: skip
     blinded = me["role"] in BLINDED
     out = []
     for e in reversed(configs(svc).entries()):
@@ -214,7 +210,7 @@ def audit(me: Manager, svc: Svc) -> dict[str, Any]:
                 continue
             changes = [c for c in changes if not c["setting"].startswith("assignment.pools")]
         out.append({"at": e["at"], "by": _name(svc, e["actor"]),
-                    "what": words.get(e["type"], e["type"]),
+                    "what": ENTRY_WORDS.get(e["type"], e["type"]),
                     "section": SECTION_WORDS.get(d.get("section", ""), ""),
                     "version": d.get("version"), "case": d.get("case"),
                     "from": d.get("from"), "to": d.get("to"), "reason": e.get("reason") or "",

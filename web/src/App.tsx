@@ -12,6 +12,7 @@ import { FormBuilder } from "./screens/FormBuilder";
 import { Forms } from "./screens/Forms";
 import { Import } from "./screens/Import";
 import { People } from "./screens/People";
+import { Reports } from "./screens/Reports";
 import { SignIn } from "./screens/SignIn";
 import { Studies } from "./screens/Studies";
 import { StudyConfig } from "./screens/StudyConfig";
@@ -120,6 +121,7 @@ export function App() {
         <Route path="/setup" element={<StudyConfig session={s} />} />
         <Route path="/tasks" element={seesCases(s) ? <Tasks session={s} /> : <Navigate to={homeOf(s)} replace />} />
         <Route path="/people" element={<People />} />
+        <Route path="/reports" element={<Reports session={s} />} />
         <Route path="/forms" element={<Forms session={s} />} />
         <Route path="/forms/:formId" element={<FormBuilder session={s} />} />
         <Route path="/cases" element={<Cases session={s} />} />

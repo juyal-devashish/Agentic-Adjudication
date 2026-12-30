@@ -18,15 +18,7 @@ from adjud.api.access import platform, signed_in
 from adjud.api.routes_core import ink, session_json
 from adjud.api.services import Platform
 from adjud.form_store import FormStore
-from adjud.studies import (
-    MIGRATION,
-    PROFILE_FIELDS,
-    ROLES,
-    STATUS_WORDS,
-    Record,
-    entry_study,
-    identities,
-)
+from adjud.studies import ROLES, STATUS_WORDS, entry_words, identities
 from adjud.workflow import state_words
 
 router = APIRouter(prefix="/api")
@@ -180,60 +172,8 @@ def _setup(plat: Platform, sid: str, viewer_id: str) -> dict[str, Any]:
             "ai_mode": (cfg.get("ai") or {}).get("mode", "off"),
             "forms": in_use,
         },
-        "log": [_log_words(rec, names) for rec in reversed(store.entries(sid))],
+        "log": [entry_words(rec, names) for rec in reversed(store.entries(sid))],
     }
-
-
-FIELD_WORDS = {"name": "name", "email": "e-mail", "access": "access level"}
-
-
-def _value(field: str, v: Any) -> str:
-    return roles.ACCESS_WORDS.get(v, str(v)) if field == "access" else str(v)
-
-
-def _log_words(rec: Record, names: dict[str, str]) -> dict[str, str]:
-    """One register entry as the study's audit trail shows it."""
-    d, t = rec["data"], rec["type"]
-    role = wording.WEB_ROLE_NAMES
-
-    def member(m: Record) -> str:
-        extra = [f"site {m['site']}"] if m.get("site") else []
-        extra += ["committee Chair"] if m.get("chair") else []
-        words = role.get(m["role"], m["role"])
-        return f"{words} ({', '.join(extra)})" if extra else words
-
-    if t == "study.created":
-        source = d.get("settings_from")
-        what = ("Recorded the study that was in the data folder (P-67)" if d.get("migrated")
-                else f"Created the study, settings copied from {source}")  # fmt: skip
-    elif t == "study.updated":
-        what = "Changed " + "; ".join(
-            f"{k.replace('_', ' ')} from {STATUS_WORDS.get(a, a)} to {STATUS_WORDS.get(b, b)}"
-            for k, (a, b) in d["changes"].items()
-        )
-    elif t == "member.added":
-        m = d["member"]
-        what = f"Added {names.get(m['user'], m['user'])} as {member(m)}"
-    elif t == "member.changed":
-        m = d["member"]
-        what = f"Changed {names.get(m['user'], m['user'])} from {member(d['was'])} to {member(m)}"
-    elif t == "member.removed":
-        what = f"Removed {names.get(d['user'], d['user'])} (was {member(d['was'])})"
-    elif t == "person.added":
-        p = d["person"]
-        level = roles.ACCESS_WORDS.get(p.get("access", ""), p.get("access"))
-        what = f"Added {p['name']} ({p['id']}) to the tool with {level} access"
-    elif t == "person.updated":
-        what = f"Changed {names.get(d['person'], d['person'])}'s " + "; ".join(
-            f"{FIELD_WORDS[k]} from {_value(k, d['changes'][k][0])} "
-            f"to {_value(k, d['changes'][k][1])}"
-            for k in PROFILE_FIELDS
-            if k in d["changes"]
-        )
-    else:
-        what = t
-    who = "System" if rec["actor"] == MIGRATION else names.get(rec["actor"], rec["actor"])
-    return {"at": rec["at"], "who": who, "what": what, "study": entry_study(rec)}
 
 
 @router.get("/studies/{sid}/setup")
@@ -330,7 +270,7 @@ def _people(plat: Platform) -> dict[str, Any]:
             }
             for s in studies
         ],  # fmt: skip
-        "log": [_log_words(r, names) for r in reversed(changes)],
+        "log": [entry_words(r, names) for r in reversed(changes)],
     }
 
 

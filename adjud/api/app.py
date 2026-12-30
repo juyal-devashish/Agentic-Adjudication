@@ -24,6 +24,7 @@ from adjud.api.access import writes_allowed
 from adjud.api.services import Platform
 from adjud.documents import DeidBusy
 from adjud.edc_pull import EdcRefused
+from adjud.events import Clock, utc_now
 from adjud.flow2 import Flow2Refused
 from adjud.flow3 import Flow3Refused
 from adjud.flow4 import Flow4Refused
@@ -74,6 +75,7 @@ def create_app(
     *,
     env: Mapping[str, str] | None = None,
     web_dist: Path | None = WEB_DIST,
+    clock: Clock = utc_now,
 ) -> FastAPI:
     env = os.environ if env is None else env
     if env.get("APP_ENV", "").strip().lower() == "production":
@@ -83,6 +85,7 @@ def create_app(
 
     app = FastAPI(title="Adjudication (demo)", docs_url=None, redoc_url=None)
     app.state.platform = Platform(paths, base_url=base)  # every study (P-67)
+    app.state.clock = clock  # when a report is downloaded (its file name, P-75)
     secret = env.get("ADJUD_SESSION_SECRET") or secrets.token_urlsafe(32)
     app.add_middleware(SessionMiddleware, secret_key=secret, session_cookie="adjud_session",
                        same_site="lax", https_only=False, max_age=12 * 3600)  # fmt: skip
@@ -102,11 +105,12 @@ def create_app(
         routes_flow2,
         routes_flow34,
         routes_forms,
+        routes_reports,
         routes_studies,
     )
 
     for module in (routes_core, routes_flow1, routes_flow2, routes_flow34, routes_forms,
-                   routes_studies, routes_dashboard, routes_config):  # fmt: skip
+                   routes_studies, routes_dashboard, routes_config, routes_reports):  # fmt: skip
         app.include_router(module.router, dependencies=[Depends(writes_allowed)])  # P-75
 
     @app.get("/api/{rest:path}")
