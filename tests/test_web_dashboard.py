@@ -41,7 +41,7 @@ def test_the_data_manager_opens_a_stuck_case_from_the_dashboard(demo, browser): 
         assert errors == []
 
 
-@pytest.mark.parametrize("user", ["ss.anna", "admin.lena"])
+@pytest.mark.parametrize("user", ["ss.anna", "dbp.omar"])
 def test_other_roles_have_no_dashboard(demo, browser, user):  # noqa: F811
     with serving(demo) as url:
         page = browser.new_page()
@@ -74,7 +74,7 @@ def two_studies(tmp_path, monkeypatch):
     r = dbp.post("/api/studies", json={"id": NEW, **DETAILS, "settings_from": "DEMO01"})
     assert r.status_code == 200, r.text
     for member in ({"user": "dm.dana", "role": "data_manager"},
-                   {"user": "admin.lena", "role": "data_manager"}):  # fmt: skip
+                   {"user": "cec.sofia", "role": "data_manager"}):  # fmt: skip
         assert dbp.post(f"/api/studies/{NEW}/members", json=member).status_code == 200
     import_one(paths)
     return paths

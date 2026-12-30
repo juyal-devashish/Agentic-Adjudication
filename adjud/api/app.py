@@ -16,10 +16,11 @@ import secrets
 from collections.abc import Mapping
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
 
+from adjud.api.access import writes_allowed
 from adjud.api.services import Platform
 from adjud.documents import DeidBusy
 from adjud.edc_pull import EdcRefused
@@ -106,7 +107,7 @@ def create_app(
 
     for module in (routes_core, routes_flow1, routes_flow2, routes_flow34, routes_forms,
                    routes_studies, routes_dashboard, routes_config):  # fmt: skip
-        app.include_router(module.router)
+        app.include_router(module.router, dependencies=[Depends(writes_allowed)])  # P-75
 
     @app.get("/api/{rest:path}")
     def no_such_route(rest: str) -> None:

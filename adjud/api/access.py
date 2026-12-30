@@ -8,7 +8,10 @@ works in the case's own study, if the person is a member of it (a link from a no
 One gate for every case route: a case outside `Workspace.cases(person)` does not exist for
 that person (404), the same rule the Agent's tools use (P-58), so a site sees only its
 own cases and an adjudicator only the cases assigned to them (ACC-02). Shown, not enforced
-against a determined user: the demo's roles are simulated (sign-in picks a person)."""
+against a determined user: the demo's roles are simulated (sign-in picks a person).
+
+One gate for every change (P-75): `writes_allowed`, on every router, refuses anything but
+reading to a person whose access level is viewer, whichever route it is."""
 
 from __future__ import annotations
 
@@ -24,6 +27,10 @@ from adjud.wording import WEB_ROLE_NAMES as ROLE_NAMES
 
 SessionPerson = dict[str, Any]
 CHOOSE = "Choose a study first."
+READ_ONLY = "You have read-only access (Viewer): you can open and download, not change."
+READS = frozenset({"GET", "HEAD", "OPTIONS"})
+# Changes a viewer may still make: signing in and out, and choosing which study to look at
+VIEWER_MAY = ("/api/session", "/api/studies/{sid}/open")
 
 
 def platform(request: Request) -> Platform:
@@ -39,6 +46,20 @@ def signed_in(request: Request) -> str:
     return user_id
 
 
+def writes_allowed(request: Request) -> None:
+    """A dependency of every router: a viewer reads only (P-75). Someone not signed in
+    passes here; the route itself asks them to sign in."""
+    if request.method in READS:
+        return
+    route = request.scope.get("route")
+    if getattr(route, "path", None) in VIEWER_MAY:
+        return
+    user_id = request.session.get("user")
+    who = platform(request).identity(user_id) if user_id else None
+    if who is not None and not roles.is_tool_admin(who) and not roles.may_change(who):
+        raise HTTPException(403, READ_ONLY)
+
+
 def services(request: Request) -> Services:
     """The Services of the study this request is about: the case's study for a case route
     (and the session follows it), else the study chosen in the session."""
@@ -50,6 +71,8 @@ def services(request: Request) -> Services:
             request.session["study"] = study
     study = request.session.get("study")
     if not study or study not in plat.studies.studies():
+        if not plat.studies.memberships(user_id):  # the Admin, or someone not yet added
+            raise HTTPException(403, "You are not a member of any study.")
         raise HTTPException(409, CHOOSE)
     return plat.services(study)
 
@@ -114,6 +137,9 @@ def public(u: dict[str, Any], svc: Services | None) -> dict[str, Any]:
         "site_name": svc.site_name(u["site"]) if (svc and role and u.get("site")) else None,
         "chair": bool(u.get("chair")) if role else False,
         "permissions": roles.permissions(role) if role else [],
+        "access": roles.access_of(u),
+        "access_words": roles.ACCESS_WORDS[roles.access_of(u)],
+        "tool_admin": roles.is_tool_admin(u),
     }
 
 

@@ -32,17 +32,24 @@ def test_users_are_the_kits_with_a_data_manager_and_bcrypt_hashes():
         else {k: u[k] for k in ("id", "role")}
         for u in kit
     ]
-    # P-62: a Study Administrator returns, for the AE forms only, after the data manager.
+    # P-75: after the data manager, a read-only one (the viewer access level), the Admin
+    # (the tool's administrator, in no study: no role) and two Database Programmers.
     after_dm = expected.index({"id": "dm.dana", "role": "data_manager"}) + 1
-    expected.insert(after_dm, {"id": "admin.lena", "role": "study_admin"})
-    # P-65: the Database Programmer, with the Study Administrator's access, after it.
-    expected.insert(after_dm + 1, {"id": "dbp.omar", "role": "database_programmer"})
+    expected[after_dm:after_dm] = [
+        {"id": "dm.viewer", "role": "data_manager"},
+        {"id": "admin.lena", "role": None},
+        {"id": "dbp.omar", "role": "database_programmer"},
+        {"id": "dbp.tomas", "role": "database_programmer"},
+    ]
     # P-41: Flows 3 and 4 add a CEC Coordinator and three adjudicators (one is the Chair).
     expected += [{"id": "cec.sofia", "role": "cec_coordinator"},
                  *({"id": a, "role": "adjudicator"}
                    for a in ("adj.okafor", "adj.lindqvist", "adj.reyes"))]  # fmt: skip
-    assert [{k: u[k] for k in ("id", "role")} for u in ours] == expected
+    assert [{"id": u["id"], "role": u.get("role")} for u in ours] == expected
     assert [u["id"] for u in ours if u.get("chair")] == ["adj.okafor"]
+    assert [u["id"] for u in ours if u.get("tool_admin")] == ["admin.lena"]
+    access = {u["id"]: u.get("access", "editor") for u in ours}
+    assert access["dm.viewer"] == "viewer" and access["dbp.omar"] == "study_manager"
     for u in ours:
         assert bcrypt.checkpw(b"demo", u["password_hash"].encode())
 

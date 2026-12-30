@@ -56,6 +56,9 @@ export type Person = {
   site_name: string | null;
   chair: boolean;
   permissions: string[];
+  access: "study_manager" | "editor" | "viewer"; // the tool's access level (P-75)
+  access_words: string;
+  tool_admin: boolean;
 };
 
 /** A study the person belongs to, in their role there (P-67). */
@@ -69,7 +72,7 @@ export type Session = {
   study_name: string | null;
   studies: MyStudy[];
   may_create_study: boolean;
-  admin: boolean; // the tool's Admin: manages people and their roles (P-74)
+  admin: boolean; // the tool's Admin: people and their access levels, in no study (P-75)
   organisation: string;
   pages: string[];
 };

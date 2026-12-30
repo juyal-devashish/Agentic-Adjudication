@@ -56,15 +56,15 @@ def test_the_database_programmer_sets_up_and_publishes_a_version(demo, browser):
         page.get_by_text("A second person with set-up rights approves it: not you").wait_for()
         assert page.get_by_role("button", name="Approve version 1").count() == 0
 
-        admin = browser.new_page(viewport={"width": 1280, "height": 900})
-        admin.on("pageerror", lambda e: errors.append(str(e)))
-        sign_in(admin, url, "admin.lena")
-        admin.get_by_role("navigation", name="Main").get_by_role(
+        second = browser.new_page(viewport={"width": 1280, "height": 900})  # CFG-02, P-75
+        second.on("pageerror", lambda e: errors.append(str(e)))
+        sign_in(second, url, "dbp.tomas")
+        second.get_by_role("navigation", name="Main").get_by_role(
             "link", name="Study configuration"
         ).click()
-        admin.get_by_role("tab", name="Go-live check").click()
-        admin.get_by_role("button", name="Approve version 1").click()
-        admin.get_by_text("Version 1 approved: in force now.").wait_for()
+        second.get_by_role("tab", name="Go-live check").click()
+        second.get_by_role("button", name="Approve version 1").click()
+        second.get_by_text("Version 1 approved: in force now.").wait_for()
 
         page.reload()
         page.get_by_role("tab", name="History").click()
@@ -76,29 +76,26 @@ def test_the_database_programmer_sets_up_and_publishes_a_version(demo, browser):
         assert errors == []
 
     v1 = ConfigStore(demo, "DEMO01").published(1)
-    assert v1 is not None and (v1.by, v1.approved_by) == ("dbp.omar", "admin.lena")
+    assert v1 is not None and (v1.by, v1.approved_by) == ("dbp.omar", "dbp.tomas")
     assert (v1.config.assignment.strategy, v1.config.ai.enabled) == ("round_robin", True)
     assert (v1.config.ai.study_calls_per_month, v1.config.edc.every_minutes) == (100, 15)
 
 
-def test_other_roles_read_the_version_in_force(demo, browser):  # noqa: F811
-    store = ConfigStore(demo, "DEMO01")
-    store.save_section("dbp.omar", "assignment", {"strategy": "least_loaded"})
-    store.publish("dbp.omar", "Fewest open reviews first", [], approver="admin.lena")
-    store.save_section("dbp.omar", "assignment", {"strategy": "round_robin"})  # a draft only
+@pytest.mark.parametrize("user", ["site101.coord", "dm.dana", "admin.lena"])
+def test_only_the_database_programmer_has_study_configuration(demo, browser, user):  # noqa: F811
+    """P-75: no Study configuration link for anyone else, and the page itself refuses."""
     with serving(demo) as url:
         page = browser.new_page()
-        sign_in(page, url, "site101.coord")
-        page.get_by_role("navigation", name="Main").get_by_role(
-            "link", name="Study configuration"
-        ).click()
-        page.get_by_text("the version in force (version 1)").wait_for()
-        page.get_by_role("tab", name="Assignment").click()
-        chosen = page.get_by_label("Automatic: fewest open reviews")
-        assert chosen.is_checked() and chosen.is_disabled()  # the version in force, not the draft
+        sign_in(page, url, user)
+        nav = page.get_by_role("navigation", name="Main")
+        nav.get_by_role("link", name="Reports").wait_for()
+        assert nav.get_by_role("link", name="Study configuration").count() == 0
+        page.goto(f"{url}/setup")
+        if user == "admin.lena":  # in no study: back to the admin area
+            page.get_by_role("heading", name="Admin", level=1).wait_for()
+        else:
+            page.get_by_text("This step is for the Database Programmer.").wait_for()
         assert page.get_by_role("button", name="Save to the draft").count() == 0
-        page.get_by_role("tab", name="Go-live check").click()
-        assert page.get_by_role("button", name="Submit version 2 for approval").count() == 0
 
 
 def pick(page, label, option: str, nth: int = -1) -> None:
@@ -160,8 +157,10 @@ def test_the_editors_write_rules_steps_pools_and_field_mappings(demo, browser): 
     assert draft.edc.field_map == {"EVENT_TERM": "AETERM"}
 
 
-def test_the_admin_lands_on_people_and_changes_a_profile_and_a_role(demo, browser):  # noqa: F811
-    """P-74: the Admin's start page is People; a profile and a role change in the browser."""
+def test_the_admin_manages_people_and_the_database_programmer_changes_a_role(demo, browser):  # noqa: F811
+    """P-75: the Admin lands on the admin area (people with their access levels, every
+    study with its members), edits a person and adds one, and changes no role; the
+    Database Programmer changes a member's role on the study's members page."""
     from adjud.studies import StudyStore, identities
 
     with serving(demo) as url:
@@ -169,30 +168,50 @@ def test_the_admin_lands_on_people_and_changes_a_profile_and_a_role(demo, browse
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         sign_in(page, url, "admin.lena")
-        page.get_by_role("heading", name="People", level=1).wait_for()
+        page.get_by_role("heading", name="Admin", level=1).wait_for()
         nav = page.get_by_role("navigation", name="Main")
-        assert nav.get_by_role("link", name="Study forms").count() == 0
-        assert nav.get_by_role("link", name="My tasks").count() == 0
+        assert [nav.get_by_role("link").nth(i).inner_text() for i in range(2)] == [
+            "Admin", "Reports"]  # fmt: skip
+        assert nav.get_by_role("link", name="Study configuration").count() == 0
+        page.get_by_role("heading", name="Demo Study (DEMO01): Active").wait_for()
+        assert page.get_by_role("button", name="Change role").count() == 0
 
         row = page.get_by_role("row").filter(has_text="cec.sofia")
-        row.get_by_role("button", name="Edit profile").click()
+        row.get_by_role("button", name="Edit").click()
         page.get_by_label("E-mail").fill("not an address")
-        page.get_by_role("button", name="Save profile").click()
+        page.get_by_role("button", name="Save").click()
         page.get_by_text("Enter an e-mail address such as name@example.com").wait_for()
         page.get_by_label("Name").fill("Sofia CEC")
         page.get_by_label("E-mail").fill("sofia.cec@techobserver.com")
-        page.get_by_role("button", name="Save profile").click()
-        page.get_by_text("Profile saved.").wait_for()
+        page.get_by_role("dialog").get_by_label("Access level").click()
+        page.get_by_role("option", name="Viewer").click()
+        page.get_by_role("button", name="Save").click()
+        page.get_by_text("Saved.").wait_for()
 
-        row = page.get_by_role("row").filter(has_text="ss.anna")
+        page.get_by_role("button", name="Add a person").click()
+        page.get_by_label("User ID").fill("dm.kim")
+        page.get_by_label("Name").fill("Kim Data")
+        page.get_by_label("E-mail").fill("kim.data@techobserver.com")
+        page.get_by_role("button", name="Add person").click()
+        page.get_by_text("Kim Data added.").wait_for()
+        page.get_by_text("Added Kim Data (dm.kim) to the tool with Study editor access").wait_for()
+
+        dbp = browser.new_page(viewport={"width": 1280, "height": 900})
+        dbp.on("pageerror", lambda e: errors.append(str(e)))
+        sign_in(dbp, url, "dbp.omar")
+        dbp.get_by_role("navigation", name="Main").get_by_role("link", name="Study members").click()
+        row = dbp.get_by_role("row").filter(has_text="ss.anna")
         row.get_by_role("button", name="Change role").click()
-        page.get_by_role("dialog").get_by_label("Role in this study").click()
-        page.get_by_role("option", name="CEC Coordinator").click()
-        page.get_by_role("dialog").get_by_role("button", name="Change role").click()
-        page.get_by_text("Role changed.").wait_for()
-        page.get_by_text("DEMO01: Changed Safety Specialist from Safety Specialist").wait_for()
+        dbp.get_by_role("dialog").get_by_label("Role in this study").click()
+        dbp.get_by_role("option", name="CEC Coordinator").click()
+        dbp.get_by_role("dialog").get_by_role("button", name="Change role").click()
+        dbp.get_by_text("Role changed.").wait_for()
+        dbp.get_by_text(
+            "Changed Safety Specialist from Safety Specialist to CEC Coordinator"
+        ).wait_for()
         assert errors == []
 
     sofia = next(u for u in identities(demo.config) if u["id"] == "cec.sofia")
-    assert (sofia["name"], sofia["email"]) == ("Sofia CEC", "sofia.cec@techobserver.com")
+    assert (sofia["name"], sofia["email"], sofia["access"]) == (
+        "Sofia CEC", "sofia.cec@techobserver.com", "viewer")  # fmt: skip
     assert StudyStore(demo).members("DEMO01")["ss.anna"].role == "cec_coordinator"

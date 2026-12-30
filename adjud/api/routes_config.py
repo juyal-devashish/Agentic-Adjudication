@@ -1,8 +1,8 @@
 """Study setup in the web app (P-69, docs/study-configuration.md): the study's versioned
-configuration. Every member reads it; the Database Programmer edits the draft one tab at a
-time, sees the go-live check and submits a version with a reason; the Admin or another
-Database Programmer approves it, with the date it takes effect, or rejects it (CFG-02,
-P-70, P-74); and the Database Programmer moves a case in progress to another version. The
+configuration. Only the study's Database Programmers open it (P-75): one edits the draft
+one tab at a time, sees the go-live check and submits a version with a reason; another
+approves it, with the date it takes effect, or rejects it (CFG-02, P-70); and a Database
+Programmer moves a case in progress to another version. The
 EDC's webhook is here too: it starts a pull, authenticated by a token from the environment,
 without a session."""
 
@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from adjud import roles, wording
 from adjud.ae_form import KIND_WORDS
-from adjud.api.access import Me, SessionPerson, Svc, permission, platform
+from adjud.api.access import SessionPerson, Svc, permission, platform
 from adjud.edc_pull import EdcRefused, pull
 from adjud.form_store import FormStore
 from adjud.intake import OPTIONAL_COLUMNS, REQUIRED_COLUMNS
@@ -38,7 +38,7 @@ from adjud.workflow import State, state_words
 router = APIRouter(prefix="/api")
 
 Manager = Annotated[SessionPerson, Depends(permission(roles.MANAGE_STUDY))]
-Approver = Annotated[SessionPerson, Depends(permission(roles.APPROVE_CONFIG))]
+Approver = Manager  # a second Database Programmer (CFG-02: ConfigStore refuses the submitter)
 WEBHOOK_ACTOR = "system:edc_webhook"
 WEBHOOK_TOKEN_ENV = "ADJUD_EDC_WEBHOOK_TOKEN"  # noqa: S105 - the name, not a secret
 
@@ -81,14 +81,13 @@ def _scrub(cfg: dict[str, Any]) -> dict[str, Any]:
 
 def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
     store = configs(svc)
-    may_edit = roles.may(me["role"], roles.MANAGE_STUDY)
-    may_approve = roles.may(me["role"], roles.APPROVE_CONFIG)  # the Admin too (P-74)
+    may_edit = may_approve = roles.may(me["role"], roles.MANAGE_STUDY)
     blinded = me["role"] in BLINDED
     draft, changed = store.draft()
     in_force = store.published()
     latest = store.latest()
     waiting = store.pending() if may_edit or may_approve else None
-    approvers = [u for u in svc.users() if roles.may(u["role"], roles.APPROVE_CONFIG)]
+    approvers = [u for u in svc.users() if roles.may(u["role"], roles.MANAGE_STUDY)]
     findings = check(svc.paths, svc.study, draft)
     if not may_edit:  # the version in force only: an unpublished draft is not theirs to read
         draft, changed = store.current(), False
@@ -140,7 +139,7 @@ def _setup(svc: Svc, me: SessionPerson) -> dict[str, Any]:
 
 
 @router.get("/study-config")
-def get_setup(me: Me, svc: Svc) -> dict[str, Any]:
+def get_setup(me: Manager, svc: Svc) -> dict[str, Any]:
     return _setup(svc, me)
 
 
@@ -198,7 +197,7 @@ def withdraw(me: Manager, svc: Svc) -> dict[str, Any]:
 
 
 @router.get("/study-config/audit")
-def audit(me: Me, svc: Svc) -> dict[str, Any]:
+def audit(me: Manager, svc: Svc) -> dict[str, Any]:
     """Who changed what, when, and why: the configuration log, newest first."""
     words = {"config.draft_saved": "Draft saved",
              "config.submitted": "Version submitted for approval",

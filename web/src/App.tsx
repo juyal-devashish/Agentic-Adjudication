@@ -17,7 +17,7 @@ import { Studies } from "./screens/Studies";
 import { StudyConfig } from "./screens/StudyConfig";
 import { StudySetup } from "./screens/StudySetup";
 import { Tasks } from "./screens/Tasks";
-import { homeOf, studyOfCase, useOpenStudy } from "./lib/studies";
+import { homeOf, seesCases, studyOfCase, useOpenStudy } from "./lib/studies";
 
 // Only the Data Manager opens the dashboard, so its chart library loads only with it.
 const Dashboard = lazy(() => import("./screens/Dashboard").then((m) => ({ default: m.Dashboard })));
@@ -107,8 +107,10 @@ export function App() {
     return <Navigate to={`/signin?${q}`} replace />;
   }
   const s = session.data;
-  // In no study yet (or never chosen): only the list of studies (P-67).
-  if (!s.study && !location.pathname.startsWith("/studies")) return <Navigate to="/studies" replace />;
+  // In no study yet (or never chosen): only the list of studies (P-67); the Admin, in none,
+  // has the admin area and the reports (P-75).
+  const outside = s.admin ? ["/people", "/reports"] : ["/studies"];
+  if (!s.study && !outside.some((p) => location.pathname.startsWith(p))) return <Navigate to={homeOf(s)} replace />;
   return (
     <Shell session={s}>
       <Routes>
@@ -116,7 +118,7 @@ export function App() {
         <Route path="/studies" element={<Studies session={s} />} />
         <Route path="/studies/:studyId" element={<StudySetup session={s} />} />
         <Route path="/setup" element={<StudyConfig session={s} />} />
-        <Route path="/tasks" element={homeOf(s) !== "/tasks" ? <Navigate to={homeOf(s)} replace /> : <Tasks session={s} />} />
+        <Route path="/tasks" element={seesCases(s) ? <Tasks session={s} /> : <Navigate to={homeOf(s)} replace />} />
         <Route path="/people" element={<People />} />
         <Route path="/forms" element={<Forms session={s} />} />
         <Route path="/forms/:formId" element={<FormBuilder session={s} />} />

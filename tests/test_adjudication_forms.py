@@ -69,7 +69,7 @@ def ready(tmp_path, clock):
 
 def test_only_the_database_programmer_builds_and_publishes_adjudication_forms(demo):  # noqa: F811
     new = {"form_id": "adj_v2", "template": "adjudication_generic"}
-    # P-74: the Admin manages people, not forms
+    # P-74, P-75: the Admin manages people, not forms (and is in no study)
     for who in ("dm.dana", "ss.anna", "cec.sofia", "adj.okafor", "site101.coord", ADMIN):
         c = client(demo, who)
         assert c.post("/api/forms", json=new).status_code == 403, who

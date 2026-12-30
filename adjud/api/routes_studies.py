@@ -1,6 +1,7 @@
 """Studies (P-67): the person's studies with their counts, choosing one, and for a study's
-Database Programmer its details, who is a member, and its audit trail. People (P-74): for
-the Admin, everyone's profile and their role in every study. Every change is an entry in
+Database Programmer its details, who is a member in which role and site, and its audit
+trail. People (P-74, P-75): for the Admin, everyone in the tool with their access level,
+adding a person, and every study with its status and members. Every change is an entry in
 the hash-chained study register."""
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from adjud.form_store import FormStore
 from adjud.studies import (
     MIGRATION,
     PROFILE_FIELDS,
+    ROLES,
     STATUS_WORDS,
     Record,
     entry_study,
@@ -61,6 +63,18 @@ class Role(BaseModel):
 class ProfileEdit(BaseModel):
     name: str | None = None
     email: str | None = None
+    access: str | None = None
+
+
+class NewPerson(BaseModel):
+    id: str
+    name: str
+    email: str
+    access: str = roles.DEFAULT_ACCESS
+
+
+ROLE_CHOICES = [{"value": k, "label": wording.WEB_ROLE_NAMES[k]} for k in ROLES]
+ACCESS_CHOICES = [{"value": k, "label": v} for k, v in roles.ACCESS_WORDS.items()]
 
 
 def _counts(plat: Platform, study: str, user_id: str) -> dict[str, Any]:
@@ -122,11 +136,12 @@ def _manager(plat: Platform, sid: str, user_id: str) -> None:
         raise HTTPException(403, "Study set-up is for the study's Database Programmer.")
 
 
-def _setup(plat: Platform, sid: str) -> dict[str, Any]:
+def _setup(plat: Platform, sid: str, viewer_id: str) -> dict[str, Any]:
     store, s = plat.studies, plat.studies.study(sid)
     svc = plat.services(sid)
     cfg = store.settings(sid)
-    names = {u["id"]: u["name"] for u in identities(plat.paths.config)}
+    everyone = identities(plat.paths.config)
+    names = {u["id"]: u["name"] for u in everyone}
     members = store.members(sid)
     forms = FormStore(plat.paths, sid)
     in_use = {}
@@ -150,8 +165,13 @@ def _setup(plat: Platform, sid: str) -> dict[str, Any]:
             }
             for u, m in members.items()
         ],  # fmt: skip
-        "people": [{"value": u, "label": n} for u, n in names.items() if u not in members],
-        "roles": [{"value": k, "label": v} for k, v in wording.WEB_ROLE_NAMES.items()],
+        "people": [
+            {"value": u["id"], "label": u["name"]}
+            for u in everyone
+            if u["id"] not in members and not roles.is_tool_admin(u)
+        ],  # fmt: skip
+        "roles": ROLE_CHOICES,
+        "may_manage_study": roles.may_manage_studies(store.person(viewer_id)),
         "sites": [{"value": x, "label": f"{x}: {svc.site_name(x)}"} for x in sites],
         "settings": {
             "copied_from": s.settings_from,
@@ -162,6 +182,13 @@ def _setup(plat: Platform, sid: str) -> dict[str, Any]:
         },
         "log": [_log_words(rec, names) for rec in reversed(store.entries(sid))],
     }
+
+
+FIELD_WORDS = {"name": "name", "email": "e-mail", "access": "access level"}
+
+
+def _value(field: str, v: Any) -> str:
+    return roles.ACCESS_WORDS.get(v, str(v)) if field == "access" else str(v)
 
 
 def _log_words(rec: Record, names: dict[str, str]) -> dict[str, str]:
@@ -192,9 +219,14 @@ def _log_words(rec: Record, names: dict[str, str]) -> dict[str, str]:
         what = f"Changed {names.get(m['user'], m['user'])} from {member(d['was'])} to {member(m)}"
     elif t == "member.removed":
         what = f"Removed {names.get(d['user'], d['user'])} (was {member(d['was'])})"
+    elif t == "person.added":
+        p = d["person"]
+        level = roles.ACCESS_WORDS.get(p.get("access", ""), p.get("access"))
+        what = f"Added {p['name']} ({p['id']}) to the tool with {level} access"
     elif t == "person.updated":
         what = f"Changed {names.get(d['person'], d['person'])}'s " + "; ".join(
-            f"{'e-mail' if k == 'email' else k} from {d['changes'][k][0]} to {d['changes'][k][1]}"
+            f"{FIELD_WORDS[k]} from {_value(k, d['changes'][k][0])} "
+            f"to {_value(k, d['changes'][k][1])}"
             for k in PROFILE_FIELDS
             if k in d["changes"]
         )
@@ -208,31 +240,39 @@ def _log_words(rec: Record, names: dict[str, str]) -> dict[str, str]:
 def study_setup(sid: str, request: Request) -> dict[str, Any]:
     plat, user_id = platform(request), signed_in(request)
     _manager(plat, sid, user_id)
-    return _setup(plat, sid)
+    return _setup(plat, sid, user_id)
 
 
 @router.patch("/studies/{sid}")
 def edit_study(sid: str, body: StudyEdit, request: Request) -> dict[str, Any]:
     plat, user_id = platform(request), signed_in(request)
     plat.studies.update(user_id, sid, body.model_dump(exclude_none=True))
-    return _setup(plat, sid)
+    return _setup(plat, sid, user_id)
 
 
 @router.post("/studies/{sid}/members")
 def add_member(sid: str, body: Member, request: Request) -> dict[str, Any]:
     plat, user_id = platform(request), signed_in(request)
     plat.studies.add_member(user_id, sid, body.model_dump())
-    return _setup(plat, sid)
+    return _setup(plat, sid, user_id)
+
+
+@router.patch("/studies/{sid}/members/{uid}")
+def change_member(sid: str, uid: str, body: Role, request: Request) -> dict[str, Any]:
+    """A member's role, site or chair: the study's Database Programmer only (P-75)."""
+    plat, user_id = platform(request), signed_in(request)
+    plat.studies.change_member(user_id, sid, {**body.model_dump(), "user": uid})
+    return _setup(plat, sid, user_id)
 
 
 @router.delete("/studies/{sid}/members/{uid}")
 def remove_member(sid: str, uid: str, request: Request) -> dict[str, Any]:
     plat, user_id = platform(request), signed_in(request)
     plat.studies.remove_member(user_id, sid, uid)
-    return _setup(plat, sid)
+    return _setup(plat, sid, user_id)
 
 
-# -- people (the Admin, P-74) -----------------------------------------------------------------
+# -- people (the Admin, P-74, P-75) ----------------------------------------------------------
 
 
 def _admin(plat: Platform, user_id: str) -> None:
@@ -241,38 +281,51 @@ def _admin(plat: Platform, user_id: str) -> None:
 
 
 def _people(plat: Platform) -> dict[str, Any]:
-    """Everyone in the tool with their profile and their role in each study, the studies
-    with their sites, and every change to a profile or a role, newest first."""
+    """Everyone in the tool with their profile, access level and the studies they are in;
+    every study with its status and members; and every change to a person, newest first.
+    The Admin reads the roles here and gives none: a study's Database Programmer does."""
     store = plat.studies
     people = identities(plat.paths.config)
     names = {u["id"]: u["name"] for u in people}
     studies = list(store.studies().values())
     members = {s.id: store.members(s.id) for s in studies}
     site_names = {s.id: plat.services(s.id).site_name for s in studies}
+
+    def role_words(m: Any) -> str:
+        words = wording.WEB_ROLE_NAMES.get(m.role, m.role)
+        return words + (" (committee Chair)" if m.chair else "")
+
     out = []
     for u in people:
-        roles_in = []
-        for s in studies:
-            m = members[s.id].get(u["id"])
-            if m is not None:
-                roles_in.append({
-                    "study": s.id, "study_name": s.name, "role": m.role,
-                    "role_words": wording.WEB_ROLE_NAMES.get(m.role, m.role), "site": m.site,
-                    "site_name": site_names[s.id](m.site) if m.site else None, "chair": m.chair,
-                })  # fmt: skip
-        out.append({"id": u["id"], "name": u["name"], "email": u.get("email", ""),
-                    "institution": u.get("institution"), "studies": roles_in})  # fmt: skip
-    changes = [r for r in store.entries() if r["type"] in ("person.updated", "member.changed")]
+        level = roles.access_of(u)
+        out.append({
+            "id": u["id"], "name": u["name"], "email": u.get("email", ""),
+            "institution": u.get("institution"), "access": level,
+            "access_words": roles.ACCESS_WORDS[level], "tool_admin": roles.is_tool_admin(u),
+            "studies": [{"study": s.id, "role_words": role_words(members[s.id][u["id"]])}
+                        for s in studies if u["id"] in members[s.id]],
+        })  # fmt: skip
+    changes = [r for r in store.entries() if r["type"] in ("person.added", "person.updated")]
     return {
         "people": out,
-        "roles": [{"value": k, "label": v} for k, v in wording.WEB_ROLE_NAMES.items()],
+        "access_levels": ACCESS_CHOICES,
         "studies": [
             {
                 "id": s.id,
                 "name": s.name,
-                "sites": [
-                    {"value": str(x), "label": f"{x}: {site_names[s.id](str(x))}"}
-                    for x in store.settings(s.id).get("sites") or []
+                "protocol_number": s.protocol_number,
+                "sponsor": s.sponsor,
+                "status": s.status,
+                "status_words": s.status_words,
+                "members": [
+                    {
+                        "user": uid,
+                        "name": names.get(uid, uid),
+                        "role_words": role_words(m),
+                        "site": m.site,
+                        "site_name": site_names[s.id](m.site) if m.site else None,
+                    }
+                    for uid, m in members[s.id].items()
                 ],
             }
             for s in studies
@@ -288,15 +341,15 @@ def people_list(request: Request) -> dict[str, Any]:
     return _people(plat)
 
 
+@router.post("/people")
+def add_person(body: NewPerson, request: Request) -> dict[str, Any]:
+    plat, user_id = platform(request), signed_in(request)
+    plat.studies.add_person(user_id, body.id, body.model_dump(exclude={"id"}))
+    return _people(plat)
+
+
 @router.patch("/people/{uid}")
 def edit_person(uid: str, body: ProfileEdit, request: Request) -> dict[str, Any]:
     plat, user_id = platform(request), signed_in(request)
     plat.studies.update_person(user_id, uid, body.model_dump(exclude_none=True))
-    return _people(plat)
-
-
-@router.patch("/people/{uid}/studies/{sid}")
-def change_role(uid: str, sid: str, body: Role, request: Request) -> dict[str, Any]:
-    plat, user_id = platform(request), signed_in(request)
-    plat.studies.change_member(user_id, sid, {**body.model_dump(), "user": uid})
     return _people(plat)

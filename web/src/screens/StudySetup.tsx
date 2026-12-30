@@ -24,6 +24,7 @@ type Setup = {
   people: Option[];
   roles: Option[];
   sites: Option[];
+  may_manage_study: boolean; // the study manager level: details and status (P-75)
   settings: {
     copied_from: string | null;
     folder: string;
@@ -33,9 +34,9 @@ type Setup = {
   };
   log: { at: string; who: string; what: string }[];
 };
-/** One study's set-up, for its Database Programmer (P-67, P-74): its details, who is a
- * member, its settings, and the audit trail of every change. Roles are changed by the Admin
- * under People. */
+/** One study's members and set-up, for its Database Programmer (P-67, P-75): its details
+ * (changed by a study manager), who is a member in which role and site (only the Database
+ * Programmer gives and changes roles), its settings, and the audit trail of every change. */
 export function StudySetup({ session }: { session: Session }) {
   const { studyId = "" } = useParams();
   const qc = useQueryClient();
@@ -43,6 +44,7 @@ export function StudySetup({ session }: { session: Session }) {
   const [details, setDetails] = useState<Details | null>(null);
   const [adding, setAdding] = useState<Membership>({ user: "", role: "data_manager", site: null, chair: false });
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [changing, setChanging] = useState<(Membership & { name: string }) | null>(null);
   const [error, setError] = useState<{ where: string; text: string } | null>(null);
   const [saved, setSaved] = useState("");
 
@@ -108,25 +110,31 @@ export function StudySetup({ session }: { session: Session }) {
             }}
           >
             <div className="study-details">
-              <TextInput label="Name" value={details.name} onChange={(e) => setDetails({ ...details, name: e.currentTarget.value })} />
+              <TextInput label="Name" value={details.name} readOnly={!d.may_manage_study} onChange={(e) => setDetails({ ...details, name: e.currentTarget.value })} />
               <TextInput
                 label="Protocol number"
                 value={details.protocol_number}
+                readOnly={!d.may_manage_study}
                 onChange={(e) => setDetails({ ...details, protocol_number: e.currentTarget.value })}
               />
-              <TextInput label="Sponsor" value={details.sponsor} onChange={(e) => setDetails({ ...details, sponsor: e.currentTarget.value })} />
+              <TextInput label="Sponsor" value={details.sponsor} readOnly={!d.may_manage_study} onChange={(e) => setDetails({ ...details, sponsor: e.currentTarget.value })} />
               <Select
                 label="Status"
                 data={d.statuses}
                 value={details.status}
+                readOnly={!d.may_manage_study}
                 allowDeselect={false}
                 onChange={(v) => v && setDetails({ ...details, status: v })}
               />
             </div>
             <Group mt="md">
-              <Button type="submit" disabled={unchanged}>
-                Save details
-              </Button>
+              {d.may_manage_study ? (
+                <Button type="submit" disabled={unchanged}>
+                  Save details
+                </Button>
+              ) : (
+                <Quiet>A study manager changes the details; the Admin gives that access level.</Quiet>
+              )}
               {saved === "Details saved." && <span className="status good">{saved}</span>}
             </Group>
             {problem("details")}
@@ -136,7 +144,8 @@ export function StudySetup({ session }: { session: Session }) {
 
       <section className="section">
         <h2>Members</h2>
-        <Quiet>A person sees this study only as a member, and only what their role here allows. The Admin changes a member's role under People.</Quiet>
+        <Quiet>A person sees this study only as a member, and only what their role here allows. You give each member their role and site.</Quiet>
+        {saved === "Role changed." && <span className="status good">{saved}</span>}
         <div style={{ overflowX: "auto" }}>
           <table className="table">
             <thead>
@@ -160,6 +169,16 @@ export function StudySetup({ session }: { session: Session }) {
                   </td>
                   <td>
                     <Group gap="xs" justify="flex-end" wrap="nowrap">
+                      <Button
+                        size="xs"
+                        variant="default"
+                        onClick={() => {
+                          setError(null);
+                          setChanging({ user: m.user, name: m.name, role: m.role, site: m.site, chair: m.chair });
+                        }}
+                      >
+                        Change role
+                      </Button>
                       <Button size="xs" variant="subtle" color="red" onClick={() => setRemoving(m)}>
                         Remove
                       </Button>
@@ -239,6 +258,29 @@ export function StudySetup({ session }: { session: Session }) {
           </tbody>
         </table>
       </section>
+
+      <Modal opened={changing !== null} onClose={() => setChanging(null)} title={changing ? `Change ${changing.name}'s role` : ""}>
+        {changing && (
+          <Stack>
+            <MemberFields m={changing} set={(m) => setChanging({ ...changing, ...m })} roles={d.roles} sites={d.sites} />
+            {problem("role")}
+            <Group justify="flex-end">
+              <Button variant="subtle" color="gray.8" onClick={() => setChanging(null)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={changing.role === "site" && !changing.site}
+                onClick={async () => {
+                  const body = { role: changing.role, site: changing.site, chair: changing.chair };
+                  if (await change("role", `/studies/${studyId}/members/${changing.user}`, "PATCH", body, "Role changed.")) setChanging(null);
+                }}
+              >
+                Change role
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
 
       <Modal opened={removing !== null} onClose={() => setRemoving(null)} title="Remove from the study">
         {removing && (

@@ -26,7 +26,8 @@ app; none signs, and none moves a case the app's same step would not:
                         pre-fill the Quality check page (`flow2.qc_drafts`); the case
                         stays in QC review until it is signed there
 
-Files are not taken in the chat: a site uploads on the Documents page.
+Files are not taken in the chat: a site uploads on the Documents page. A person whose
+access level is viewer gets the reading tools of their role only (P-75).
 
 What a turn brings (who wrote, where the drafts come from) comes in a `Turn`, never in
 the tools' definitions: those stay fixed per role, so a recorded answer is found again.
@@ -39,6 +40,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from adjud import roles
 from adjud.agent.workspace import ActionsLog, Workspace, import_as, suggested_word
 from adjud.ai.tools import Tool, Toolbox, ToolError, _schema
 from adjud.documents import documents_of
@@ -76,6 +78,9 @@ SNAPSHOT_FIELDS = (
 )  # fmt: skip
 
 SIGN_IN_APP = "Signed in the app: the reply's Open in the app button opens the page."
+# The tools that change something, as that person; a viewer has none of them (P-75)
+WRITES = frozenset({"import_waiting_files", "pull_from_edc", "edit_narrative_draft",
+                    "draft_site_query"})  # fmt: skip
 
 
 @dataclass
@@ -183,6 +188,8 @@ class AgentTools:
                             "text": {"type": "string", "description": "Message to the site"}},
                            self.draft_site_query),
             ]  # fmt: skip
+        if not roles.may_change(self.person):  # a viewer reads only (P-75)
+            tools = [t for t in tools if t.name not in WRITES]
         return Toolbox(tools)
 
     @staticmethod

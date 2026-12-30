@@ -23,6 +23,7 @@ from tests.test_studies import NEW, demo, second_study  # noqa: F401 - fixture
 
 DBP = "dbp.omar"
 ADMIN = "admin.lena"
+SECOND_DBP = "dbp.tomas"  # approves the first one's version (CFG-02, P-75)
 
 
 def publish(paths: DataPaths, study: str = "DEMO01", reason: str = "test", **sections) -> int:
@@ -166,17 +167,19 @@ def test_the_go_live_check_names_what_blocks_and_what_only_warns(demo):  # noqa:
 # -- the API ---------------------------------------------------------------------------------
 
 
-def test_every_member_reads_the_setup_the_database_programmer_changes_it_the_admin_approves(
+def test_only_the_database_programmer_opens_the_setup_and_a_second_one_approves(
     demo,  # noqa: F811
 ):
-    site = client(demo, "site101.coord")
-    body = site.get("/api/study-config").json()
-    assert body["may_edit"] is False and body["in_force"] is None
-    assert body["draft"]["assignment"]["strategy"] == "manual"
-    put = site.put("/api/study-config/assignment", json={"body": {"strategy": "round_robin"}})
-    assert put.status_code == 403
-    assert site.post("/api/study-config/submit", json={"reason": "x"}).status_code == 403
-    assert site.post("/api/study-config/approve", json={}).status_code == 403
+    """P-75: Study configuration is the Database Programmer's only, reading it included:
+    every other role, the Data Manager and the Admin among them, is refused by the API."""
+    for who in ("site101.coord", "dm.dana", "ss.anna", "cec.sofia", "adj.okafor", ADMIN):
+        c = client(demo, who)
+        assert c.get("/api/study-config").status_code == 403, who
+        assert c.get("/api/study-config/audit").status_code == 403, who
+        put = c.put("/api/study-config/assignment", json={"body": {"strategy": "round_robin"}})
+        assert put.status_code == 403, who
+        assert c.post("/api/study-config/submit", json={"reason": "x"}).status_code == 403
+        assert c.post("/api/study-config/approve", json={}).status_code == 403, who
 
     dbp = client(demo, DBP)
     bad = dbp.put("/api/study-config/ai", json={"body": {"enabled": True,
@@ -193,23 +196,19 @@ def test_every_member_reads_the_setup_the_database_programmer_changes_it_the_adm
     assert sent.status_code == 200 and sent.json()["in_force"] is None
     assert sent.json()["pending"]["mine"] and sent.json()["approvers"] == 2
     assert dbp.post("/api/study-config/approve", json={}).status_code == 409  # not their own
-    admin = client(demo, ADMIN)
-    seen = admin.get("/api/study-config").json()
+    second = client(demo, SECOND_DBP)
+    seen = second.get("/api/study-config").json()
     assert seen["pending"]["mine"] is False and (seen["may_edit"], seen["may_approve"]) == (
-        False, True)  # fmt: skip
-    # P-74: the Admin approves a version but never edits or submits one
-    assert admin.put("/api/study-config/assignment",
-                     json={"body": {"strategy": "least_loaded"}}).status_code == 403  # fmt: skip
-    assert admin.post("/api/study-config/submit", json={"reason": "x"}).status_code == 403
-    done = admin.post("/api/study-config/approve", json={})
+        True, True)  # fmt: skip
+    done = second.post("/api/study-config/approve", json={})
     assert done.status_code == 200 and done.json()["in_force"]["version"] == 1
     assert "Version 1 approved: in force now." in done.json()["message"]
     [v1] = done.json()["versions"]
     assert (v1["by"], v1["approved_by"], v1["in_force"]) == (
-        "Database Programmer", "Admin", True)  # fmt: skip
+        "Database Programmer", "Database Programmer 2", True)  # fmt: skip
 
-    trail = site.get("/api/study-config/audit").json()["entries"]
-    by, ok = "Database Programmer", "Admin"
+    trail = dbp.get("/api/study-config/audit").json()["entries"]
+    by, ok = "Database Programmer", "Database Programmer 2"
     assert [(e["what"], e["by"]) for e in trail] == [
         ("Version approved", ok),
         ("Version submitted for approval", by),
@@ -260,7 +259,7 @@ def test_a_database_programmer_builds_a_study_from_scratch_and_a_case_follows_it
               {"user": "adj.okafor", "role": "adjudicator", "chair": True},
               {"user": "adj.lindqvist", "role": "adjudicator"},
               {"user": "adj.reyes", "role": "adjudicator"},
-              {"user": ADMIN, "role": "study_admin"}):  # the second approver (CFG-02)  # fmt: skip
+              {"user": SECOND_DBP, "role": "database_programmer"}):  # CFG-02  # fmt: skip
         assert dbp.post("/api/studies/RENAL04/members", json=m).status_code == 200
     assert dbp.post("/api/studies/RENAL04/open").status_code == 200
     for form_id, template in (("ae", "ae_generic"), ("adjudication", "adjudication_generic")):
@@ -288,9 +287,9 @@ def test_a_database_programmer_builds_a_study_from_scratch_and_a_case_follows_it
     assert setup["ready"], setup["check"]
     r = dbp.post("/api/study-config/submit", json={"reason": "Go live"})
     assert r.status_code == 200, r.text
-    admin = client(demo, ADMIN)
-    assert admin.post("/api/studies/RENAL04/open").status_code == 200
-    r = admin.post("/api/study-config/approve", json={})
+    second = client(demo, SECOND_DBP)
+    assert second.post("/api/studies/RENAL04/open").status_code == 200
+    r = second.post("/api/study-config/approve", json={})
     assert r.status_code == 200, r.text
 
     runner = Runner(demo, "RENAL04", clock)
@@ -320,12 +319,12 @@ def test_a_site_or_adjudicator_never_reads_who_adjudicates(demo, reader):  # noq
     configs.save_section(DBP, "assignment", {"strategy": "manual"})  # a draft, unpublished
     client(demo, DBP).post("/api/study-config/migrate",
                            json={"case_id": "DEMO01-0001", "to": 1, "reason": "Pilot"})  # fmt: skip
-    c = client(demo, reader)
-    body = c.get("/api/study-config").json()
-    text = str(body) + str(c.get("/api/study-config/audit").json())
-    assert body["blinded"] and body["adjudicators"] == []
-    assert body["draft"]["assignment"]["strategy"] == "by_site"  # the version in force only
-    assert body["draft"]["assignment"]["pools"][0]["adjudicators"] == []
+    c = client(demo, reader)  # P-75: no Study configuration at all, so nothing to read
+    body, audit = c.get("/api/study-config"), c.get("/api/study-config/audit")
+    assert (body.status_code, audit.status_code) == (403, 403)
+    text = body.text + audit.text
     assert "okafor" not in text and "lindqvist" not in text and "DEMO01-0001" not in text
-    dm = client(demo, "dm.dana").get("/api/study-config").json()  # not blinded
-    assert dm["draft"]["assignment"]["pools"][0]["adjudicators"] == ["adj.okafor", "adj.lindqvist"]
+    dbp = client(demo, DBP).get("/api/study-config").json()  # the Database Programmer's
+    assert dbp["draft"]["assignment"]["strategy"] == "manual"  # their draft
+    assert dbp["in_force"]["config"]["assignment"]["pools"][0]["adjudicators"] == [
+        "adj.okafor", "adj.lindqvist"]  # fmt: skip

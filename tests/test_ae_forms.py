@@ -41,18 +41,12 @@ def demo(tmp_path, monkeypatch) -> DataPaths:
     Runner(paths).run_once()
     (data / "config").unlink()
     copy_config(data / "config")
-    users = yaml.safe_load((data / "config" / "users.yaml").read_text())
-    if not any(u["role"] == "study_admin" for u in users["users"]):
-        hash_ = users["users"][0]["password_hash"]  # every demo password is "demo"
-        users["users"].append({"id": ADMIN, "name": "Test Admin", "role": "study_admin",
-                               "email": "admin@example.test", "password_hash": hash_})  # fmt: skip
-        (data / "config" / "users.yaml").write_text(yaml.safe_dump(users))
     return paths
 
 
 def admin_id(paths: DataPaths) -> str:
     users = yaml.safe_load((paths.config / "users.yaml").read_text())["users"]
-    return next(u["id"] for u in users if u["role"] == "study_admin")
+    return next(u["id"] for u in users if u.get("tool_admin"))  # P-75: in no study
 
 
 def field(**kw) -> dict:
@@ -288,10 +282,10 @@ def test_only_the_database_programmer_builds_and_only_the_data_manager_submits(d
     publish_generic(demo)
     for who in ("dm.dana", "ss.anna", "site101.coord", "adj.okafor", admin_id(demo)):
         assert client(demo, who).get("/api/forms").status_code == 403, who
-    admin = client(demo, admin_id(demo))
-    assert admin.get("/api/cases").json()["cases"] == []  # no clinical content
-    assert admin.get(f"/api/cases/{CID}").status_code == 404
-    assert admin.get(f"/api/cases/{CID}/ae-form").status_code == 404
+    admin = client(demo, admin_id(demo))  # in no study (P-75): no clinical content
+    assert admin.get("/api/cases").status_code == 403
+    assert admin.get(f"/api/cases/{CID}").status_code in (403, 404)
+    assert admin.get(f"/api/cases/{CID}/ae-form").status_code in (403, 404)
     assert client(demo, "ss.anna").get(f"/api/cases/{CID}/ae-form").json()["can_submit"] is False
     reader = client(demo, "ss.anna").post(f"/api/cases/{CID}/ae-form",
                                           json={"answers": {}, "form_id": "ae_main",
@@ -307,16 +301,15 @@ def test_only_the_database_programmer_builds_and_only_the_data_manager_submits(d
 
 
 def test_the_admin_and_the_database_programmer_split_the_set_up_work(demo):
-    """P-74 (Nirav Darji, 30 Dec 2026; replaces P-65's shared access): the Admin manages
-    people and their roles; the Database Programmer manages the study and builds its forms.
-    Both approve a configuration version (CFG-02). One mapping holds both."""
+    """P-75 (Nirav Darji, 30 Dec 2026; replaces P-74): the Admin is the tool's
+    administrator, in no study; the Database Programmer manages the study, its members and
+    their roles, its configuration and its forms. One mapping holds the study role."""
     dbp = client(demo, BUILDER)
     person = dbp.get("/api/session").json()["person"]
-    setup = ["approve_config", "build_forms", "manage_study"]
+    setup = ["build_forms", "manage_study"]
     assert (person["role_words"], person["permissions"]) == ("Database Programmer", setup)
     admin = client(demo, admin_id(demo)).get("/api/session").json()
-    assert (admin["person"]["role_words"], admin["person"]["permissions"]) == (
-        "Admin", ["approve_config", "manage_people"])  # fmt: skip
+    assert (admin["person"]["role"], admin["person"]["permissions"]) == ("", [])
     assert admin["admin"] is True and admin["may_create_study"] is False
     assert not roles.may("study_admin", roles.BUILD_FORMS)
     # builds and publishes a form

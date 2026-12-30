@@ -4,8 +4,7 @@ export type Option = { value: string; label: string };
 export type Membership = { user: string; role: string; site: string | null; chair: boolean };
 
 /** The role in a study, and for a site user the site, for an adjudicator whether they
- * chair. Used where the Database Programmer adds a member and where the Admin changes a
- * role (P-74). */
+ * chair. Used where the Database Programmer adds a member and changes a role (P-75). */
 export function MemberFields({
   m,
   set,

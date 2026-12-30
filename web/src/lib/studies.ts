@@ -2,12 +2,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, type Session } from "./api";
 
-/** Where a person starts in a study: the Database Programmer at the study's forms, the
- * Admin at People (P-74), everyone else at their tasks. */
+/** Where a person starts (P-75): the Admin, who is in no study, at the admin area; the
+ * Database Programmer at Study configuration; the Data Manager at the dashboard; everyone
+ * else at their tasks. */
 export function homeOf(session: Session): string {
-  if (!session.study) return "/studies";
-  const can = session.person.permissions;
-  return can.includes("build_forms") ? "/forms" : can.includes("manage_people") ? "/people" : "/tasks";
+  if (!session.study) return session.admin ? "/people" : "/studies";
+  const p = session.person;
+  if (p.permissions.includes("manage_study")) return "/setup";
+  return p.role === "data_manager" ? "/dashboard" : "/tasks";
+}
+
+/** The set-up roles see no case and so have no tasks (P-62). */
+export function seesCases(session: Session): boolean {
+  return !!session.study && session.person.permissions.length === 0;
 }
 
 /** "CARD02-0001" -> "CARD02". */

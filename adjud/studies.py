@@ -5,12 +5,14 @@ append-only: who created a study, changed its details, and added, changed or rem
 member, when (AUD-03). The studies and their members are a replay of it; nothing else holds
 them.
 
-A person is an identity in `data/config/users.yaml` (name, e-mail, password hash); the
-Admin's changes to a name or e-mail are `person.updated` entries in the same register,
-applied over users.yaml by `identities` (P-74). What they may do comes from their
-membership of a study: its role, and for a site user the site, for an
-adjudicator whether they chair the committee. A person can hold different roles in different
-studies (production requirements §4) and sees nothing of a study they are not a member of.
+A person is an identity in `data/config/users.yaml` (name, e-mail, password hash, access
+level) or one the Admin added (`person.added`); the Admin's changes to a name, an e-mail
+or an access level are `person.updated` entries in the same register, applied over
+users.yaml by `identities` (P-74, P-75). What they may do in a study comes from their
+membership of it, which only the study's Database Programmer gives: its role, and for a
+site user the site, for an adjudicator whether they chair the committee. A person can hold
+different roles in different studies (production requirements §4) and sees nothing of a
+study they are not a member of.
 
 Before P-67 a data folder had one study, DEMO01, and users.yaml gave each person one role.
 `migrate` records that study as the "Demo Study", with those roles as its members; no case log
@@ -50,7 +52,8 @@ LEGACY_DETAILS = {"id": LEGACY_STUDY, "name": "Demo Study", "protocol_number": "
 MIGRATION = "system:migration"
 StudyStatus = Literal["setup", "active", "closed"]
 STATUS_WORDS = {"setup": "Being set up", "active": "Active", "closed": "Closed"}
-ROLES = tuple(WEB_ROLE_NAMES)
+ROLES = tuple(r for r in WEB_ROLE_NAMES if r not in roles.RETIRED_ROLES)  # can be given
+PERSON_ID_RE = re.compile(r"^[a-z][a-z0-9._-]{2,39}$")
 NOT_COPIED = ("ai_replays",)  # recorded AI answers belong to the study they were made for
 
 
@@ -95,7 +98,7 @@ class Membership(BaseModel):
     @field_validator("role")
     @classmethod
     def _known(cls, v: str) -> str:
-        if v not in ROLES:
+        if v not in ROLES and v not in roles.RETIRED_ROLES:  # a retired one still replays
             raise ValueError(f"there is no role {v!r}")
         return v
 
@@ -124,13 +127,21 @@ def entry_study(rec: Record) -> str | None:
     return s["id"] if isinstance(s, dict) else s
 
 
-PROFILE_FIELDS = ("name", "email")  # what the Admin may change in a profile (P-74)
+PROFILE_FIELDS = ("name", "email", "access")  # what the Admin may change (P-74, P-75)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class Profile(BaseModel):
     name: str
     email: str
+    access: str = roles.DEFAULT_ACCESS
+
+    @field_validator("access")
+    @classmethod
+    def _level(cls, v: str) -> str:
+        if v not in roles.ACCESS_WORDS:
+            raise ValueError("choose an access level: study manager, study editor or viewer")
+        return v
 
     @field_validator("name")
     @classmethod
@@ -152,24 +163,35 @@ class Profile(BaseModel):
 
 
 def identities(config_dir: Path) -> list[dict[str, Any]]:
-    """Everyone in users.yaml, with the Admin's profile changes from the study register of
-    the same data folder (config_dir is `<data>/config`) applied in order."""
+    """Everyone in users.yaml, then everyone the Admin added, with the Admin's changes from
+    the study register of the same data folder (config_dir is `<data>/config`) applied in
+    order. Each has an access level (users.yaml may leave it out: a study editor)."""
     users = yaml.safe_load((Path(config_dir) / "users.yaml").read_text())["users"]
+    users = [{**u, "access": roles.access_of(u)} for u in users]
     log = ChainedLog(Path(config_dir).parent / "studies" / "studies.jsonl")
     if not log.path.exists():
         return users
-    changes: dict[str, Record] = {}
+    by_id = {u["id"]: u for u in users}
     for rec in log.records():
-        if rec["type"] == "person.updated":
-            p = changes.setdefault(rec["data"]["person"], {})
-            p.update({k: v[1] for k, v in rec["data"]["changes"].items()})
-    return [{**u, **changes.get(u["id"], {})} for u in users]
+        if rec["type"] == "person.added":
+            p = rec["data"]["person"]
+            by_id.setdefault(p["id"], {**p, "added_at": rec["at"], "added_by": rec["actor"]})
+        elif rec["type"] == "person.updated" and rec["data"]["person"] in by_id:
+            u = by_id[rec["data"]["person"]]
+            u.update({k: v[1] for k, v in rec["data"]["changes"].items()})
+    return list(by_id.values())
+
+
+def identity(config_dir: Path, user: str) -> dict[str, Any] | None:
+    return next((u for u in identities(config_dir) if u["id"] == user), None)
 
 
 def legacy_members(config_dir: Path) -> list[Membership]:
-    """users.yaml's roles, as they were before P-67: the Demo Study's first members."""
+    """users.yaml's roles, as they were before P-67: the Demo Study's first members. The
+    Admin, who holds no study role (P-75), is none of them."""
     return [Membership(user=u["id"], role=u["role"], site=u.get("site"),
-                       chair=bool(u.get("chair"))) for u in identities(config_dir)]  # fmt: skip
+                       chair=bool(u.get("chair"))) for u in identities(config_dir)
+            if u.get("role") in ROLES]  # fmt: skip
 
 
 def _error(exc: Exception) -> str:
@@ -204,7 +226,10 @@ class Register:
                 reg.studies[s.id] = s.model_copy(update={k: v[1] for k, v in d["changes"].items()})
             elif rec["type"] in ("member.added", "member.changed"):
                 m = Membership(**d["member"])
-                reg.members[d["study"]][m.user] = m
+                if m.role in roles.RETIRED_ROLES:  # the Admin of P-74: no longer a member
+                    reg.members[d["study"]].pop(m.user, None)
+                else:
+                    reg.members[d["study"]][m.user] = m
             elif rec["type"] == "member.removed":
                 reg.members[d["study"]].pop(d["user"], None)
         return reg
@@ -267,13 +292,19 @@ class StudyStore:
         return [(s, reg.members[s.id][user]) for s in reg.studies.values()
                 if user in reg.members.get(s.id, {})]  # fmt: skip
 
+    def person(self, user: str) -> dict[str, Any] | None:
+        return identity(self.paths.config, user)
+
     def may_create(self, user: str) -> bool:
-        """Who may create a study: a Database Programmer of any study (P-74)."""
-        return any(roles.may(m.role, roles.MANAGE_STUDY) for _, m in self.memberships(user))
+        """Who may create a study: a study manager who is a Database Programmer of a study,
+        whose settings the new study copies (P-74, P-75)."""
+        return roles.may_manage_studies(self.person(user)) and any(
+            roles.may(m.role, roles.MANAGE_STUDY) for _, m in self.memberships(user)
+        )
 
     def is_admin(self, user: str) -> bool:
-        """The tool's Admin: an Admin of any study manages people across the tool (P-74)."""
-        return any(roles.may(m.role, roles.MANAGE_PEOPLE) for _, m in self.memberships(user))
+        """The tool's Admin (P-75): a flag on the person, not a study role."""
+        return roles.is_tool_admin(self.person(user))
 
     def inbox_study(self) -> str | None:
         """The study whose AE files arrive in the data folder's own `inbox/`: the first one
@@ -325,6 +356,7 @@ class StudyStore:
             raise StudyRefused(
                 "Only a Database Programmer of a study can create a study from its settings."
             )
+        self._study_manager(actor)
         if study_id in self.studies() or self.paths.study_config(study_id).exists():
             raise StudyRefused(f"There is already a study {study_id}.")
 
@@ -355,6 +387,7 @@ class StudyStore:
 
     def update(self, actor: str, study_id: str, details: Record) -> Study:
         self._manager(actor, study_id)
+        self._study_manager(actor)
         current = self.study(study_id)
         try:
             d = StudyDetails(**{**current.model_dump(include=set(StudyDetails.model_fields)),
@@ -371,8 +404,11 @@ class StudyStore:
     def add_member(self, actor: str, study_id: str, member: Record) -> Membership:
         self._manager(actor, study_id)
         m = self._membership(study_id, member)
-        if m.user not in {u["id"] for u in identities(self.paths.config)}:
+        who = self.person(m.user)
+        if who is None:
             raise StudyRefused(f"There is no person {m.user}.")
+        if roles.is_tool_admin(who):
+            raise StudyRefused("The Admin manages the tool and holds no role in a study.")
 
         def absent(prior: list[Record]) -> None:
             if m.user in Register.replay(prior).members.get(study_id, {}):
@@ -383,9 +419,9 @@ class StudyStore:
         return m
 
     def change_member(self, actor: str, study_id: str, member: Record) -> Membership:
-        """A member's role (site, chair) in a study: the Admin's step (P-74)."""
-        self._admin(actor)
-        self.study(study_id)
+        """A member's role (site, chair) in a study: the study's Database Programmer's step,
+        and theirs only (P-75)."""
+        self._manager(actor, study_id)
         m = self._membership(study_id, member)
         was = self.members(study_id).get(m.user)
         if was is None:
@@ -406,16 +442,53 @@ class StudyStore:
         self._append("member.removed", actor,
                      {"study": study_id, "user": user, "was": was.model_dump()})  # fmt: skip
 
-    def update_person(self, actor: str, user: str, changes: Record) -> Record:
-        """The Admin changes a person's name or e-mail (P-74). The password and the person's
-        id stay as they are; a role is changed per study with change_member."""
+    def add_person(self, actor: str, user: str, details: Record) -> Record:
+        """The Admin adds a person to the tool with an access level (P-75). They sign in
+        with the demo password and hold no study role until a study's Database Programmer
+        gives them one."""
         self._admin(actor)
-        current = next((u for u in identities(self.paths.config) if u["id"] == user), None)
+        user = user.strip().lower()
+        if not PERSON_ID_RE.match(user):
+            raise StudyRefused(
+                "A user ID is 3 to 40 small letters, digits, dots, hyphens or underscores, "
+                "starting with a letter, for example dm.kim."
+            )
+        unknown = set(details) - set(PROFILE_FIELDS)
+        if unknown:
+            raise StudyRefused(
+                f"Only a name, an e-mail and an access level, not {sorted(unknown)}."
+            )
+        try:
+            p = Profile(**details)
+        except ValueError as exc:
+            raise StudyRefused(_error(exc)) from exc
+        everyone = identities(self.paths.config)
+        if any(u["id"] == user for u in everyone):
+            raise StudyRefused(f"There is already a person {user}.")
+        demo_hash = next(u["password_hash"] for u in everyone if u.get("password_hash"))
+
+        def new(prior: list[Record]) -> None:
+            if any(r["type"] == "person.added" and r["data"]["person"]["id"] == user
+                   for r in prior):  # fmt: skip
+                raise StudyRefused(f"There is already a person {user}.")
+
+        person = {"id": user, **p.model_dump(), "password_hash": demo_hash}
+        self._append("person.added", actor, {"person": person}, validate=new)
+        return person
+
+    def update_person(self, actor: str, user: str, changes: Record) -> Record:
+        """The Admin changes a person's name, e-mail or access level (P-74, P-75). The
+        password and the person's id stay as they are; a study role is the Database
+        Programmer's (change_member)."""
+        self._admin(actor)
+        current = self.person(user)
         if current is None:
             raise StudyRefused(f"There is no person {user}.")
         unknown = set(changes) - set(PROFILE_FIELDS)
         if unknown:
-            raise StudyRefused(f"Only a name and an e-mail can be changed, not {sorted(unknown)}.")
+            raise StudyRefused(
+                f"Only a name, an e-mail and an access level can be changed, not {sorted(unknown)}."
+            )
         try:
             p = Profile(**{**{k: current.get(k, "") for k in PROFILE_FIELDS}, **changes})
         except ValueError as exc:
@@ -429,7 +502,12 @@ class StudyStore:
 
     def _admin(self, actor: str) -> None:
         if not self.is_admin(actor):
-            raise StudyRefused("Only the Admin manages people and their roles.")
+            raise StudyRefused("Only the Admin adds people to the tool and sets their access.")
+
+    def _study_manager(self, actor: str) -> None:
+        if not roles.may_manage_studies(self.person(actor)):
+            raise StudyRefused("Creating a study or changing its details needs the study "
+                               "manager access level, which the Admin gives.")  # fmt: skip
 
     def _manager(self, actor: str, study_id: str) -> None:
         self.study(study_id)
@@ -468,7 +546,7 @@ def people(data: DataPaths, config_dir: Path, study: str) -> dict[str, dict[str,
     users = identities(config_dir)
     store = StudyStore(data)
     if not store.exists():
-        return {u["id"]: u for u in users}
+        return {u["id"]: u for u in users if u.get("role") in ROLES}
     members = store.members(study)
     out = {}
     for u in users:

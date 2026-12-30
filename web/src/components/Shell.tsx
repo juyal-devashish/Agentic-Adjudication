@@ -5,14 +5,14 @@ import type { ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { api, type Session, type Task } from "../lib/api";
 import { personNote } from "../lib/people";
+import { seesCases } from "../lib/studies";
 
-/** Pages in the folder, per role, after My tasks and Cases. */
+/** Pages in the folder, per role, after My tasks and Cases (the Data Manager's Dashboard
+ * comes first, P-75). */
 const ROLE_LINKS: Record<string, { to: string; label: string }[]> = {
-  data_manager: [
-    { to: "/dashboard", label: "Dashboard" },
-    { to: "/import", label: "AE import" },
-  ],
+  data_manager: [{ to: "/import", label: "AE import" }],
 };
+const REPORTS = { to: "/reports", label: "Reports" }; // every role, the Admin too (P-75)
 
 export function Shell({ session, children }: { session: Session; children: ReactNode }) {
   const [opened, { toggle, close }] = useDisclosure();
@@ -22,6 +22,7 @@ export function Shell({ session, children }: { session: Session; children: React
     queryKey: ["tasks"],
     queryFn: () => api<{ tasks: Task[] }>("/tasks"),
     refetchInterval: 10_000,
+    enabled: seesCases(session),
   });
   const { person } = session;
   const count = tasks.data?.tasks.length ?? 0;
@@ -32,27 +33,30 @@ export function Shell({ session, children }: { session: Session; children: React
     navigate("/signin");
   }
 
-  // The set-up roles see no case (P-62). The Database Programmer builds the study forms and
-  // sets the study up; the Admin manages people and approves configuration versions (P-74).
-  // Everyone in more than one study, or who may create one, has Studies.
+  // The set-up roles see no case (P-62). The Admin is in no study: the admin area and the
+  // reports (P-75). The Database Programmer sets the study up, builds its forms and gives
+  // its members their roles; only they have Study configuration. Everyone in more than one
+  // study, or who may create one, has Studies.
   const studies =
     session.studies.length > 1 || session.may_create_study ? [{ to: "/studies", label: "Studies" }] : [];
   const links = !session.study
-    ? [{ to: "/studies", label: "Studies" }]
-    : person.permissions.includes("build_forms")
+    ? session.admin
+      ? [{ to: "/people", label: "Admin" }, REPORTS]
+      : [{ to: "/studies", label: "Studies" }]
+    : person.permissions.includes("manage_study")
       ? [
-          { to: "/forms", label: "Study forms" },
           { to: "/setup", label: "Study configuration" },
-          { to: `/studies/${session.study}`, label: "Study details" },
+          { to: "/forms", label: "Study forms" },
+          { to: `/studies/${session.study}`, label: "Study members" },
+          REPORTS,
           ...studies,
         ]
-      : person.permissions.includes("manage_people")
-        ? [{ to: "/people", label: "People" }, { to: "/setup", label: "Study configuration" }, ...studies]
-        : [
+      : [
+          ...(person.role === "data_manager" ? [{ to: "/dashboard", label: "Dashboard" }] : []),
           { to: "/tasks", label: "My tasks", count },
           { to: "/cases", label: person.role === "adjudicator" ? "My cases" : "Cases" },
           ...(ROLE_LINKS[person.role] ?? []),
-          { to: "/setup", label: "Study configuration" },
+          REPORTS,
           ...studies,
         ];
 
@@ -113,7 +117,12 @@ export function Shell({ session, children }: { session: Session; children: React
         </nav>
       </AppShell.Navbar>
       <AppShell.Main>
-        <main className="sheet">{children}</main>
+        <main className="sheet">
+          {person.access === "viewer" && !person.tool_admin && (
+            <p className="status wait">Read-only access (Viewer): you can open and download, not change.</p>
+          )}
+          {children}
+        </main>
       </AppShell.Main>
     </AppShell>
   );

@@ -13,7 +13,8 @@
 Both are created the way the app does it: by the Database Programmer from the Demo
 Study's settings, with members added, forms published from the library and a
 configuration version submitted by the Database Programmer with a reason and approved by
-the Admin (P-74). Each gets its
+a second Database Programmer (CFG-02, P-75). The Admin is no member: the tool's
+administrator holds no study role. Each gets its
 own synthetic subjects in the mock EDC. Synthetic data only; a demo reset removes both.
 """
 
@@ -30,12 +31,13 @@ from adjud.studies import LEGACY_STUDY, StudyStore
 from adjud.study_config import ConfigStore
 from adjud.study_setup import blocking, check
 
-ADMIN, DBP = "admin.lena", "dbp.omar"
+DBP, SECOND_DBP = "dbp.omar", "dbp.tomas"
 FORMS = (("ae", "ae_generic"), ("adjudication", "adjudication_generic"),
          ("safety_assessment", "safety_assessment_generic"))  # fmt: skip
 TEAM: list[dict[str, Any]] = [
-    {"user": ADMIN, "role": "study_admin"},  # approves the configuration (CFG-02)
+    {"user": SECOND_DBP, "role": "database_programmer"},  # approves the configuration
     {"user": "dm.dana", "role": "data_manager"},
+    {"user": "dm.viewer", "role": "data_manager"},  # reads only: the viewer access level
     {"user": "ss.anna", "role": "safety_specialist"},
     {"user": "cec.sofia", "role": "cec_coordinator"},
     {"user": "adj.okafor", "role": "adjudicator"},
@@ -111,7 +113,7 @@ def seed_study(paths: DataPaths, study: str, spec: dict[str, Any]) -> int:
             configs.save_section(DBP, section, body)
     draft, _ = configs.draft()
     problems = blocking(check(paths, study, draft, env={}))
-    version = configs.publish(DBP, spec["reason"], problems, approver=ADMIN).version  # CFG-02
+    version = configs.publish(DBP, spec["reason"], problems, approver=SECOND_DBP).version  # CFG-02
     ensure_synthetic(paths.edc_mock, study)
     return version
 
