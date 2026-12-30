@@ -11,6 +11,7 @@ import { CaseScreen } from "./screens/CaseScreen";
 import { FormBuilder } from "./screens/FormBuilder";
 import { Forms } from "./screens/Forms";
 import { Import } from "./screens/Import";
+import { People } from "./screens/People";
 import { SignIn } from "./screens/SignIn";
 import { Studies } from "./screens/Studies";
 import { StudyConfig } from "./screens/StudyConfig";
@@ -115,10 +116,8 @@ export function App() {
         <Route path="/studies" element={<Studies session={s} />} />
         <Route path="/studies/:studyId" element={<StudySetup session={s} />} />
         <Route path="/setup" element={<StudyConfig session={s} />} />
-        <Route
-          path="/tasks"
-          element={s.person.permissions.includes("build_forms") ? <Navigate to="/forms" replace /> : <Tasks session={s} />}
-        />
+        <Route path="/tasks" element={homeOf(s) !== "/tasks" ? <Navigate to={homeOf(s)} replace /> : <Tasks session={s} />} />
+        <Route path="/people" element={<People />} />
         <Route path="/forms" element={<Forms session={s} />} />
         <Route path="/forms/:formId" element={<FormBuilder session={s} />} />
         <Route path="/cases" element={<Cases session={s} />} />

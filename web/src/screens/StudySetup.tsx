@@ -1,12 +1,12 @@
-import { Alert, Anchor, Button, Checkbox, Group, Modal, Select, Stack, TextInput, Title } from "@mantine/core";
+import { Alert, Anchor, Button, Group, Modal, Select, Stack, TextInput, Title } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { MemberFields, type Membership, type Option } from "../components/MemberFields";
 import { Empty, ErrorNote, Loading, Quiet } from "../components/states";
 import { api, type Session } from "../lib/api";
 import { timeWords } from "../lib/words";
 
-type Option = { value: string; label: string };
 type Member = {
   user: string;
   name: string;
@@ -33,48 +33,15 @@ type Setup = {
   };
   log: { at: string; who: string; what: string }[];
 };
-type Membership = { user: string; role: string; site: string | null; chair: boolean };
-
-/** The role, and for a site user the site, for an adjudicator whether they chair. */
-function MemberFields({ m, set, setup }: { m: Membership; set: (m: Membership) => void; setup: Setup }) {
-  return (
-    <>
-      <Select
-        label="Role in this study"
-        data={setup.roles}
-        value={m.role}
-        allowDeselect={false}
-        onChange={(v) => v && set({ ...m, role: v, site: v === "site" ? m.site : null, chair: v === "adjudicator" && m.chair })}
-      />
-      {m.role === "site" && (
-        <Select
-          label="Site"
-          data={setup.sites}
-          value={m.site}
-          allowDeselect={false}
-          onChange={(v) => set({ ...m, site: v })}
-        />
-      )}
-      {m.role === "adjudicator" && (
-        <Checkbox
-          label="Chairs the adjudication committee"
-          checked={m.chair}
-          onChange={(e) => set({ ...m, chair: e.currentTarget.checked })}
-        />
-      )}
-    </>
-  );
-}
-
-/** One study's set-up, for its Study Administrator or Database Programmer (P-67): its
- * details, who is a member in which role, its settings, and the audit trail of every change. */
+/** One study's set-up, for its Database Programmer (P-67, P-74): its details, who is a
+ * member, its settings, and the audit trail of every change. Roles are changed by the Admin
+ * under People. */
 export function StudySetup({ session }: { session: Session }) {
   const { studyId = "" } = useParams();
   const qc = useQueryClient();
   const setup = useQuery({ queryKey: ["study-setup", studyId], queryFn: () => api<Setup>(`/studies/${studyId}/setup`) });
   const [details, setDetails] = useState<Details | null>(null);
   const [adding, setAdding] = useState<Membership>({ user: "", role: "data_manager", site: null, chair: false });
-  const [editing, setEditing] = useState<Membership | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [error, setError] = useState<{ where: string; text: string } | null>(null);
   const [saved, setSaved] = useState("");
@@ -169,7 +136,7 @@ export function StudySetup({ session }: { session: Session }) {
 
       <section className="section">
         <h2>Members</h2>
-        <Quiet>A person sees this study only as a member, and only what their role here allows.</Quiet>
+        <Quiet>A person sees this study only as a member, and only what their role here allows. The Admin changes a member's role under People.</Quiet>
         <div style={{ overflowX: "auto" }}>
           <table className="table">
             <thead>
@@ -193,9 +160,6 @@ export function StudySetup({ session }: { session: Session }) {
                   </td>
                   <td>
                     <Group gap="xs" justify="flex-end" wrap="nowrap">
-                      <Button size="xs" variant="default" onClick={() => setEditing({ user: m.user, role: m.role, site: m.site, chair: m.chair })}>
-                        Change role
-                      </Button>
                       <Button size="xs" variant="subtle" color="red" onClick={() => setRemoving(m)}>
                         Remove
                       </Button>
@@ -227,7 +191,7 @@ export function StudySetup({ session }: { session: Session }) {
               searchable
               onChange={(v) => setAdding({ ...adding, user: v ?? "" })}
             />
-            <MemberFields m={adding} set={setAdding} setup={d} />
+            <MemberFields m={adding} set={setAdding} roles={d.roles} sites={d.sites} />
             <div>
               <Button type="submit" disabled={!adding.user || (adding.role === "site" && !adding.site)}>
                 Add to the study
@@ -275,28 +239,6 @@ export function StudySetup({ session }: { session: Session }) {
           </tbody>
         </table>
       </section>
-
-      <Modal opened={editing !== null} onClose={() => setEditing(null)} title="Change role">
-        {editing && (
-          <Stack>
-            <MemberFields m={editing} set={setEditing} setup={d} />
-            {problem("edit")}
-            <Group justify="flex-end">
-              <Button variant="subtle" color="gray.8" onClick={() => setEditing(null)}>
-                Cancel
-              </Button>
-              <Button
-                disabled={editing.role === "site" && !editing.site}
-                onClick={async () => {
-                  if (await change("edit", `/studies/${studyId}/members/${editing.user}`, "PATCH", editing)) setEditing(null);
-                }}
-              >
-                Change role
-              </Button>
-            </Group>
-          </Stack>
-        )}
-      </Modal>
 
       <Modal opened={removing !== null} onClose={() => setRemoving(null)} title="Remove from the study">
         {removing && (

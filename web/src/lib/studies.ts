@@ -2,11 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, type Session } from "./api";
 
-/** Where a person starts in a study: the set-up roles at the study's forms, everyone else
- * at their tasks. */
+/** Where a person starts in a study: the Database Programmer at the study's forms, the
+ * Admin at People (P-74), everyone else at their tasks. */
 export function homeOf(session: Session): string {
   if (!session.study) return "/studies";
-  return session.person.permissions.includes("build_forms") ? "/forms" : "/tasks";
+  const can = session.person.permissions;
+  return can.includes("build_forms") ? "/forms" : can.includes("manage_people") ? "/people" : "/tasks";
 }
 
 /** "CARD02-0001" -> "CARD02". */

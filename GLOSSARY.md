@@ -26,6 +26,14 @@ _Avoid_: project, trial (for the record in the tool), tenant
 A person who works on a study, in one role there (and, for a site user, one site). The same person can hold a different role in another study, and sees nothing of a study they are not a member of.
 _Avoid_: study user, assignment (that is an adjudicator on a case), access grant
 
+**Admin**:
+The tool's administrator: keeps each person's profile (name, e-mail) and sets their role in every study. Also approves or rejects a study configuration version. Builds no forms, creates no study and sees no case.
+_Avoid_: Study Administrator (the earlier name), system admin
+
+**Database Programmer**:
+The study administrator: creates studies, gives people access to a study by making them members, and sets the study up (details, configuration, forms). Sees no case.
+_Avoid_: study admin (for this role, say Database Programmer)
+
 ## Safety review
 
 **Quality Check**:
@@ -73,11 +81,11 @@ The difference between the Narrative Draft and the signed Narrative, shown as a 
 _Avoid_: revision, correction
 
 **AE Form**:
-A study's form holding a case's adverse event data (event term, onset, seriousness, outcome, causality and so on), filled from the EDC where its fields are mapped and completed by the Data Manager. Built by the Study Administrator or the Database Programmer; each published version is fixed. Not the adjudication form, which the Adjudicators answer.
+A study's form holding a case's adverse event data (event term, onset, seriousness, outcome, causality and so on), filled from the EDC where its fields are mapped and completed by the Data Manager. Built by the Database Programmer; each published version is fixed. Not the adjudication form, which the Adjudicators answer.
 _Avoid_: CRF, eCRF (the EDC's own forms), case form
 
 **Adjudication Form**:
-A study's form holding the questions every Adjudicator answers on a case, each with its rule for when two answers agree. Built by the Study Administrator or the Database Programmer; a round keeps the version it started with.
+A study's form holding the questions every Adjudicator answers on a case, each with its rule for when two answers agree. Built by the Database Programmer; a round keeps the version it started with.
 _Avoid_: MI form, review form, questionnaire
 
 **Safety Assessment Form**:

@@ -40,7 +40,7 @@ function idFrom(title: string): string {
 }
 
 /** The study's forms, of every kind (AE, adjudication, safety assessment), and the library to
- * start from (P-62, P-66). For the Study Administrator and the Database Programmer. */
+ * start from (P-62, P-66). For the Database Programmer (P-74). */
 export function Forms(_props: { session: Session }) {
   const navigate = useNavigate();
   const home = useQuery({ queryKey: ["forms"], queryFn: () => api<Home>("/forms") });

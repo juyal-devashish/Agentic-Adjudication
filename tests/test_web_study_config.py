@@ -1,6 +1,6 @@
 """Study configuration in a real browser (P-69): the Database Programmer changes assignment,
 AI and the EDC schedule tab by tab, sees the study ready to go live, submits a version
-with a reason, the Study Administrator approves it (CFG-02) and every change is in the
+with a reason, the Admin approves it (CFG-02, P-74) and every change is in the
 history; a site user reads the version in force and cannot change it. Local only, as
 test_web_smoke; skipped when web/dist is not built or Playwright's Chromium is not installed."""
 
@@ -158,3 +158,41 @@ def test_the_editors_write_rules_steps_pools_and_field_mappings(demo, browser): 
     [pool] = draft.assignment.pools
     assert (pool.sites, pool.adjudicators) == (["101"], ["adj.okafor", "adj.lindqvist"])
     assert draft.edc.field_map == {"EVENT_TERM": "AETERM"}
+
+
+def test_the_admin_lands_on_people_and_changes_a_profile_and_a_role(demo, browser):  # noqa: F811
+    """P-74: the Admin's start page is People; a profile and a role change in the browser."""
+    from adjud.studies import StudyStore, identities
+
+    with serving(demo) as url:
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        sign_in(page, url, "admin.lena")
+        page.get_by_role("heading", name="People", level=1).wait_for()
+        nav = page.get_by_role("navigation", name="Main")
+        assert nav.get_by_role("link", name="Study forms").count() == 0
+        assert nav.get_by_role("link", name="My tasks").count() == 0
+
+        row = page.get_by_role("row").filter(has_text="cec.sofia")
+        row.get_by_role("button", name="Edit profile").click()
+        page.get_by_label("E-mail").fill("not an address")
+        page.get_by_role("button", name="Save profile").click()
+        page.get_by_text("Enter an e-mail address such as name@example.com").wait_for()
+        page.get_by_label("Name").fill("Sofia CEC")
+        page.get_by_label("E-mail").fill("sofia.cec@techobserver.com")
+        page.get_by_role("button", name="Save profile").click()
+        page.get_by_text("Profile saved.").wait_for()
+
+        row = page.get_by_role("row").filter(has_text="ss.anna")
+        row.get_by_role("button", name="Change role").click()
+        page.get_by_role("dialog").get_by_label("Role in this study").click()
+        page.get_by_role("option", name="CEC Coordinator").click()
+        page.get_by_role("dialog").get_by_role("button", name="Change role").click()
+        page.get_by_text("Role changed.").wait_for()
+        page.get_by_text("DEMO01: Changed Safety Specialist from Safety Specialist").wait_for()
+        assert errors == []
+
+    sofia = next(u for u in identities(demo.config) if u["id"] == "cec.sofia")
+    assert (sofia["name"], sofia["email"]) == ("Sofia CEC", "sofia.cec@techobserver.com")
+    assert StudyStore(demo).members("DEMO01")["ss.anna"].role == "cec_coordinator"

@@ -72,7 +72,7 @@ export function Studies({ session }: { session: Session }) {
       </p>
       {d.may_create_study && (
         <div className="next">
-          <span>A new study starts with a copy of another study's settings. You become its Study Administrator.</span>
+          <span>A new study starts with a copy of another study's settings. You become its Database Programmer.</span>
           <Button
             variant="outline"
             onClick={() => {
@@ -86,7 +86,7 @@ export function Studies({ session }: { session: Session }) {
       )}
 
       {d.studies.length === 0 ? (
-        <Empty>You are not a member of any study yet. A study's Study Administrator can add you.</Empty>
+        <Empty>You are not a member of any study yet. A study's Database Programmer can add you.</Empty>
       ) : (
         <div className="studies">
           {d.studies.map((s) => (

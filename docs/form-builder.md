@@ -16,7 +16,7 @@ Nirav (11 Dec 2026): the first thing the adjudication team needs is a way to bui
 
 ## 2. Data model
 
-A **form** belongs to a study and has a stable `form_id` (e.g. `ae_generic`). It has a **draft** (the working copy, which the Study Administrator edits) and zero or more **published versions** (1, 2, …), which never change. A **template** in the library has the same shape and lives in `data/config/form_library/<template>.yaml` (committed configuration).
+A **form** belongs to a study and has a stable `form_id` (e.g. `ae_generic`). It has a **draft** (the working copy, which the Database Programmer edits) and zero or more **published versions** (1, 2, …), which never change. A **template** in the library has the same shape and lives in `data/config/form_library/<template>.yaml` (committed configuration).
 
 ```yaml
 form_id: ae_generic          # letters, digits, underscore
@@ -44,7 +44,7 @@ sections:                    # shown in this order
 
 ## 3. How a study gets a form, and versions
 
-1. The Study Administrator opens **Forms**, then either **Start from the library** (copies a template's fields into a new study form: they are the draft's starting point, and the template is unchanged) or **Start from scratch** (an empty draft).
+1. The Database Programmer opens **Forms**, then either **Start from the library** (copies a template's fields into a new study form: they are the draft's starting point, and the template is unchanged) or **Start from scratch** (an empty draft).
 2. They edit the draft: add, remove and reorder sections and fields, set each field's attributes, and preview the form as the Data Manager will see it. **Save draft** keeps it unpublished; nothing in a case changes.
 3. **Publish** checks the draft (variable names unique and valid, codelists for choice fields, sources that exist) and, if it passes, asks for a reason and writes version *n + 1*. The study's cases now use that form.
 4. To change a published form, they edit the draft again and publish version *n + 2*. **A published version is never edited in place.** Cases already filled with version *n* keep it (section 5).
@@ -82,20 +82,20 @@ How values are filled:
 
 ## 6. Permissions
 
-| | Study Administrator | Data Manager | Safety Specialist, CEC Coordinator | Site, adjudicators |
+| | Database Programmer (P-74) | Data Manager | Safety Specialist, CEC Coordinator | Site, adjudicators |
 |---|---|---|---|---|
 | Build, save, publish forms; see the library | ✔ | — | — | — |
 | Fill and submit a case's AE form | — | ✔ | — | — |
 | See a case's AE form | — | ✔ | read only | — |
 | See cases | — | ✔ | ✔ | own / assigned |
 
-Enforced in the API (`role(...)` and the case gate, as every other screen). The Study Administrator sees no case and no clinical content (spec.md Appendix A: "View redacted documents: —").
+Enforced in the API (`role(...)` and the case gate, as every other screen). The Database Programmer and the Admin see no case and no clinical content (spec.md Appendix A: "View redacted documents: —").
 
 ## 7. Where it lives
 
 - `adjud/ae_form.py`: the definition model, its checks, validating a submission, filling from case data, and the catalogue of sources.
 - `adjud/form_store.py`: the library and the study's forms log (drafts, versions, audit).
-- `adjud/api/routes_forms.py`: the builder's API (Study Administrator) and the case's AE form (Data Manager, read-only roles).
+- `adjud/api/routes_forms.py`: the builder's API (Database Programmer) and the case's AE form (Data Manager, read-only roles).
 - `web/src/screens/Forms.tsx`, `FormBuilder.tsx`, `AeForm.tsx`.
 - `data/config/form_library/`: three synthetic templates: a generic AE form, a cardiovascular (MACE) event form and a device event form.
 

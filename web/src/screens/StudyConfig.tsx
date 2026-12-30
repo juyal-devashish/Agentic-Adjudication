@@ -62,6 +62,7 @@ type Finding = { tab: string; text: string; blocking: boolean };
 type Setup = {
   study: string;
   may_edit: boolean;
+  may_approve: boolean;
   blinded: boolean;
   draft: Cfg;
   draft_changed: boolean;
@@ -304,9 +305,10 @@ function RuleList(props: {
 }
 
 /** The study's configuration (P-69): what becomes a case, the flow's steps and forms, who
- * assigns the adjudicators, AI and its limits, and where AE records come from. The Study
- * Administrator and the Database Programmer edit a draft tab by tab and publish it as a new
- * version with a reason; every other member reads the version in force. */
+ * assigns the adjudicators, AI and its limits, and where AE records come from. The Database
+ * Programmer edits a draft tab by tab and submits it as a new version with a reason; the
+ * Admin or another Database Programmer approves it (P-74). Every other member reads the
+ * version in force. */
 export function StudyConfig({ session }: { session: Session }) {
   const qc = useQueryClient();
   const key = ["study-config", session.study];
@@ -401,14 +403,14 @@ export function StudyConfig({ session }: { session: Session }) {
       </Title>
       <p className="lede">
         {ro
-          ? `How study ${d.study} runs: the version in force${d.in_force ? ` (version ${d.in_force.version})` : " (the study's starting settings: nothing published yet)"}. Only the Study Administrator and the Database Programmer change it.`
+          ? `How study ${d.study} runs: the version in force${d.in_force ? ` (version ${d.in_force.version})` : " (the study's starting settings: nothing published yet)"}. Only the Database Programmer changes it${d.may_approve ? "; you approve or reject each version they submit, under Go-live check" : ""}.`
           : `Set up how study ${d.study} runs. Changes go to a draft; you submit the draft and a second person approves it as a new version for new cases. Cases already in progress keep their version unless you move them (History).`}
       </p>
       <Group gap="sm" mb="md">
         <span className={`status ${d.ready ? "good" : "bad"}`}>{d.ready ? "Ready to go live" : "Not ready to go live"}</span>
         <Quiet>
           {d.in_force ? `Version ${d.in_force.version} in force since ${timeWords(d.in_force.at)}, by ${d.in_force.by}.` : "No version published yet."}
-          {!ro && d.pending ? ` Version ${nextVersion} is waiting for approval.` : !ro && d.draft_changed && d.in_force ? " The draft has changes not yet approved." : ""}
+          {d.pending ? ` Version ${nextVersion} is waiting for approval.` : !ro && d.draft_changed && d.in_force ? " The draft has changes not yet approved." : ""}
         </Quiet>
       </Group>
 
@@ -842,7 +844,7 @@ export function StudyConfig({ session }: { session: Session }) {
               ))}
             </ul>
           )}
-          {!ro && d.pending && (
+          {(!ro || d.may_approve) && d.pending && (
             <section className="section">
               <h3 className="subhead">Version {nextVersion} is waiting for approval</h3>
               <Quiet>
@@ -909,7 +911,7 @@ export function StudyConfig({ session }: { session: Session }) {
               <Quiet>A second person with set-up rights approves it; then new cases run on it. Cases in progress keep theirs.</Quiet>
               {d.approvers < 2 && (
                 <Alert color="yellow" variant="light" mt="sm">
-                  Only one person in this study can approve set-up changes. Add a second Study Administrator or Database Programmer under Studies first.
+                  Only one person in this study can approve set-up changes. Add the Admin or a second Database Programmer to the study under Study details first.
                 </Alert>
               )}
               <Group align="flex-end">
@@ -932,7 +934,7 @@ export function StudyConfig({ session }: { session: Session }) {
               )}
             </section>
           )}
-          {!ro && note && error === null && Object.keys(edits).length === 0 && <span className="status good">{note}</span>}
+          {(!ro || d.may_approve) && note && error === null && Object.keys(edits).length === 0 && <span className="status good">{note}</span>}
         </Tabs.Panel>
 
         <Tabs.Panel value="history" pt="md">

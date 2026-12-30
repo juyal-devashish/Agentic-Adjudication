@@ -34,7 +34,7 @@ AI's part ends in Flow 2, where it drafts the narrative and the AI Suggestion be
 **Typed forms.**
 - Every form in the builder has a **kind**: AE form, adjudication form or safety assessment form. The kind is chosen when the form is created and can't change.
 - The study uses one form of each kind: the one of that kind published most recently. Publishing an adjudication form never changes the AE form, and the other way round.
-- Only the Study Administrator and the Database Programmer can build and publish forms (`build_forms`, `adjud/roles.py`). Every create, save and publish is in the study's hash-chained form log.
+- Only the Database Programmer can build and publish forms (`build_forms`, `adjud/roles.py`; P-74). Every create, save and publish is in the study's hash-chained form log.
 
 **What an adjudication form adds.**
 Each field also says how two adjudicators' answers are compared:

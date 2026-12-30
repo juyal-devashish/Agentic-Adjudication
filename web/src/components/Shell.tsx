@@ -32,8 +32,9 @@ export function Shell({ session, children }: { session: Session; children: React
     navigate("/signin");
   }
 
-  // The study set-up roles build the study forms, set the study up and see no case (P-62,
-  // P-65, P-66, P-67). Everyone in more than one study, or who may create one, has Studies.
+  // The set-up roles see no case (P-62). The Database Programmer builds the study forms and
+  // sets the study up; the Admin manages people and approves configuration versions (P-74).
+  // Everyone in more than one study, or who may create one, has Studies.
   const studies =
     session.studies.length > 1 || session.may_create_study ? [{ to: "/studies", label: "Studies" }] : [];
   const links = !session.study
@@ -45,7 +46,9 @@ export function Shell({ session, children }: { session: Session; children: React
           { to: `/studies/${session.study}`, label: "Study details" },
           ...studies,
         ]
-      : [
+      : person.permissions.includes("manage_people")
+        ? [{ to: "/people", label: "People" }, { to: "/setup", label: "Study configuration" }, ...studies]
+        : [
           { to: "/tasks", label: "My tasks", count },
           { to: "/cases", label: person.role === "adjudicator" ? "My cases" : "Cases" },
           ...(ROLE_LINKS[person.role] ?? []),

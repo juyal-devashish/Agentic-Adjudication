@@ -69,6 +69,7 @@ export type Session = {
   study_name: string | null;
   studies: MyStudy[];
   may_create_study: boolean;
+  admin: boolean; // the tool's Admin: manages people and their roles (P-74)
   organisation: string;
   pages: string[];
 };
