@@ -37,7 +37,7 @@ Several reports list an event's **stages**, which are read from its events in or
 |---|---|---|---|
 | Document submission | the documents are requested, or a query goes to the site | the site signs its submission | the site |
 | Quality check | the Flow 2 hand-off | the Safety Specialist signs the Quality Check, or sends a query | the Safety Specialist |
-| Adjudicator assignment | the Flow 3 hand-off, or a re-adjudication starts | the adjudicators are assigned, or no adjudication is needed | the CEC Coordinator, or automatic |
+| Adjudicator assignment | the Flow 3 hand-off, or a re-adjudication starts | the adjudicators are assigned, or no adjudication is needed | whoever the study names to assign by hand (the Data Manager by default), or automatic |
 | Adjudication 1, Adjudication 2 | the assignment | that adjudicator signs | the assigned adjudicator, after any reassignment |
 | Adjudication 3 | the two answers disagree | Adjudicator 3 signs | Adjudicator 3 |
 | Committee review | the event goes to the committee | the consensus is signed, or more data is asked for | the committee |
