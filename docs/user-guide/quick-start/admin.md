@@ -2,7 +2,7 @@
 
 You add people to the tool, give each an access level, and see every study and its members. You are in no study.
 
-**Sign in:** Open the tool, choose **Admin** under *Who are you?*, type `demo`, click **Sign in**. If you see *Your studies*, click **Work in this study**.
+**Sign in:** Open the tool, choose **Admin** under *Who are you?*, type `demo`, click **Sign in**. The *Admin* screen opens.
 
 ## Add a person
 
