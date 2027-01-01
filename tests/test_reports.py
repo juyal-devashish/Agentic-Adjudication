@@ -255,3 +255,22 @@ def test_a_report_reads_the_people_once_not_once_a_row(closed_twice, monkeypatch
     monkeypatch.setattr(reports, "identities", lambda d: calls.append(d) or real(d))
     _, _, _, rows = download(app(paths, "dm.dana"), "audit_log")
     assert len(rows) > 20 and len(calls) <= 2
+
+
+def test_a_study_s_audit_log_has_its_people_s_access_changes_and_no_one_else_s(closed_twice):
+    """docs/reports.md: the register's "people and access levels" are in the Data Manager's
+    and the Database Programmer's Audit Log, for the study's own people (QA F-011)."""
+    paths, _, _ = closed_twice
+    admin = app(paths, "admin.lena")
+    r = admin.patch("/api/people/dm.viewer", json={"access": "editor"})
+    assert r.status_code == 200, r.text
+    outsider = {"id": "qa.outsider", "name": "Outside Person", "email": "outside@example.org"}
+    r = admin.post("/api/people", json={**outsider, "access": "editor"})
+    assert r.status_code == 200, r.text
+    for who in ("dm.dana", "dbp.omar"):
+        _, _, head, rows = download(app(paths, who), "audit_log")
+        targets = [(r[head.index("Target User")], r[head.index("Old Value")],
+                    r[head.index("New Value")]) for r in rows]  # fmt: skip
+        assert any(t[0] == "Data Manager (read only)" and "Viewer" in t[1] and "editor" in t[2]
+                   for t in targets), (who, [t for t in targets if any(t)])  # fmt: skip
+        assert not any(t[0] == "Outside Person" for t in targets), who

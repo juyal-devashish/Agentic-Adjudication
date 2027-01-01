@@ -607,13 +607,32 @@ def _case_lines(ctx: Context) -> list[tuple[str, Row]]:
     return out
 
 
+def _study_people(ctx: Context, entries: list[Record]) -> set[str]:
+    """Everyone who is, or was, a member of the study."""
+    out = set(ctx.ws.people.by_id)
+    for rec in entries:
+        if rec["type"].startswith("member.") and entry_study(rec) == ctx.study:
+            d = rec["data"]
+            out.add((d.get("member") or d.get("was") or {}).get("user") or d.get("user", ""))
+    return out
+
+
+def _person_of(rec: Record) -> str:
+    p = rec["data"].get("person")
+    return p.get("id", "") if isinstance(p, dict) else str(p or "")
+
+
 def _register_lines(ctx: Context) -> list[tuple[str, Row]]:
     names = ctx.names
     out = []
-    for rec in StudyStore(ctx.paths).entries():
+    entries = StudyStore(ctx.paths).entries()
+    ours = _study_people(ctx, entries)
+    for rec in entries:
         study = entry_study(rec)
-        if study != ctx.study and not (study is None and ctx.role == ADMIN):
-            continue  # another study's; a person's change only in the Admin's log
+        if study != ctx.study and not (study is None and (
+                ctx.role == ADMIN
+                or rec["type"].startswith("person.") and _person_of(rec) in ours)):  # fmt: skip
+            continue  # another study's; a person's change: the Admin's, or the study's own
         d = rec["data"]
         target, old, new = "", "", ""
         if rec["type"].startswith("member."):
