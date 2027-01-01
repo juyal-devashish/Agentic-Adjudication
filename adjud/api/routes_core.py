@@ -244,6 +244,9 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
         signs_off=signs_off,
     )
     target = wording.next_page(role, cs.state, review=review, assigns=assigns, signs_off=signs_off)
+    tabs = tabs_for(me, cs.state, svc, cid)
+    if target and PAGE_TAB[target[0]] not in {t["key"] for t in tabs}:
+        target = None  # e.g. the Committee for an adjudicator who is not its Chair (D-01)
     facts = [
         {"label": "Status", "value": state_words(cs.state, role), "ink": ink(cs.state, role),
          "since": cs.state_since},
@@ -262,7 +265,7 @@ def case(cid: CaseId, me: Me, svc: Svc) -> dict[str, Any]:
         "rail": rail(cs.state, role),
         "next": sentence,
         "action": {"tab": PAGE_TAB[target[0]], "label": target[1]} if target else None,
-        "tabs": tabs_for(me, cs.state, svc, cid),
+        "tabs": tabs,
     }
 
 

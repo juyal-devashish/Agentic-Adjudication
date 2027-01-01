@@ -222,3 +222,18 @@ def test_the_assignments_refusal_names_who_assigns_in_this_study(reviewing, monk
     r = client(runner.paths, "dm.dana").get(f"/api/cases/{cid}/assignments")
     assert r.status_code == 403
     assert r.json()["detail"] == "This step is for the Safety Specialist or the CEC Coordinator."
+
+
+def test_a_case_offers_each_person_only_an_action_on_a_tab_they_have(reviewing):  # noqa: F811
+    """D-01: an adjudicator who is not the Chair was offered the Committee, which refuses
+    them, and opened on it."""
+    runner, store, cid = reviewing
+    to_committee(runner, store, cid)
+    for who in ("adj.okafor", "adj.lindqvist", "adj.reyes", "cec.sofia", "dm.dana"):
+        head = client(runner.paths, who).get(f"/api/cases/{cid}")
+        if head.status_code != 200:
+            continue
+        action, tabs = head.json()["action"], [t["key"] for t in head.json()["tabs"]]
+        assert action is None or action["tab"] in tabs, (who, action, tabs)
+    chair = client(runner.paths, "adj.okafor").get(f"/api/cases/{cid}").json()
+    assert chair["action"]["tab"] == "committee"
