@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+from datetime import date
 from pathlib import Path
 
 import pymupdf
@@ -221,7 +222,9 @@ def test_name_after_a_label_stops_at_the_next_label():
 
 
 def test_recent_date_after_a_birth_label_is_not_a_date_of_birth():
-    assert "08.01.2026" in redacted("geb. 08.01.2026 aufgenommen")
+    # today, not a fixed date: the rule compares the year with today's (dob_min_age_years)
+    recent = date.today().strftime("%d.%m.%Y")
+    assert recent in redacted(f"geb. {recent} aufgenommen")
 
 
 def test_a_word_followed_by_a_colon_is_a_label_not_a_name():
