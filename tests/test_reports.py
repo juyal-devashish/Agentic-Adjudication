@@ -202,7 +202,7 @@ def test_each_role_downloads_only_its_reports_and_only_rows_it_may_see(closed_tw
     file, _, head, rows = download(admin, "user_roles", study="DEMO01")
     assert file == "DEMO01_User Roles_2026-12-30.xlsx"
     roles = {r[0]: r[head.index("Permission/Role")] for r in rows}
-    assert roles["Data Manager (read only)"] == "Data manager; Viewer"
+    assert roles["Data Manager (read only)"] == "Data Manager; Viewer"
     assert "Admin" not in roles  # in no study
     assert admin.get("/api/reports/master_tracker", params={"study": "DEMO01"}).status_code == 403
     assert admin.get("/api/reports/audit_log", params={"study": "NOPE"}).status_code == 404

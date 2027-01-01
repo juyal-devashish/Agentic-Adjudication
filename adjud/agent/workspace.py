@@ -34,7 +34,7 @@ from adjud.workflow import State, state_words
 
 log = logging.getLogger("adjud.agent")
 ROLE_WORDS = {
-    "data_manager": "Data manager",
+    "data_manager": "Data Manager",
     "site": "Site user",
     "safety_specialist": "Safety Specialist",
     "cec_coordinator": "CEC Coordinator",

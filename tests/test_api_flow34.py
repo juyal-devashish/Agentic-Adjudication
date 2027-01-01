@@ -237,3 +237,10 @@ def test_a_case_offers_each_person_only_an_action_on_a_tab_they_have(reviewing):
         assert action is None or action["tab"] in tabs, (who, action, tabs)
     chair = client(runner.paths, "adj.okafor").get(f"/api/cases/{cid}").json()
     assert chair["action"]["tab"] == "committee"
+
+
+def test_refusals_write_the_data_manager_as_the_guides_do(reviewing):  # noqa: F811
+    """C2-02: the guides write "Data Manager"; refusals wrote "Data manager"."""
+    runner, store, cid = reviewing
+    r = client(runner.paths, "ss.anna").get(f"/api/cases/{cid}/assignments")
+    assert r.json()["detail"] == "This step is for the Data Manager or the CEC Coordinator."

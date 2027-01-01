@@ -144,7 +144,7 @@ One row per member of the study.
 User Name, Site, Permission/Role, Creation Date
 
 - **Site:** a site user's site number.
-- **Permission/Role:** the study role (with "committee Chair" where it applies) and the person's access level, for example `Data manager; Viewer`.
+- **Permission/Role:** the study role (with "committee Chair" where it applies) and the person's access level, for example `Data Manager; Viewer`.
 - **Creation Date:** when they were added to the study.
 
 ### Queries and Query Details

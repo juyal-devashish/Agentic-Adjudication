@@ -141,7 +141,7 @@ def test_a_person_holds_a_different_role_in_each_study(demo):
     second_study(demo)
     dana = client(demo, DM)
     mine = {s["id"]: s["role_words"] for s in dana.get("/api/studies").json()["studies"]}
-    assert mine == {LEGACY_STUDY: "Data manager", NEW: "Safety Specialist"}
+    assert mine == {LEGACY_STUDY: "Data Manager", NEW: "Safety Specialist"}
     assert dana.get("/api/session").json()["person"]["role"] == "data_manager"  # first study
     assert dana.get("/api/import").status_code == 200
     opened = dana.post(f"/api/studies/{NEW}/open").json()
@@ -243,7 +243,7 @@ def test_every_study_change_is_an_audited_entry_in_a_verified_log(demo):
         ("Database Programmer", "Added Database Programmer as Database Programmer"),
         ("Database Programmer", "Added Data Manager as Safety Specialist"),
         ("Database Programmer", "Added Site user 101 as Site user (site 101)"),
-        ("Database Programmer", "Added CEC Coordinator as Data manager"),
+        ("Database Programmer", "Added CEC Coordinator as Data Manager"),
         ("Database Programmer", "Changed status from Being set up to Active"),
         ("Database Programmer", "Changed Data Manager from Safety Specialist to CEC Coordinator"),
         ("Database Programmer", "Removed Site user 101 (was Site user (site 101))"),
@@ -282,7 +282,7 @@ def test_the_admin_manages_people_and_only_the_database_programmer_gives_roles(d
     card = next(s for s in listing["studies"] if s["id"] == NEW)
     assert {m["user"]: m["role_words"] for m in card["members"]} == {
         DBP: "Database Programmer", DM: "Safety Specialist", SITE: "Site user",
-        CEC: "Data manager"}  # fmt: skip
+        CEC: "Data Manager"}  # fmt: skip
 
     for who in (DBP, DM, SS, SITE):
         c = client(demo, who)

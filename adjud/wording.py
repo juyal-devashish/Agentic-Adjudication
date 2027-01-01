@@ -76,7 +76,7 @@ def code_words(code: str) -> str:
 
 
 ROLE_NAMES = {  # in demo order; the first is where the app opens (on AE import)
-    "data_manager": "Data manager",
+    "data_manager": "Data Manager",
     "site": "Site user",
     "safety_specialist": "Safety Specialist",
     "cec_coordinator": "CEC Coordinator",  # Flows 3 and 4 (P-41)

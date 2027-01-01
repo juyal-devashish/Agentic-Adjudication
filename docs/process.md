@@ -10,7 +10,7 @@ Synthetic data only. Nothing here is validated or Part 11 / Annex 11 compliant; 
 
 | # | Step | Trigger | Component | Who or what acts | AI / API |
 |---|---|---|---|---|---|
-| 1 | AE records arrive | Data manager uploads the EDC export, presses **Pull from the EDC**, or a file lands in `inbox/` | `adjud/intake.py`, `adjud/edc_pull.py`, runner | Data manager, or the runner every few minutes | None |
+| 1 | AE records arrive | Data Manager uploads the EDC export, presses **Pull from the EDC**, or a file lands in `inbox/` | `adjud/intake.py`, `adjud/edc_pull.py`, runner | Data Manager, or the runner every few minutes | None |
 | 2 | Eligibility | Each record of an imported file | `adjud/rules.py` (rules from `eligibility_rules.yaml`) | Code | None |
 | 3 | Not eligible | A rule not met | Intake log `data/intake/evaluations.jsonl` | Code; every "no" is kept with its reasons | None |
 | 4 | Case created, EDC data pulled | Eligible record | `adjud/intake.py` | Code: AE snapshot, related data, earlier similar events | None |
@@ -42,7 +42,7 @@ Every step appends a hash-chained event to the case's `events.jsonl`; `tools/ver
 ## Where a person is still needed
 
 - **Site:** uploads, reviews the redacted pages and signs the submission. The signature stays human.
-- **Data manager:** imports or pulls the AE records.
+- **Data Manager:** imports or pulls the AE records.
 - **Adjudicators:** every review, blind and signed; Adjudicator 3 on disputed fields; the Chair signs the committee's consensus.
 - **CEC Coordinator:** records the committee meeting, reassigns reviews, starts a re-adjudication.
 - **Safety Specialist:** on every case, once (P-37, P-39): reviews the checks, the AI Suggestion and the narrative draft together, then signs the pass with the narrative as edited, or sends the query. The screen arrives pre-filled by code and the agents.
