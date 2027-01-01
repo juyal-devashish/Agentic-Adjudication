@@ -236,3 +236,13 @@ def test_a_double_clicked_save_in_the_admin_writes_one_change(demo, browser):  #
         assert len(sent) == 1, sent
     updates = [r for r in StudyStore(demo).entries() if r["type"] == "person.updated"]
     assert len(updates) == 1, updates
+
+
+def test_a_form_builder_link_opened_by_another_role_says_whose_it_is(demo, browser):  # noqa: F811
+    """D-03: the builder refused by the API showed "Loading the form" for ever."""
+    with serving(demo) as url:
+        page = browser.new_page()
+        sign_in(page, url, "dm.dana")
+        page.get_by_role("navigation", name="Main").get_by_role("link", name="Reports").wait_for()
+        page.goto(f"{url}/forms/adverse_event_demo01")
+        page.get_by_text("This step is for the Database Programmer.").wait_for(timeout=10_000)

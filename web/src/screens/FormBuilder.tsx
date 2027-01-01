@@ -138,8 +138,9 @@ export function FormBuilder(_props: { session: Session }) {
     return Object.entries(groups).map(([group, items]) => ({ group, items }));
   }, [catalogue.data]);
 
-  if (detail.isLoading || !body) return <Loading what="the form" />;
+  // a refusal first: a person who may not open the builder gets no form, so no body (D-03)
   if (detail.isError) return <ErrorNote error={detail.error} retry={() => detail.refetch()} />;
+  if (detail.isLoading || !body) return <Loading what="the form" />;
   const d = detail.data!;
 
   function change(next: AeFormBody) {
