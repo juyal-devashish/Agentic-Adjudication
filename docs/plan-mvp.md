@@ -460,7 +460,7 @@ Storage, intake, de-identification (text PDFs, spreadsheets, scans), site review
 - [x] Files panel on the right of case screens for site, Safety Specialist and Data Manager
 - [x] No horizontal scrolling at 1366x768; before and after screenshots of every changed screen
 
-**Done when:** the site can review, keep or remove every redaction with its text in the web app, every other role is refused the text, the audit log verifies and rebuilds, and the screenshots are in `docs/screenshots/clinical-ui/`.
+**Done when:** the site can review, keep or remove every redaction with its text in the web app, every other role is refused the text, the audit log verifies and rebuilds, and the screenshots are in `docs/archive/screenshots/clinical-ui/`.
 
 ### Step 36 — Assignment by hand, the Chair's sign-off, the Database Programmer (P-65) on branch `feat/assign-and-chair-signoff`
 
@@ -575,7 +575,7 @@ Storage, intake, de-identification (text PDFs, spreadsheets, scans), site review
 
 ### Step 46 — Unattended QA run before the test round (2027-01-01) on branch `qa/2027-01-01`
 
-- [x] Two rounds of passes A to M on synthetic stages (paths, permissions, screens, de-identification, failure and tampering, configuration, reports, AI gates, security, deployment, volume), then a last round on the final commit
+- [x] Two rounds of passes A to M on synthetic stages (paths, permissions, screens, de-identification, failure and tampering, configuration, reports, AI gates, security, deployment, volume), then a third round with the final gate (results in the QA report)
 - [x] S1 to S3 bugs against documented rules fixed, each with a test that failed first; decisions left to Devashish listed in the QA report
 - [x] Dead code, broken links and stale settings cleaned; README, runbook, release checklist and production readiness brought in line with the code; CI for lint, types, tests and the fast kit subset
 - [ ] Decisions taken and the test environment rebuilt from `main` (Nabin)

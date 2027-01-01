@@ -16,7 +16,7 @@ The target for the working model is [docs/architecture.md](../architecture.md) (
 | Secrets | Environment variables or an untracked `.env` | AWS Secrets Manager; no `.env` on servers | architecture §8 | S | IT |
 | Encryption | None at rest; plain HTTP on the local machine | KMS at rest; TLS at the load balancer | architecture §8 | M | IT |
 | Backups | None | RDS point-in-time restore (RPO 5 min), S3 versioning; a restore rehearsed once | architecture §10 | M | IT |
-| Logs and monitoring | `app.log` and console output on the machine | CloudWatch with correlation IDs; alerts | architecture §9; ADR 0007 | M | IT |
+| Logs and monitoring | Console output only (the container logs); no log files, retention or alerts | CloudWatch with correlation IDs; alerts | architecture §9; ADR 0007 | M | IT |
 | De-identification | Text-layer PDFs reach 100% removal on the synthetic kit (gate passed 2027-01-01). Scans, spreadsheets and DICOM are measured, not gated. Identifiers typed into a file name are not checked (QA decision, S1) | The file-name decision taken; measured on more document types; the worker isolated from the internet | architecture §14 item 1; AGENTS.md | M | Business owner, IT |
 | AI | Through one gateway (`off` / `replay` / `live`), gated by code, with a budget cap. AI-1 sends unredacted page images to the provider, so it is for synthetic data only | Claude on Amazon Bedrock in the same region; AI-1 off or approved for real data | architecture §14 item 5; AGENTS.md | M | IT, business owner |
 | Container image | Builds from the Dockerfile (checked 2027-01-01): 3.68 GB, runs as root, the uv download cache is left inside | A non-root user; the uv cache removed; images built and scanned in CI, pushed with OIDC | architecture §11 | S | Nabin, IT |

@@ -12,8 +12,9 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    # The Dockerfile's own base, so OCR (Tesseract 5.5 on Debian) reads the kit's scans as the
-    # shipped image does. On Ubuntu 24.04 (Tesseract 5.3) one scan-based test came out differently.
+    # The Dockerfile's own base, so the tests run on the OCR the image ships. Known: one test
+    # (test_agent_types_the_kit_letters_code_could_not) fails here and passes on macOS, since
+    # OCR reads a kit scan's title on one line here and code types it (QA report, D-12).
     container: python:3.12-slim
     timeout-minutes: 45
     env:

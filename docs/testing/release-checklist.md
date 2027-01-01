@@ -4,7 +4,7 @@ For whoever rebuilds the shared test environment. It is a synthetic-data demo: n
 
 ## 1. What to build
 
-- **Commit:** `main`, at the commit named at the top of the latest QA report in this folder, or later. Check it: `git log -1 --oneline`.
+- **Commit:** the latest `main`. It holds the QA run of 2027-01-01 if `docs/testing/qa-report-2027-01-01.md` exists. Note the commit you built: `git log -1 --oneline`.
 - **One image** runs every service: `docker compose build` (from the `Dockerfile`: the React app built with Node 22, then Python 3.12 with Tesseract English and German and the pinned spaCy model). Nothing else needs installing on the host.
 - **Don't publish the image anywhere** unless asked to. It carries no secrets: `.dockerignore` keeps out `.env*`, `data/`, `.git` and key files.
 
@@ -42,13 +42,15 @@ docker compose up -d                                                   # web app
 Then check, in this order:
 
 1. `docker compose ps`: `web` is `healthy` (its health check asks for the sign-in page's list of people) and `runner` is `running`.
-2. Open `APP_BASE_URL`: the sign-in page shows the "Synthetic data only" banner and the demo people. Sign in as the Data Manager (password `demo`): the Tasks page shows "1 AE file waiting to be imported".
+2. Open `APP_BASE_URL`: the sign-in page shows the "Synthetic data only" banner and the demo people. Sign in as the Data Manager (password `demo`): the Tasks page shows "1 AE file waiting to be imported". After about 5 minutes the runner imports it by itself; from then on the Cases page lists DEMO01-0001 to DEMO01-0003 instead.
 3. The records are intact:
    ```bash
    docker compose run --rm runner python -m tools.verify_log           # every log "OK", none "BAD"; last line "N/N logs verified."
    docker compose run --rm runner python -m tools.rebuild_state --check  # last line "N cases, 0 differs."
    ```
 4. `docker compose logs web runner` shows no traceback.
+
+Known difference in the image (QA report, D-12): the short demo's DEMO01-0002 (fatal MI) shows no AI Suggestion at the Quality Check. The recorded AI answers were made on a Mac, where OCR reads one scanned letter differently. DEMO01-0001 and DEMO01-0003 show their AI Suggestions. Tell the testers, so they don't report it as a new bug.
 
 ## 5. Reset the data
 

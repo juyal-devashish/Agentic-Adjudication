@@ -95,7 +95,7 @@ One sign-in, several studies (P-67). A person works in one study at a time, in t
 | **CEC Coordinator** | Records the committee meeting, follows outcomes, starts a re-adjudication |
 | **Adjudicator** | Reviews assigned cases blind and signs the adjudication form. The committee **Chair** also signs the consensus and every outcome |
 
-**Access levels** (P-75), set by the Admin across the whole tool: *study manager* (may also create studies), *study editor* (works in their role) and *viewer* (reads and downloads only). Everyone has **Reports**: Excel downloads holding only what their role may see, each download recorded.
+**Access levels** (P-75), set by the Admin across the whole tool: *study manager* (may also create studies), *study editor* (works in their role) and *viewer* (reads and downloads only). Everyone has **Reports**: Excel downloads filtered to their role, each download recorded. One open gap: the Latest Adjudication Outcome report shows signed answers before the outcome ([QA report](docs/testing/qa-report-2027-01-01.md), decision D-02).
 
 The guides for testers, one per role with a one-page quick start and PDFs, are in [docs/user-guide/](docs/user-guide/README.md).
 
@@ -159,7 +159,7 @@ The step-by-step table, with the trigger, component and actor for each step, is 
 - **Study configuration, not code:** rules, de-identification policy, document checklist, AI switches, thresholds and the narrative template live in `data/config/<STUDY>/`. In the app, the Database Programmer changes a study's flow steps, qualification rules, assignment and AI settings as versioned drafts that a second Database Programmer approves; a case keeps the version it started with ([docs/study-configuration.md](docs/study-configuration.md)).
 - **Form builder:** each study's AE, adjudication and safety assessment forms are built and published in the app; published versions never change ([docs/form-builder.md](docs/form-builder.md), [docs/adjudication-forms.md](docs/adjudication-forms.md)).
 - **Several studies, kept apart:** each study has its own cases, members and logs; a person sees only the studies they belong to.
-- **Reports:** 13 Excel reports (trackers, workflow, submissions, outcomes, queries, the audit log and user roles), filtered to what each role may see ([docs/reports.md](docs/reports.md)).
+- **Reports:** 13 Excel reports (trackers, workflow, submissions, outcomes, queries, the audit log and user roles), filtered to each role ([docs/reports.md](docs/reports.md); one open blinding gap, QA decision D-02).
 
 ## Screenshots
 
