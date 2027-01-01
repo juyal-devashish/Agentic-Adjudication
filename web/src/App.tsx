@@ -92,6 +92,9 @@ export function App() {
   useEffect(() => {
     const out = () => {
       qc.setQueryData(["session"], null);
+      // several requests fail at once when a session ends: only the first sends the person
+      // to sign in; the others would wrap the sign-in page's own address in ?next=
+      if (window.location.pathname === "/signin") return;
       navigate(`/signin?next=${encodeURIComponent(location.pathname + location.search)}`);
     };
     window.addEventListener("adjud:signed-out", out);

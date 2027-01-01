@@ -87,3 +87,33 @@ def test_every_role_signs_in_and_opens_its_screens(server):
             assert errors == [], (person, errors)
             page.close()
         browser.close()
+
+
+def test_after_the_session_expires_one_sign_in_returns_to_the_page(server):
+    """Several requests fail with 401 at once when a session ends: the sign-in page must
+    keep the page the person was on, not wrap its own address in ?next= (QA F-013)."""
+    sync = pytest.importorskip("playwright.sync_api")
+    with sync.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # noqa: BLE001 - no browser installed here
+            pytest.skip(f"Chromium not available: {exc}")
+        page = browser.new_page()
+        page.goto(f"{server}/signin")
+        page.get_by_text("Data Manager", exact=True).click()
+        page.get_by_label("Password").fill("demo")
+        page.get_by_role("button", name="Sign in").click()
+        page.wait_for_load_state("networkidle")
+        page.goto(f"{server}/cases/{CID}")
+        page.wait_for_load_state("networkidle")
+        page.context.clear_cookies()  # the session has ended
+        case_record = page.get_by_role("tab", name="Case record")
+        case_record.or_(page.get_by_role("link", name="Case record")).first.click()
+        page.wait_for_url("**/signin**")
+        page.wait_for_load_state("networkidle")
+        assert "signin" not in page.url.split("next=", 1)[-1], page.url
+        page.get_by_text("Data Manager", exact=True).click()
+        page.get_by_label("Password").fill("demo")
+        page.get_by_role("button", name="Sign in").click()
+        page.wait_for_url(f"**/cases/{CID}/record", timeout=10_000)
+        browser.close()
