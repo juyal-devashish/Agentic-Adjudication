@@ -1,6 +1,6 @@
 import { Alert, Button, Group, Modal, Select, Stack, TextInput, Title } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Option } from "../components/MemberFields";
 import { ErrorNote, Loading, Quiet } from "../components/states";
 import { api } from "../lib/api";
@@ -44,8 +44,13 @@ export function People() {
   const [edit, setEdit] = useState<Edit | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false); // a double click sends one change, not two (D-19)
 
   async function save(e: Edit) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
     setError("");
     setSaved("");
     try {
@@ -59,6 +64,9 @@ export function People() {
       setEdit(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      saving.current = false;
+      setBusy(false);
     }
   }
 
@@ -240,7 +248,9 @@ export function People() {
                 <Button variant="subtle" color="gray.8" onClick={() => setEdit(null)}>
                   Cancel
                 </Button>
-                <Button type="submit">{edit.adding ? "Add person" : "Save"}</Button>
+                <Button type="submit" loading={busy}>
+                  {edit.adding ? "Add person" : "Save"}
+                </Button>
               </Group>
             </Stack>
           </form>

@@ -215,3 +215,24 @@ def test_the_admin_manages_people_and_the_database_programmer_changes_a_role(dem
     assert (sofia["name"], sofia["email"], sofia["access"]) == (
         "Sofia CEC", "sofia.cec@techobserver.com", "viewer")  # fmt: skip
     assert StudyStore(demo).members("DEMO01")["ss.anna"].role == "cec_coordinator"
+
+
+def test_a_double_clicked_save_in_the_admin_writes_one_change(demo, browser):  # noqa: F811
+    """D-19: Save is ignored while the first click is still being saved."""
+    from adjud.studies import StudyStore
+
+    with serving(demo) as url:
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        sign_in(page, url, "admin.lena")
+        sent: list[str] = []
+        page.on("request", lambda r: sent.append(r.url) if r.method == "PATCH" else None)
+        row = page.get_by_role("row").filter(has_text="ss.anna")
+        row.get_by_role("button", name="Edit").click()
+        page.get_by_label("Name").fill("Anna Doppelklick")
+        page.get_by_role("button", name="Save").dblclick()
+        page.get_by_text("Saved.").wait_for()
+        page.wait_for_timeout(500)  # the second request, if one was sent, has landed
+        assert page.get_by_role("dialog").count() == 0
+        assert len(sent) == 1, sent
+    updates = [r for r in StudyStore(demo).entries() if r["type"] == "person.updated"]
+    assert len(updates) == 1, updates

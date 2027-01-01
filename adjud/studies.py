@@ -549,7 +549,14 @@ class StudyStore:
                 if current.get(k) != v}  # fmt: skip
         if not diff:
             raise StudyRefused("Nothing has changed.")
-        self._append("person.updated", actor, {"person": user, "changes": diff})
+
+        def unchanged(prior: list[Record]) -> None:  # under the lock: not changed meanwhile
+            now = identity(self.paths.config, user) or {}
+            if any(now.get(k) != old for k, (old, _) in diff.items()):
+                raise StudyRefused(f"{user} was changed meanwhile. Reload to see the details.")
+
+        self._append("person.updated", actor, {"person": user, "changes": diff},
+                     validate=unchanged)  # fmt: skip
         return {**current, **p.model_dump()}
 
     def _admin(self, actor: str) -> None:

@@ -350,6 +350,25 @@ def test_the_admin_manages_people_and_only_the_database_programmer_gives_roles(d
     assert all(r.ok for r in verify_all(demo))
 
 
+def test_the_same_change_saved_twice_at_once_is_written_once(demo, monkeypatch):
+    """D-19: a double-clicked Save sends one change twice. The second was checked against
+    the person as read before the first was written, so it wrote the change again; checked
+    again under the register's lock it is refused."""
+    reg = StudyStore(demo)
+    before = reg.person(SS)
+    reg.update_person(ADMIN, SS, {"name": "Anna Twice"})
+    read = StudyStore.person
+
+    def stale(self, user):  # the person as the second request read them
+        return dict(before) if user == SS else read(self, user)
+
+    monkeypatch.setattr(StudyStore, "person", stale)
+    with pytest.raises(StudyRefused, match="changed"):
+        reg.update_person(ADMIN, SS, {"name": "Anna Twice"})
+    updates = [r for r in reg.entries() if r["type"] == "person.updated"]
+    assert len(updates) == 1
+
+
 def test_a_demo_reset_removes_the_studies_created_in_the_app(demo):
     second_study(demo)
     assert demo.study_config(NEW).exists()
