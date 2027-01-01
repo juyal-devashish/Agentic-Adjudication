@@ -286,3 +286,17 @@ def test_a_file_that_fails_to_process_is_rejected_and_the_others_finish(setup, m
         "PROCESSING_ERROR"
     )
     assert all(r.ok for r in verify_all(pipe.paths))
+
+
+def test_a_name_made_of_dots_is_stored_as_a_plain_file_name(setup):
+    """A name made only of dots is never a path or a hidden name: each is stored, with its event,
+    and nothing is written without one (QA F-009)."""
+    pipe, _ = setup
+    cid = case(pipe, "DEMO01-101-0001", "AE-001")
+    pdf = (DOCS / "DEMO01-101-0001_AE-001" / "ecg_report.pdf").read_bytes()
+    names = upload(pipe.store, cid, [("a.pdf", pdf), ("..", pdf), (" .. ", pdf), ("...", pdf),
+                                     (".", pdf), ("a/..", pdf)], "site101.coord")  # fmt: skip
+    assert len(names) == 6 and not any(n.startswith(".") for n in names)
+    stored = {p.name for p in (pipe.store.case_dir(cid) / "documents" / "original").iterdir()}
+    assert stored == set(names) == set(documents_of(pipe.store, cid).files)
+    assert all(r.ok for r in verify_all(pipe.store.paths))

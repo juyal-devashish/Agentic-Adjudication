@@ -35,8 +35,9 @@ SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def safe_filename(name: str) -> str:
-    base = PurePath(name).name.strip() or "file"
-    return SAFE_NAME.sub("_", base)[:120]
+    base = PurePath(name).name.strip()
+    # no leading dot: "..", "." and "..." are never a path, a hidden file or an empty name
+    return SAFE_NAME.sub("_", base).lstrip(".")[:120] or "file"
 
 
 def phi_detector(gw: Any, case_id: str, policy: Policy) -> Any:
