@@ -280,7 +280,7 @@ tests/
 | Need | Library |
 |---|---|
 | UI | Streamlit |
-| Validation | Pydantic, jsonschema |
+| Validation | Pydantic |
 | Config | PyYAML |
 | Locking | filelock |
 | PDF read, render, redact, merge | PyMuPDF |
