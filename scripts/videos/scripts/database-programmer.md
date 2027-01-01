@@ -1,6 +1,6 @@
 # Training video: Database Programmer
 
-Source: the [Database Programmer guide](../../../docs/user-guide/roles/database-programmer.md). Made by `uv run python -m scripts.videos.make_video database-programmer`; this file is written from the same scenes, so it matches the video. 276 words.
+Source: the [Database Programmer guide](../../../docs/user-guide/roles/database-programmer.md). Made by `uv run python -m scripts.videos.make_video database-programmer`; this file is written from the same scenes, so it matches the video. 278 words.
 
 ## 1. Sign in
 
@@ -14,7 +14,7 @@ Signed in as: nobody yet (the sign-in page).
 | Type the password, demo. | Type 'demo' in **Password** |
 | Then click Sign in. | Click **Sign in** |
 | Your studies lists each study you're in, with your role there. | (no action) |
-| Under Demo Study, click Work in this study. | Click **Work in this study** under *Demo Study* |
+| Under Demo Study, click Back to work in this study. | Click **Back to work in this study** under *Demo Study* |
 
 ## 2. Give a person a role
 

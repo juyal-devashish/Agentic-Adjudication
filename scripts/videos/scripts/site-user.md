@@ -1,6 +1,6 @@
 # Training video: Site user
 
-Source: the [Site user guide](../../../docs/user-guide/roles/site-user.md). Made by `uv run python -m scripts.videos.make_video site-user`; this file is written from the same scenes, so it matches the video. 246 words.
+Source: the [Site user guide](../../../docs/user-guide/roles/site-user.md). Made by `uv run python -m scripts.videos.make_video site-user`; this file is written from the same scenes, so it matches the video. 248 words.
 
 ## 1. Sign in
 
@@ -15,7 +15,7 @@ Signed in as: nobody yet (the sign-in page).
 | Type the password, demo. | Type 'demo' in **Password** |
 | Then click Sign in. | Click **Sign in** |
 | Your studies lists each study you're in, with your role there. | (no action) |
-| Under Demo Study, click Work in this study. | Click **Work in this study** under *Demo Study* |
+| Under Demo Study, click Back to work in this study. | Click **Back to work in this study** under *Demo Study* |
 
 ## 2. Upload the documents
 

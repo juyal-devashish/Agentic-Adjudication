@@ -1,6 +1,6 @@
 # Training video: Adjudicator
 
-Source: the [Adjudicator guide](../../../docs/user-guide/roles/adjudicator.md). Made by `uv run python -m scripts.videos.make_video adjudicator`; this file is written from the same scenes, so it matches the video. 231 words.
+Source: the [Adjudicator guide](../../../docs/user-guide/roles/adjudicator.md). Made by `uv run python -m scripts.videos.make_video adjudicator`; this file is written from the same scenes, so it matches the video. 233 words.
 
 ## 1. Sign in
 
@@ -14,7 +14,7 @@ Signed in as: nobody yet (the sign-in page).
 | Type the password, demo. | Type 'demo' in **Password** |
 | Then click Sign in. | Click **Sign in** |
 | Your studies lists each study you're in, with your role there. | (no action) |
-| Under Demo Study, click Work in this study. | Click **Work in this study** under *Demo Study* |
+| Under Demo Study, click Back to work in this study. | Click **Back to work in this study** under *Demo Study* |
 
 ## 2. Read the case
 

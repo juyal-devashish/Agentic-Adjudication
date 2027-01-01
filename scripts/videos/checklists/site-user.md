@@ -1,6 +1,6 @@
 # Checklist: Site user video
 
-`site-user.mp4`, 2:04, 1440x1040, made 01 Jan 2027 13:48 from commit 4acea62. Picture and sound in step to within 0.01 s (clock test recorded in the same run).
+`site-user.mp4`, 2:04, 1440x1040, made 01 Jan 2027 14:10 from commit 73c320d. Picture and sound in step to within 0.01 s (clock test recorded in the same run).
 
 | Nirav's point | How the video meets it | Check |
 |---|---|---|

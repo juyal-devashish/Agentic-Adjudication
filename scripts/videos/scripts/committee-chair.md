@@ -1,6 +1,6 @@
 # Training video: Committee Chair
 
-Source: the [Committee Chair guide](../../../docs/user-guide/roles/committee-chair.md). Made by `uv run python -m scripts.videos.make_video committee-chair`; this file is written from the same scenes, so it matches the video. 230 words.
+Source: the [Committee Chair guide](../../../docs/user-guide/roles/committee-chair.md). Made by `uv run python -m scripts.videos.make_video committee-chair`; this file is written from the same scenes, so it matches the video. 241 words.
 
 ## 1. Sign in
 
@@ -15,7 +15,7 @@ Signed in as: nobody yet (the sign-in page).
 | Type the password, demo. | Type 'demo' in **Password** |
 | Then click Sign in. | Click **Sign in** |
 | Your studies lists each study you're in, with your role there. | (no action) |
-| Under Demo Study, click Work in this study. | Click **Work in this study** under *Demo Study* |
+| Under Demo Study, click Back to work in this study. | Click **Back to work in this study** under *Demo Study* |
 
 ## 2. Sign the committee's consensus
 
@@ -43,6 +43,7 @@ Signed in as: Adjudicator A.
 | Click Sign off the outcome. | Click **Sign off the outcome** |
 | Type your password. | Type 'demo' in **Password** |
 | Then click Sign off the outcome in the window. | Click **Sign off the outcome** in the window |
+| A green note at the top confirms your sign-off. | Show the green note |
 | The tool then exports the outcome to the EDC. The case closes within about a minute. | (no action) |
 
 ## 4. Download your reports

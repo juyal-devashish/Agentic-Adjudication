@@ -1,6 +1,6 @@
 # Checklist: Adjudicator video
 
-`adjudicator.mp4`, 1:59, 1440x1040, made 01 Jan 2027 13:48 from commit 4acea62. Picture and sound in step to within 0.01 s (clock test recorded in the same run).
+`adjudicator.mp4`, 1:59, 1440x1040, made 01 Jan 2027 14:18 from commit 73c320d. Picture and sound in step to within 0.02 s (clock test recorded in the same run).
 
 | Nirav's point | How the video meets it | Check |
 |---|---|---|
@@ -10,7 +10,7 @@
 | Nothing cut off | Every scene recorded in a fixed 1440x900 window, 1:1 (4 recordings, all 1440x900). Each of the 22 things pointed at, and any open window, lay wholly inside it when acted on. No page was wider than the window. | machine-checked, passed; needs eye |
 | Captions never cover the interface | Captions are in a 140 px band below the app; the app's 1440x900 picture is never drawn over. Video size 1440x1040. | machine-checked, passed |
 | No real names, e-mails, keys or patient data | Synthetic demo only, company e-mail domain masked in the demo's own config, recorded AI answers, no API key. 0 addresses read on screen (OCR every 4 s), every one synthetic (.example) unless listed here: none. Domains seen: none. | machine-checked, passed |
-| Picture and sound in step | A page showing its own clock, recorded in the same run, is read back at known times: the recording is within 0.01 s of the clock the narration is placed by. | machine-checked, passed |
+| Picture and sound in step | A page showing its own clock, recorded in the same run, is read back at known times: the recording is within 0.02 s of the clock the narration is placed by. | machine-checked, passed |
 | 1 to 3 minutes | 119 s. | machine-checked, passed |
 
 *needs ear* / *needs eye*: play the video to confirm; a machine cannot judge it.

@@ -150,10 +150,10 @@ def words(text: str) -> Action:
 
 
 def study(name: str) -> Action:
-    """The button on a study's card on *Your studies* (it reads *Back to work in this study*
-    when the study is already the one chosen)."""
+    """The button on a study's card on *Your studies*: *Back to work in this study* for the
+    study already chosen (the first one, on signing in), *Work in this study* for the others."""
     return click(
-        f"**Work in this study** under *{name}*",
+        f"**Back to work in this study** under *{name}*",
         lambda p: p.get_by_role("article", name=name).get_by_role(
             "button", name=re.compile("work in this study", re.I)
         ),

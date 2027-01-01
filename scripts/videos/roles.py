@@ -28,6 +28,7 @@ from scripts.videos.recorder import (
     open_task,
     option,
     select,
+    show,
     sign,
     study,
     tab,
@@ -64,7 +65,7 @@ def sign_in(person: str, intro: list[Beat], *, studies: bool = True) -> Scene:
     if studies:
         beats += [
             Beat("Your studies lists each study you're in, with your role there."),
-            Beat("Under Demo Study, click Work in this study.", [study("Demo Study")]),
+            Beat("Under Demo Study, click Back to work in this study.", [study("Demo Study")]),
         ]
     return Scene("Sign in", None, "/signin", beats)
 
@@ -91,6 +92,12 @@ def reports(person: str, report: str, what: str, guide: str) -> Scene:
             Beat(f"For every detail, see the {guide} guide. Thank you for watching."),
         ],
     )
+
+
+def top_note(p: Page) -> Locator:
+    """The confirmation at the top of the page, scrolled fully into view."""
+    p.evaluate("window.scrollTo(0, 0)")
+    return p.get_by_role("alert")
 
 
 def case_link(case: str) -> Callable[[Page], Locator]:
@@ -969,6 +976,10 @@ CHAIR = Role(
                     [heading("What the site submitted")],
                 ),
                 *signing("Sign off the outcome"),
+                Beat(
+                    "A green note at the top confirms your sign-off.",
+                    [show("the green note", top_note)],
+                ),
                 Beat(
                     "The tool then exports the outcome to the EDC. The case closes within about "
                     "a minute."
