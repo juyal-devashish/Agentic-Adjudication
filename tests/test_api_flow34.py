@@ -224,6 +224,19 @@ def test_the_assignments_refusal_names_who_assigns_in_this_study(reviewing, monk
     assert r.json()["detail"] == "This step is for the Safety Specialist or the CEC Coordinator."
 
 
+def test_the_assignments_refusal_names_the_cec_coordinator_once(reviewing, monkeypatch):  # noqa: F811
+    """Where the CEC Coordinator is among the study's assigners (P-70), the refusal names
+    them once."""
+    from adjud.flow3 import Flow3
+
+    runner, store, cid = reviewing
+    both = ("data_manager", "cec_coordinator")
+    monkeypatch.setattr(Flow3, "assigners", lambda self, case_id=None: both)
+    r = client(runner.paths, "ss.anna").get(f"/api/cases/{cid}/assignments")
+    assert r.status_code == 403
+    assert r.json()["detail"] == "This step is for the Data Manager or the CEC Coordinator."
+
+
 def test_a_case_offers_each_person_only_an_action_on_a_tab_they_have(reviewing):  # noqa: F811
     """D-01: an adjudicator who is not the Chair was offered the Committee, which refuses
     them, and opened on it."""

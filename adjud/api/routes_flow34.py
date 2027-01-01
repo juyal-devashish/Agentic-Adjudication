@@ -43,7 +43,7 @@ def _assigner(case_id: str, me: Me, svc: Svc) -> SessionPerson:
 
 
 def _assignments_reader(case_id: str, me: Me, svc: Svc) -> SessionPerson:
-    allowed = (*svc.flow3.assigners(case_id), "cec_coordinator")
+    allowed = tuple(dict.fromkeys((*svc.flow3.assigners(case_id), "cec_coordinator")))
     if me["role"] in allowed:
         return me
     who = " or the ".join(wording.ROLE_NAMES.get(r, r) for r in allowed)
