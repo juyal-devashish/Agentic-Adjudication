@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 from collections.abc import Mapping
 from pathlib import Path
@@ -38,6 +39,7 @@ from adjud.workflow import TransitionRefused
 
 log = logging.getLogger("adjud.api")
 
+FILE_NAME = re.compile(r"\S+\.[A-Za-z0-9]{1,5}(\s|$)")  # a leading word like "ct_head.dcm"
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 PRODUCTION_REFUSED = (
     "The web app's demo sign-in must not run with APP_ENV=production: it lets anyone pick a "
@@ -67,6 +69,8 @@ def refused_words(exc: Exception) -> str:
                 "enter your password": "Enter your password to sign."}.get(text, text)  # fmt: skip
     if isinstance(exc, TransitionRefused):
         return "The case has moved on since this screen opened. Reload to see where it is now."
+    if FILE_NAME.match(text):  # "ct_head.dcm has ...": a capital would name another file
+        return text
     return text[:1].upper() + text[1:]
 
 

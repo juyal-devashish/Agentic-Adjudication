@@ -6,8 +6,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from adjud.api.app import PRODUCTION_REFUSED, create_app
+from adjud.api.app import PRODUCTION_REFUSED, create_app, refused_words
 from adjud.paths import DataPaths
+from adjud.review import ReviewRefused
 from adjud.runner import Runner
 from tests.committed_config import ROOT
 from tests.test_flow3 import USERS, reviewing  # noqa: F401 - fixture
@@ -131,3 +132,11 @@ def test_old_links_open_the_web_app(demo, tmp_path):
     assert c.get("/assets/app.js").text == "console.log(1)"
     assert c.get("/../pyproject.toml").text == "<div id=root></div>"
     assert c.get("/api/nothing").status_code == 404
+
+
+def test_a_refusal_that_starts_with_a_file_name_keeps_the_name_as_it_is():
+    """The site removes a file by the name the refusal gives (F-010)."""
+    assert refused_words(ReviewRefused("ct_head.dcm has not been processed yet")) == (
+        "ct_head.dcm has not been processed yet"
+    )
+    assert refused_words(ReviewRefused("the case has moved on")) == "The case has moved on"
