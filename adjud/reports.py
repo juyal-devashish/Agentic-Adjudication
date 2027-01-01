@@ -848,6 +848,9 @@ def workbook(report: Report, headers: list[str], rows: list[Row]) -> bytes:
         cell.font = Font(bold=True)
     for row in rows:
         ws.append(["" if v is None else v for v in row])
+        for cell in ws[ws.max_row]:
+            if isinstance(cell.value, str) and cell.data_type == "f":
+                cell.data_type = "s"  # typed text that starts with "=" stays text, never a formula
     ws.freeze_panes = "A2"
     for i, h in enumerate(headers, start=1):
         width = max([len(h), *(len(str(r[i - 1])) for r in rows[:200])]) + 2

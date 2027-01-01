@@ -229,3 +229,16 @@ def test_every_download_is_in_a_hash_chained_log_and_the_audit_log(closed_twice)
     text = log.read_text()
     log.write_text(text.replace("Master Tracker", "Master Tracke"))  # someone edits history
     assert any(r.log == log and not r.ok for r in verify_all(paths))
+
+
+def test_text_that_starts_like_a_formula_stays_text():
+    """Free text typed by one role (a query, a rationale, a reason, a name) is read by another
+    in Excel: "=HYPERLINK(...)" must be the words written, never a live formula (QA F-005)."""
+    from adjud.reports import BY_ID, workbook
+
+    typed = ['=HYPERLINK("http://x","y")', "+1", "-1", "@SUM(A1)", "=1+1"]
+    data = workbook(BY_ID["query_details"], ["Query Text"], [[t] for t in typed])
+    ws = load_workbook(io.BytesIO(data)).active
+    cells = [ws.cell(i, 1) for i in range(2, 2 + len(typed))]
+    assert [c.value for c in cells] == typed
+    assert [c.data_type for c in cells] == ["s"] * len(typed)
