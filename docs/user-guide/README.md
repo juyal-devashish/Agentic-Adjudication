@@ -7,7 +7,7 @@ To install or start the tool, follow **the setup instructions** from IT. These g
 | Start here | |
 |---|---|
 | [Tool guide](tool-guide.md) | What the tool does, the workflow, the roles, every menu item and tab, the Reports tab, known limits and a glossary |
-| [UAT test script](uat-test-script.xlsx) | The workbook to record your test results: Workflow, Rights and Roles, Reports |
+| [UAT test script](uat-test-script.xlsx) | The workbook to record your test results. Write your name and role on *Summary*, then work through *Workflow*, *Rights and Roles* and *Reports*; choose Pass or Fail in the Result column and give the reason for every Fail |
 
 | Your role | Step-by-step guide | One-page quick start |
 |---|---|---|
