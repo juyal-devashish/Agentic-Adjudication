@@ -242,3 +242,16 @@ def test_text_that_starts_like_a_formula_stays_text():
     cells = [ws.cell(i, 1) for i in range(2, 2 + len(typed))]
     assert [c.value for c in cells] == typed
     assert [c.data_type for c in cells] == ["s"] * len(typed)
+
+
+def test_a_report_reads_the_people_once_not_once_a_row(closed_twice, monkeypatch):
+    """The Audit Log names a person on every row; reading users.yaml and the register for
+    each took 3.4 s for 200 cases (QA F-006)."""
+    import adjud.reports as reports
+
+    paths, _, _ = closed_twice
+    calls = []
+    real = reports.identities
+    monkeypatch.setattr(reports, "identities", lambda d: calls.append(d) or real(d))
+    _, _, _, rows = download(app(paths, "dm.dana"), "audit_log")
+    assert len(rows) > 20 and len(calls) <= 2

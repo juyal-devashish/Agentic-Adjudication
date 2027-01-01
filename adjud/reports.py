@@ -24,6 +24,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import cached_property
 from typing import Any
 
 from openpyxl import Workbook
@@ -236,8 +237,8 @@ class Context:
     def role(self) -> str:
         return ADMIN if roles.is_tool_admin(self.person) else self.person.get("role", "")
 
-    @property
-    def names(self) -> dict[str, str]:
+    @cached_property
+    def names(self) -> dict[str, str]:  # once per report: who() names a person on every row
         return {u["id"]: u["name"] for u in identities(self.paths.config)}
 
     def who(self, actor: str) -> str:
