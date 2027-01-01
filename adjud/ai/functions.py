@@ -150,8 +150,4 @@ PHI_DETECTION = AgentFunction("phi_detection", 1, PhiOutput)
 QC_SUGGESTION = AgentFunction("qc_suggestion", 1, QcSuggestionOutput)
 # The Agent in Teams (P-58, P-71): a conversation, answered in text; Gateway.converse runs it
 TEAMS_AGENT = AgentFunction(TEAMS_AGENT_NAME, 1)
-FUNCTIONS = {
-    f.name: f for f in (DOCUMENT_TYPE, EVENT_MATCH, NARRATIVE, PHI_DETECTION, QC_SUGGESTION)
-}
-EVENT_VERDICTS = ("matches", "different_event", "unclear")
 FIELD_STATUSES = ("match", "mismatch", "not_found")

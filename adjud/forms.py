@@ -43,9 +43,6 @@ class FormField(BaseModel):
     def values(self) -> list[str]:
         return [v for v, _ in self.options]
 
-    def label_of(self, value: str) -> str:
-        return dict(self.options).get(value, value)
-
     @property
     def compared(self) -> bool:
         return self.comparator != "none"

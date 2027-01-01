@@ -46,7 +46,6 @@ from adjud.workflow import State, replay
 
 SYSTEM_QC = "system:qc"
 SYSTEM_NARRATIVE = "system:narrative"
-QC_PASS_MEANING = "Quality check passed — the documents are complete and fit for adjudication"  # noqa: S105
 QUERY_MEANING = "Quality check failed — a query is sent to the site"
 NARRATIVE_MEANING = "Narrative approved — a factual summary for the adjudicators"
 REVIEW_MEANING = (

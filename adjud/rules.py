@@ -23,7 +23,6 @@ LEAF_OPS = frozenset(
         "within_days_of_field",
     }
 )
-DATE_OPS = frozenset({"on_or_after_field", "before_field", "within_days_of_field"})
 GROUPS = ("all", "any")
 
 

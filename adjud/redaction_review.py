@@ -38,7 +38,6 @@ from adjud.review import ReviewRefused, change_redactions
 from adjud.store import FileCaseStore
 
 Decision = Literal["keep", "remove", "redact"]
-DECISION_WORDS = {"keep": "stays redacted", "remove": "shown", "redact": "redacted again"}
 PAGE = re.compile(r"page:(\d+)$")
 CELL = re.compile(r"(.+)!([A-Z]+\d+)$")
 

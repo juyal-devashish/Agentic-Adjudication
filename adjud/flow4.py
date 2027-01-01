@@ -40,7 +40,6 @@ DERIVATION = "outcome-v1"
 READJ_MEANING = "Re-adjudication started"
 SIGNOFF_MEANING = "Adjudication outcome signed off by the committee Chair"
 OUTCOME_CHANGED = "the outcome changed since you opened it; check it again"
-DECIDING = ("comparison.agreed", "adj3.resolved", "consensus.signed")
 
 
 class Flow4Refused(Exception):
