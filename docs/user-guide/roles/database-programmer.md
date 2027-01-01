@@ -186,6 +186,7 @@ Files are named like `DEMO01_User Roles_2027-01-06.xlsx`.
 
 ## Known limits in this test round
 
+- **Use only the provided synthetic sample files.** Other files are redacted too, but later stages may fail, because only the synthetic files were tested.
 - **Teams and e-mail notifications are not connected in this round**; they come later. Tell the second Database Programmer yourself when a version waits for approval.
 - **A study you create starts with no cases.** The invented EDC knows only the Demo Study's subjects, so records pulled for a new study are refused as unknown subjects.
 - **A connected EDC** (for example Medidata Rave) is a stand-in that answers with the invented EDC.

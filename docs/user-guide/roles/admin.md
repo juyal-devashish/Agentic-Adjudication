@@ -94,6 +94,7 @@ Files are named like `DEMO01_User Roles_2027-01-06.xlsx`.
 
 ## Known limits in this test round
 
+- **Use only the provided synthetic sample files.** Other files are redacted too, but later stages may fail, because only the synthetic files were tested.
 - **The sign-in is a demo.** Anyone can choose anyone, and every password is `demo`, including for people you add. The real tool will use company accounts.
 - **People cannot be removed or switched off** in this round.
 - **Teams and e-mail notifications are not connected in this round**; they come later. Nobody is told when you add them; tell them yourself.
