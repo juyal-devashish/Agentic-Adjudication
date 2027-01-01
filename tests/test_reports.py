@@ -244,6 +244,17 @@ def test_text_that_starts_like_a_formula_stays_text():
     assert [c.data_type for c in cells] == ["s"] * len(typed)
 
 
+def test_a_turnaround_is_shown_in_days_with_one_decimal():
+    """docs/reports.md: "A turnaround is a number of days with one decimal"; a same-day
+    step read 0 in Excel's General format (QA H-06)."""
+    from adjud.reports import BY_ID, workbook
+
+    data = workbook(BY_ID["workflow_summary"], ["Complete Turnaround Time"], [[0.0], [2.5], [""]])
+    ws = load_workbook(io.BytesIO(data)).active
+    assert [ws.cell(i, 1).number_format for i in (2, 3)] == ["0.0", "0.0"]
+    assert ws.cell(2, 1).value == 0 and ws.cell(3, 1).value == 2.5
+
+
 def test_a_report_reads_the_people_once_not_once_a_row(closed_twice, monkeypatch):
     """The Audit Log names a person on every row; reading users.yaml and the register for
     each took 3.4 s for 200 cases (QA F-006)."""

@@ -871,6 +871,8 @@ def workbook(report: Report, headers: list[str], rows: list[Row]) -> bytes:
         for cell in ws[ws.max_row]:
             if isinstance(cell.value, str) and cell.data_type == "f":
                 cell.data_type = "s"  # typed text that starts with "=" stays text, never a formula
+            elif isinstance(cell.value, float):
+                cell.number_format = "0.0"  # a turnaround: days with one decimal, 0 as 0.0
     ws.freeze_panes = "A2"
     for i, h in enumerate(headers, start=1):
         width = max([len(h), *(len(str(r[i - 1])) for r in rows[:200])]) + 2
