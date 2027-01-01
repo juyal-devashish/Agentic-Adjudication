@@ -33,3 +33,7 @@ docs/diagram-for-founder.png
 # Vendor cost estimates: kept locally next to the specs, never committed
 docs/requirements/*.xlsx
 
+
+# Local leftovers of the removed tester builds (uv binaries, zips), never committed
+packaging/local/
+packaging/docker/dist/
