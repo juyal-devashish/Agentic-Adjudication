@@ -78,15 +78,33 @@ flowchart LR
 |---|---|---|
 | 1 | **Intake:** rule-based case creation, document collection, de-identification, site sign-off | ✅ Built, demonstrated, passes its acceptance kit |
 | 2 | **Quality check and narrative:** QC checks and agents, prepared for the Safety Specialist's signature, site queries, dossier, cited narrative | ✅ Built, evaluated live on the Claude API |
-| 3 | **Adjudication:** the Data Manager assigns the adjudicators (P-65), two blind reviews compared by code, Adjudicator 3 on disputed fields, committee consensus signed by the Chair, more data back through Flows 1–2 | ✅ Built; no AI (P-49) |
-| 4 | **Outcome:** each value traced to its signature, pharmacovigilance e-mail if related, CSV export acknowledged by a mock EDC, close, re-adjudication | ✅ Built |
+| 3 | **Adjudication:** the adjudicators assigned by hand (the Data Manager by default, P-65) or by the study's rule (P-69), two blind reviews compared by code, Adjudicator 3 on disputed fields, committee consensus signed by the Chair, more data back through Flows 1–2 | ✅ Built; no AI (P-49) |
+| 4 | **Outcome:** the Chair's sign-off, each value traced to its signature, pharmacovigilance e-mail if related, CSV export acknowledged by a mock EDC, close, re-adjudication | ✅ Built |
+
+## Who uses it
+
+One sign-in, several studies (P-67). A person works in one study at a time, in the role that study gives them. The demo people are named after their roles; every password is `demo`.
+
+| Role | Does |
+|---|---|
+| **Admin** | Adds people to the tool and gives each an access level. Is in no study and sees no cases |
+| **Database Programmer** | Sets a study up: its forms (**Study forms**, the form builder), its **Study configuration** (a draft that a second Database Programmer approves, with an effective date) and its members. Sees no cases |
+| **Data Manager** | Imports AE records, fills the AE form, assigns the adjudicators, and follows every case on the **Dashboard** |
+| **Site user** | Uploads their own site's documents, checks the redactions, signs and submits, answers queries |
+| **Safety Specialist** | Signs the quality check and the narrative on every case, or sends a query to the site |
+| **CEC Coordinator** | Records the committee meeting, follows outcomes, starts a re-adjudication |
+| **Adjudicator** | Reviews assigned cases blind and signs the adjudication form. The committee **Chair** also signs the consensus and every outcome |
+
+**Access levels** (P-75), set by the Admin across the whole tool: *study manager* (may also create studies), *study editor* (works in their role) and *viewer* (reads and downloads only). Everyone has **Reports**: Excel downloads holding only what their role may see, each download recorded.
+
+The guides for testers, one per role with a one-page quick start and PDFs, are in [docs/user-guide/](docs/user-guide/README.md).
 
 ## How a case moves
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DM as Data manager
+    participant DM as Data Manager
     participant R as Runner (code)
     participant S as Site
     participant AG as Agents (Claude)
@@ -138,7 +156,10 @@ The step-by-step table, with the trigger, component and actor for each step, is 
 - An **event-sourced audit trail**: each case's only source of truth is an append-only, hash-chained `events.jsonl`. Any edited line or modified file is detected, and the state is rebuilt by replaying events.
 - **One AI gateway** with modes `off`, `replay` and `live`; nothing else in the code calls the API. Agents act only through read-only local tools. Every call is recorded with its prompt version, input hash, tokens, cost and latency, and is subject to a budget cap.
 - **Runs with AI off:** every step that needs judgement becomes a human task.
-- **Study configuration, not code:** rules, de-identification policy, document checklist, AI switches, thresholds and the narrative template live in `data/config/<STUDY>/`.
+- **Study configuration, not code:** rules, de-identification policy, document checklist, AI switches, thresholds and the narrative template live in `data/config/<STUDY>/`. In the app, the Database Programmer changes a study's flow steps, qualification rules, assignment and AI settings as versioned drafts that a second Database Programmer approves; a case keeps the version it started with ([docs/study-configuration.md](docs/study-configuration.md)).
+- **Form builder:** each study's AE, adjudication and safety assessment forms are built and published in the app; published versions never change ([docs/form-builder.md](docs/form-builder.md), [docs/adjudication-forms.md](docs/adjudication-forms.md)).
+- **Several studies, kept apart:** each study has its own cases, members and logs; a person sees only the studies they belong to.
+- **Reports:** 13 Excel reports (trackers, workflow, submissions, outcomes, queries, the audit log and user roles), filtered to what each role may see ([docs/reports.md](docs/reports.md)).
 
 ## Screenshots
 
@@ -157,16 +178,16 @@ The step-by-step table, with the trigger, component and actor for each step, is 
 
 All results are on synthetic data.
 
-**De-identification**, scored by the test kit's own harness on its synthetic corpus with OCR on:
+**De-identification**, scored by the test kit's own harness on its synthetic corpus with OCR on (re-measured 2027-01-01, `tools.deid_check`, about 30 s; gate passed):
 
 | Document type | Identifiers removed | Clinical content kept |
 |---|---|---|
 | Text PDFs (English and German) | **41 / 41** | **28 / 28** |
 | Spreadsheet (hidden sheet and column, comments, properties) | 8 / 8 | 3 / 3 |
-| Scans, image-only, rotated, mixed and mislabelled images | **100% on every variant** (reference tool: 0–40%) | 3 items scored "lost" by the harness's OCR, intact on visual check |
-| Encrypted, corrupt and unsupported files | Rejected, no output | — |
+| Scans, image-only, rotated, mixed and mislabelled images | **100% on every variant** | 3 items scored "lost" by the harness's OCR (intact on visual check when first measured) |
+| Encrypted, corrupt and unsupported files (DICOM included) | Rejected, no output | — |
 
-**Agents, live on `claude-opus-5-5`**: 5 full runs over 6 kit cases and 5 QC scenarios:
+**Agents, live on `claude-opus-5-5`** (measured 2026-11-12, not re-run since): 5 full runs over 6 kit cases and 5 QC scenarios:
 
 | | |
 |---|---|
@@ -214,10 +235,11 @@ Sign in by choosing a person; every demo person's password is `demo`, also for s
 | API key | `ANTHROPIC_API_KEY` in the environment or `.env` | Environment only, never in config or logs. `live` without a key falls back to `off` and says so |
 | Model, effort, thresholds, budget, prices | `ai:` in `study.yaml` | Pinned `claude-opus-5-5`; minimum gate confidence 0.8 |
 | Agent switches | `ai.functions` | `document_type`, `qc_suggestion`, `narrative` (`event_match` retired by P-39); `phi_detection` (AI-1) is off by default because it sends **unredacted** synthetic page images |
-| E-mail | `SMTP_*` in `.env` | `docker compose --profile mail up` starts Mailpit on http://localhost:8025 |
-| Teams (notices and the Agent; signing stays in the app) | `NOTIFY_CHANNELS=smtp,teams`, `TEAMS_WEBHOOK_URL`, and the bot's `CLIENT_ID`, `CLIENT_SECRET`, `TENANT_ID` in `.env`; `docker compose --profile teams up -d teams` | See [docs/demo-runbook.md](docs/demo-runbook.md), *Teams notices* and *The Agent in Teams* |
+| E-mail | `NOTIFY_CHANNELS=email` and `SMTP_*` (or `EMAIL_TRANSPORT=graph` / `flow`) in `.env` | `docker compose --profile mail up` starts Mailpit on http://localhost:8025 |
+| Teams (notices and the Agent; signing stays in the app) | `NOTIFY_CHANNELS=email,teams`, `TEAMS_WEBHOOK_URL`, and the bot's `CLIENT_ID`, `CLIENT_SECRET`, `TENANT_ID` in `.env`; `docker compose --profile teams up -d teams` | See [docs/demo-runbook.md](docs/demo-runbook.md), *Teams notices* and *The Agent in Teams* |
 | Upload folders | `ADJUD_UPLOAD_DIR` | One folder per case waiting for documents |
-| Study rules and policies | `data/config/DEMO01/*.yaml` | Eligibility, de-identification policy, document checklist, forbidden narrative wording |
+| Study rules and policies | `data/config/<STUDY>/*.yaml` | Eligibility, de-identification policy, document checklist, forbidden narrative wording. The app's **Study configuration** versions these per study |
+| Every setting's name | `.env.example` | Names only; never commit values |
 
 ## Architecture
 
@@ -252,10 +274,10 @@ flowchart TB
 ```
 
 - **No database, no queue.** Each case is a folder. A case's state is replayed from its events and *is* the work queue; `case.json` is only a cache that `tools.rebuild_state` reproduces exactly. Files are written first (temp file and atomic rename), then the event that references them by path and SHA-256. Nothing is ever overwritten.
-- **Two writers, one interface.** The UI (human actions) and the runner (automatic steps) both write through `CaseStore`, which locks the case, validates the transition and chains the hash. The store is an interface, so a database can replace it.
+- **Several writers, one interface.** The web app (human actions), the runner (automatic steps) and the Agent in Teams (unsigned steps, as the person it acts for) all write through `CaseStore`, which locks the case, validates the transition and chains the hash. The store is an interface, so a database can replace it.
 - **A stable boundary between flows.** Each flow reads only the hashed manifest written by the one before it.
 
-The production target in [docs/spec.md](docs/spec.md) §8 is FastAPI, PostgreSQL, object storage with immutability locks, a job queue, Entra ID and an isolated de-identification worker. It keeps the same workflow table, gateway and gate contracts.
+The target for the working model is [docs/architecture.md](docs/architecture.md) (AWS, Postgres, S3, Entra ID; not built). It keeps the same workflow table, gateway and gate contracts. What stands between this demo and production: [docs/testing/production-readiness.md](docs/testing/production-readiness.md).
 
 ## Repository layout
 
@@ -268,8 +290,12 @@ adjud/              application package
   documents.py review.py upload_folder.py handoff.py
   qc.py flow2.py dossier.py          Flow 2
   ai/               gateway, tools, gates, functions, versioned prompts
-  runner.py mailer.py notify.py
-web/                React web app, served by adjud/api
+  flow3.py flow4.py                  Flows 3 and 4 (no AI)
+  api/              the web app's API (FastAPI), one routes module per area
+  studies.py study_config.py form_store.py reports.py dashboard.py
+  agent/ teams_app/ the Agent in Teams: role tools, PHI gate, the bot
+  runner.py notifier.py message.py   the background loop and every notice
+web/                React web app (Vite, TypeScript, Mantine), served by adjud/api
 tools/              reset_demo, verify_log, rebuild_state, deid_check, run_corpus,
                     ai_eval, make_flow2_fixtures, simulate_ai, drive_cases
 tests/              our test suite (deterministic, never calls the API)
@@ -281,18 +307,20 @@ docs/               process, build plan, specifications, UI design
 ## Development
 
 ```bash
-uv run pytest                                                          # our tests
+uv run pytest                                                          # our tests (browser tests need web/dist)
 uv run python -m pytest -p tests.kit_plugin data/flow1-testkit/tests   # 53 acceptance tests
 uv run ruff check . && uv run ruff format --check .                   # lint and format
+(cd web && npm run typecheck)                                          # the web app's types
 uv run python -m tools.verify_log                                      # check every hash chain and file
-uv run python -m tools.deid_check                                      # de-identification metrics (~45 s)
-uv run --env-file .env python -m tools.ai_eval --runs 5                # live agent evaluation (real API calls)
+uv run python -m tools.rebuild_state --check                           # case.json matches the events
+uv run python -m tools.deid_check                                      # de-identification metrics (~30 s)
 uv run python -m tools.ai_eval --mode replay                           # free dry run on recorded answers
+uv run --env-file .env python -m tools.ai_eval --runs 5                # live agent evaluation (real API calls: ask first)
 ```
 
 - **Tests are deterministic:** seeded fake data, an injected clock, and recorded AI answers.
 - **The test kit in `data/flow1-testkit/` is the acceptance test.** It is never edited to make a test pass.
-- **Conventions for contributors and coding agents** are in [AGENTS.md](AGENTS.md).
+- **Conventions for contributors and coding agents** are in [AGENTS.md](AGENTS.md). `git config core.hooksPath .githooks` turns on the pre-commit hook (lint, format, tests); CI runs the same checks on every push.
 
 ## Documentation
 
@@ -303,13 +331,18 @@ uv run python -m tools.ai_eval --mode replay                           # free dr
 | [docs/mvp-spec.md](docs/mvp-spec.md) | Storage design, Flow 2 states, AI rules |
 | [docs/spec.md](docs/spec.md) | Full module specification (Flows 1–4), requirements and production architecture |
 | [docs/ui-design-plan.md](docs/ui-design-plan.md) | Visual system and copy rules |
+| [docs/user-guide/](docs/user-guide/README.md) | Guides and quick starts for every role, the UAT test script |
+| [docs/demo-runbook.md](docs/demo-runbook.md) | Running the demo: settings, start, click path, rough edges |
+| [docs/study-configuration.md](docs/study-configuration.md), [docs/form-builder.md](docs/form-builder.md), [docs/reports.md](docs/reports.md) | Study configuration versions, the form builder, the reports |
+| [docs/architecture.md](docs/architecture.md) | The target architecture for the working model on AWS (not built) |
+| [docs/testing/](docs/testing/) | Release checklist, production readiness, QA reports |
 
 ## Compliance and privacy
 
 This repository demonstrates mechanics, not a validated system.
 
 - **Audit trail and signatures:** the hash-chained audit trail and the signing step model what Part 11 / Annex 11 require, but are not validated against them.
-- **Roles:** blinding and roles are shown in the UI, not enforced.
+- **Roles:** every API request is checked against the person's role and study, but the sign-in is a demo (anyone can choose anyone, one shared password), so nothing stops a person from signing in as someone else.
 - **Before real data:** the system would need IT and privacy review, a restricted production setup, provider data-processing terms, and validation.
 - **AI-1** sends unredacted page images to the AI provider. It is for synthetic data only and never replaces the rule-based detectors.
 

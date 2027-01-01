@@ -45,7 +45,7 @@ Person ─► LibreChat: login, one assistant, starter buttons, slash actions
 
 | The chat does | The chat never does |
 |---|---|
-| Lists each person's tasks, for their role and site only | Sign, submit, pass a Quality Check, send a query, approve a narrative: these stay in the app behind a password ([ADR 0001](adr/0001-ai-is-decision-support-at-quality-check.md)) |
+| Lists each person's tasks, for their role and site only | Sign, submit, pass a Quality Check, send a query, approve a narrative: these stay in the app behind a password ([ADR 0001](../adr/0001-ai-is-decision-support-at-quality-check.md)) |
 | Explains a case's status, what's next and who it waits for | Show another site's cases |
 | Summarises the AI Suggestion and the checks | Read or send anything from the original, unredacted documents |
 | Runs the import (a data-manager click today, no medical judgement) | Make a decision of any kind |

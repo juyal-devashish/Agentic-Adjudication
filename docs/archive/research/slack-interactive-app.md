@@ -18,7 +18,7 @@ Can a Slack app (Bolt for Python) become the main interface for the adjudication
 
 ## Our constraints
 
-- Today `adjud/slack.py` only posts notifications through an incoming webhook ([ADR 0002](../adr/0002-slack-runs-alongside-email-until-reliable.md)).
+- Today `adjud/slack.py` only posts notifications through an incoming webhook ([ADR 0002](../../adr/0002-slack-runs-alongside-email-until-reliable.md)).
 - **No clinical content may leave the app into Slack.** `.scratch/slack-workflow/ui-inventory.md` lists the actions; many show the AE term, onset, documents, AI findings, the narrative or adjudication answers.
 - **Every medical decision stays a person's signed action.** Several actions are e-signatures: the person re-enters their password, and the signature is recorded in the case log.
 - **Tests never hit the network.**

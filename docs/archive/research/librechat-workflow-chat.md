@@ -20,7 +20,7 @@ Nothing here has been run. It is a reading of docs and source. The time estimate
 
 Signing stays human only if the MCP server simply has no signing tools and returns deep links to the Streamlit sign pages.
 
-**The chat would mostly report status and navigate, not trigger steps.** Our transition table ([`adjud/workflow.py`](../../adjud/workflow.py) `TRANSITIONS`) leaves little for a chat to trigger:
+**The chat would mostly report status and navigate, not trigger steps.** Our transition table ([`adjud/workflow.py`](../../../adjud/workflow.py) `TRANSITIONS`) leaves little for a chat to trigger:
 - The runner already drives every automatic state, including `qc.started`, `qc.passed`, `dossier.built` and `narrative.approved`.
 - Most remaining human transitions are signatures (`submission.signed`, `qc.signed_pass`, `narrative.signed`, `query.opened` after review) or need a visual UI (`documents.uploaded`, `redactions.changed`).
 - The few human, non-signature writes a chat could reasonably do are `document.labelled` (the site corrects a document type), `document.deleted`, `case.flagged` and possibly `case.withdrawn`. Withdrawal is a business decision, so it would need a plan decision.

@@ -61,7 +61,7 @@ Stack: Python 3.12, a web app (P-61: React + Vite + TypeScript + Mantine in `web
 **Data and privacy**
 - **Synthetic data only.** Never add, request or process real patient data. The UI keeps its permanent "Synthetic data only" banner.
 - AI-1 (AI finds PHI on scans and images) sends **unredacted** page images to the provider, so it runs only on synthetic data and never as a replacement for the rule-based detectors. Real data would need IT input and a restricted production setup.
-- Don't claim the MVP is validated or Part 11 / Annex 11 compliant. It demonstrates the mechanics only. Blinding and roles are shown, not enforced; say so where it matters.
+- Don't claim the MVP is validated or Part 11 / Annex 11 compliant. It demonstrates the mechanics only. Roles and blinding are checked by the API on every request, but the demo sign-in lets anyone sign in as anyone; say so where it matters.
 
 **Tests**
 - Tests must be deterministic: seeded Faker/RNG, fixed or injected clock, stored AI outputs. **Tests never call the Claude API.**
