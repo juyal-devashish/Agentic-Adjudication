@@ -222,6 +222,14 @@ def publish_generic(paths: DataPaths) -> None:
     assert r.status_code == 200, r.text
 
 
+def test_a_case_without_a_published_form_names_who_publishes_one(demo):
+    """D-06: the Database Programmer builds and publishes the study's forms (P-74, P-75);
+    the Study Administrator is a retired role."""
+    page = client(demo, "dm.dana").get(f"/api/cases/{CID}/ae-form").json()
+    assert not page["available"]
+    assert "Database Programmer" in page["text"] and "Administrator" not in page["text"]
+
+
 def test_a_case_shows_the_form_filled_from_its_data_and_keeps_its_version(demo):
     publish_generic(demo)
     dm = client(demo, "dm.dana")

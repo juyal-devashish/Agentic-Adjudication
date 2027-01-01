@@ -241,8 +241,8 @@ def ae_form(cid: CaseId, me: Reader, svc: Svc) -> dict[str, Any]:
     cf = case_form(svc.store, store(svc), cid, data)
     if cf is None:
         return {"available": False,
-                "text": f"Study {svc.study} has no published AE form yet. The Study "
-                        "Administrator builds and publishes it."}  # fmt: skip
+                "text": f"Study {svc.study} has no published AE form yet. The Database "
+                        "Programmer builds and publishes it under Study forms."}  # fmt: skip
     state = svc.store.state(cid).state
     return {
         "available": True,
