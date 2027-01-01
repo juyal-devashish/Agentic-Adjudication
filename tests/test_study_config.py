@@ -203,3 +203,25 @@ def test_the_default_ai_switch_follows_the_mode_the_server_runs(monkeypatch):
     assert defaults(ROOT / "data" / "config", "DEMO01").ai.enabled is False  # study.yaml: off
     monkeypatch.setenv("ADJUD_AI_MODE", "replay")
     assert defaults(ROOT / "data" / "config", "DEMO01").ai.enabled is True
+
+
+def test_an_adjudication_required_rule_can_test_a_code_list_of_the_study():
+    """The set-up screen offers the qualification's code lists to the "adjudication
+    required?" rules, and flow3 evaluates them with those lists, so saving one works (QA F-007)."""
+    cfg = StudyConfig.model_validate({
+        "qualification": {"lists": {"fatal_pts": ["90000101"]},
+                          "rules": [{"id": "q", "field": "serious", "equals": "Y"}]},
+        "flow": {"required_rules": [{"id": "r", "field": "pt_code", "in_list": "fatal_pts"}]},
+    })  # fmt: skip
+    assert cfg.flow.required_rules[0]["in_list"] == "fatal_pts"
+    with pytest.raises(ValueError, match="unknown list"):
+        StudyConfig.model_validate(
+            {"flow": {"required_rules": [{"id": "r", "field": "pt_code", "in_list": "nope"}]}}
+        )
+
+
+def test_a_list_rule_given_codes_instead_of_a_list_name_is_refused_not_a_crash():
+    with pytest.raises(ValueError, match="name of a code list"):
+        StudyConfig.model_validate(
+            {"flow": {"required_rules": [{"id": "r", "field": "pt_code", "in_list": ["1", "2"]}]}}
+        )

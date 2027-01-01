@@ -122,12 +122,7 @@ class Flow(_Model):
         for s in self.steps:
             if s.key in ALWAYS_ON and not s.on:
                 raise ValueError(f"{STEP_WORDS[s.key]} cannot be switched off. {ALWAYS_ON[s.key]}")
-        if self.required_rules:
-            try:
-                rules.evaluate({self.required_match: self.required_rules}, {})
-            except rules.RuleError as exc:
-                raise ValueError(str(exc)) from exc
-        return self
+        return self  # the rules are checked with the study's code lists (StudyConfig)
 
     def step(self, key: StepKey) -> Step:
         return next(s for s in self.steps if s.key == key)
@@ -275,6 +270,18 @@ class StudyConfig(_Model):
     assignment: Assignment = Field(default_factory=Assignment)
     ai: AiGovernance = Field(default_factory=AiGovernance)
     edc: EdcIntegration = Field(default_factory=EdcIntegration)
+
+    @model_validator(mode="after")
+    def _required_rules(self) -> StudyConfig:
+        """The "adjudication required?" rules, with the code lists flow3 evaluates them with."""
+        f = self.flow
+        if f.required_rules:
+            try:  # structure only, as for the qualification
+                rules.evaluate({f.required_match: f.required_rules,
+                                "lists": self.qualification.lists}, {})  # fmt: skip
+            except rules.RuleError as exc:
+                raise ValueError(str(exc)) from exc
+        return self
 
 
 def defaults(config_dir: Path, study: str) -> StudyConfig:

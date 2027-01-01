@@ -63,6 +63,8 @@ def _leaf(node: dict[str, Any], ctx: dict[str, Any], lists: dict[str, list]) -> 
         "passed": False,
         "reason": "",
     }
+    if op in ("in_list", "not_in_list") and not isinstance(expected, str):
+        raise RuleError(f"rule {node.get('id')!r}: {op} needs the name of a code list")
     if op in ("in_list", "not_in_list") and expected not in lists:
         raise RuleError(f"rule {node.get('id')!r}: unknown list {expected!r}")
 
