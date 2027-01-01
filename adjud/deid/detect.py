@@ -226,11 +226,34 @@ def _parse_value(
     return pos + m.start(), pos + m.start() + len(value)
 
 
+def _readings(value: str) -> list[date]:
+    """The dates a numeric value can be: day/month and month/day both, when both are valid."""
+    out = []
+    m = re.fullmatch(r"(\d{1,2})[./,](\d{1,2})[./,](\d{4})", value)
+    parts = [(m[3], m[2], m[1]), (m[3], m[1], m[2])] if m else []
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", value)
+    parts += [(m[1], m[2], m[3])] if m else []
+    for y, mo, d in parts:
+        try:
+            out.append(date(int(y), int(mo), int(d)))
+        except ValueError:
+            pass
+    return out
+
+
 def _plausible_dob(value: str, min_age_years: int) -> bool:
-    years = re.findall(r"\d{4}", value.replace(" ", ""))
+    """A DOB only if the person would be at least `min_age_years` old today; a value that can
+    be read two ways counts if either reading is old enough."""
+    compact = value.replace(" ", "")
+    today = date.today()
+    readings = _readings(compact)
+    if readings:
+        return any((today.year - d.year) - ((today.month, today.day) < (d.month, d.day))
+                   >= min_age_years for d in readings)  # fmt: skip
+    years = re.findall(r"\d{4}", compact)
     if not years:
         return True  # 2-digit years: cannot tell, keep it as a DOB
-    return int(years[-1]) <= date.today().year - min_age_years
+    return int(years[-1]) <= today.year - min_age_years
 
 
 def detect_labels(unit: TextUnit, policy: Policy) -> list[Finding]:

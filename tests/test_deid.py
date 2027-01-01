@@ -227,6 +227,25 @@ def test_recent_date_after_a_birth_label_is_not_a_date_of_birth():
     assert recent in redacted(f"geb. {recent} aufgenommen")
 
 
+class _NewYear2027(date):
+    @classmethod
+    def today(cls) -> date:  # the kit's D13 on 1 Jan 2027 (QA F-008)
+        return date(2027, 1, 1)
+
+
+def test_a_date_under_a_year_ago_after_a_birth_label_is_not_a_date_of_birth(monkeypatch):
+    """dob_min_age_years: 1 means the person would be at least a year old, so the kit's
+    admission date 08.01.2026 next to "geb." stays on 1 Jan 2027; older dates are DOBs."""
+    import adjud.deid.detect as detect_mod
+
+    monkeypatch.setattr(detect_mod, "date", _NewYear2027)
+    assert "08.01.2026" in redacted("geb. 08.01.2026 aufgenommen")
+    assert "2026-01-08" in redacted("geb. 2026-01-08 aufgenommen")
+    assert "31.12.2025" not in redacted("geb. 31.12.2025 aufgenommen")
+    assert "12.05.1957" not in redacted("geb. 12.05.1957 aufgenommen")
+    assert "12/31/2025" not in redacted("DOB: 12/31/2025")  # month first, the only reading
+
+
 def test_a_word_followed_by_a_colon_is_a_label_not_a_name():
     assert redacted("Patient:\tDOS:\nMRN:") == "Patient:\tDOS:\nMRN:"
     assert "ROBERTS" not in redacted("Patient:\tROBERTS, Philip\tTel: 01632 960001")
