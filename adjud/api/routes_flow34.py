@@ -43,9 +43,11 @@ def _assigner(case_id: str, me: Me, svc: Svc) -> SessionPerson:
 
 
 def _assignments_reader(case_id: str, me: Me, svc: Svc) -> SessionPerson:
-    if me["role"] == "cec_coordinator" or me["role"] in svc.flow3.assigners(case_id):
+    allowed = (*svc.flow3.assigners(case_id), "cec_coordinator")
+    if me["role"] in allowed:
         return me
-    raise HTTPException(403, "This step is for the Data Manager or the CEC Coordinator.")
+    who = " or the ".join(wording.ROLE_NAMES.get(r, r) for r in allowed)
+    raise HTTPException(403, f"This step is for the {who}.")
 
 
 Assigner = Annotated[SessionPerson, Depends(_assigner)]
@@ -355,8 +357,7 @@ def _committee_member(me: Me, svc: Svc) -> SessionPerson:
     if me["role"] == "cec_coordinator" or (me["role"] == "adjudicator"
                                            and me["id"] == svc.flow3.chair()):  # fmt: skip
         return me
-    chair = _names(svc).get(svc.flow3.chair() or "", "its Chair")
-    raise HTTPException(403, f"The committee's consensus is signed by its Chair, {chair}.")
+    raise HTTPException(403, "This step is for the CEC Coordinator or the committee's Chair.")
 
 
 Member = Annotated[SessionPerson, Depends(_committee_member)]
@@ -426,9 +427,12 @@ class Meeting(BaseModel):
 
 @router.post("/cases/{case_id}/committee/meeting")
 def record_meeting(cid: CaseId, body: Meeting, me: Coordinator, svc: Svc) -> dict[str, str]:
-    svc.flow3.record_meeting(cid, me["id"], held_on=body.held_on, attendees=body.attendees,
-                             summary=body.summary, decisions=body.decisions)  # fmt: skip
-    return {"text": "Meeting recorded. The Chair is asked to sign."}
+    met = svc.flow3.record_meeting(cid, me["id"], held_on=body.held_on, attendees=body.attendees,
+                                   summary=body.summary, decisions=body.decisions)  # fmt: skip
+    if met:
+        return {"text": "Meeting recorded. The Chair is asked to sign."}
+    return {"text": "Meeting recorded without a quorum, so the Chair is not asked to sign. "
+                    "A quorum needs enough adjudicators, the Chair among them."}  # fmt: skip
 
 
 @router.post("/cases/{case_id}/committee/more-data")

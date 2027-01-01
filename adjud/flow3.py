@@ -992,8 +992,9 @@ class Flow3:
 
     def record_meeting(self, case_id: str, coordinator_id: str, *, held_on: str,
                        attendees: list[str], summary: str,
-                       decisions: dict[str, Any]) -> None:  # fmt: skip
-        """The meeting is held outside the tool and recorded here (ADJ-10, Q-14)."""
+                       decisions: dict[str, Any]) -> bool:  # fmt: skip
+        """The meeting is held outside the tool and recorded here (ADJ-10, Q-14). True when
+        it had a quorum, so the Chair is asked to sign."""
         self._user(coordinator_id, "cec_coordinator")
         if self._state(case_id) != State.CEC_MEETING:
             raise Flow3Refused("the case is not waiting for the committee")
@@ -1024,6 +1025,7 @@ class Flow3:
                      "quorum_met": meeting["quorum_met"]})  # fmt: skip
         if meeting["quorum_met"]:
             self._notify(case_id, f"user:{self.chair()}", "consensus_to_sign", coordinator_id)
+        return meeting["quorum_met"]
 
     def sign_consensus(self, case_id: str, user_id: str, password: str, *,
                        shown: dict[str, Any] | None) -> None:  # fmt: skip

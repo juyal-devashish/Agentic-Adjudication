@@ -181,3 +181,44 @@ def test_the_status_line_follows_the_adjudicators_own_review(reviewing):  # noqa
     }
     for uid, line in expected.items():
         assert client(runner.paths, uid).get(f"/api/cases/{cid}").json()["next"] == line, uid
+
+
+def test_a_meeting_below_quorum_is_recorded_and_the_chair_is_not_told_to_sign(reviewing):  # noqa: F811
+    """F-003: without a quorum the Chair is not asked (P-48), and the reply says so."""
+    runner, store, cid = reviewing
+    to_committee(runner, store, cid)
+    coord = client(runner.paths, "cec.sofia")
+    meeting = {"held_on": "2026-11-18", "attendees": ["adj.okafor"], "summary": "Too few.",
+               "decisions": {"mi_type": "type_1"}}  # fmt: skip
+    few = coord.post(f"/api/cases/{cid}/committee/meeting", json=meeting)
+    assert few.status_code == 200
+    assert "The Chair is asked to sign" not in few.json()["text"]
+    assert "quorum" in few.json()["text"]
+    members = [m["value"] for m in coord.get(f"/api/cases/{cid}/committee").json()["members"]]
+    full = coord.post(f"/api/cases/{cid}/committee/meeting",
+                      json={**meeting, "attendees": members})  # fmt: skip
+    assert full.json()["text"] == "Meeting recorded. The Chair is asked to sign."
+
+
+def test_a_committee_refusal_names_the_roles_not_the_chair(reviewing):  # noqa: F811
+    """F-012: whoever is refused is not told who chairs the committee."""
+    runner, store, cid = reviewing
+    to_committee(runner, store, cid)
+    for who in ("site101.coord", "adj.lindqvist"):
+        r = client(runner.paths, who).get(f"/api/cases/{cid}/committee")
+        assert r.status_code in (403, 404)
+        if r.status_code == 403:
+            detail = r.json()["detail"]
+            assert USERS["adj.okafor"]["name"] not in detail, detail
+            assert detail == "This step is for the CEC Coordinator or the committee's Chair."
+
+
+def test_the_assignments_refusal_names_who_assigns_in_this_study(reviewing, monkeypatch):  # noqa: F811
+    """C-09: where the Safety Specialist assigns, the Data Manager is not told it is theirs."""
+    from adjud.flow3 import Flow3
+
+    runner, store, cid = reviewing
+    monkeypatch.setattr(Flow3, "assigners", lambda self, case_id=None: ("safety_specialist",))
+    r = client(runner.paths, "dm.dana").get(f"/api/cases/{cid}/assignments")
+    assert r.status_code == 403
+    assert r.json()["detail"] == "This step is for the Safety Specialist or the CEC Coordinator."
