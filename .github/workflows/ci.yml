@@ -1,0 +1,53 @@
+# Lint, types, the test suite and the fast part of the Flow 1 kit, on every push and pull
+# request. No secrets: the tests never call the Claude API, send e-mail or reach Teams.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ADJUD_AI_MODE: "off"
+      ADJUD_AGENT_MODE: "off"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tesseract (English and German)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: |
+          uv sync --frozen
+          uv run playwright install --with-deps chromium
+          (cd web && npm ci --no-audit --no-fund)
+
+      - name: Lint and format
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Web app (types and build; the browser tests use web/dist)
+        run: cd web && npm run typecheck && npm run build
+
+      - name: Tests
+        run: uv run pytest
+
+      - name: Flow 1 kit, fast subset
+        run: uv run python -m pytest -p tests.kit_plugin data/flow1-testkit/tests -m "not ocr and not slow"
