@@ -58,7 +58,7 @@ I checked the Microsoft sources listed in section 6 on **15 Dec 2026**.
 |---|---|---|
 | 1 | Allow the **Workflows** app in the Teams admin center and Power Automate for the project accounts, and confirm no DLP policy blocks the Teams and Office 365 Outlook connectors | Delivers Teams notices without a custom app. Both connectors are Standard, so no premium licence is needed |
 | 2 | A **Teams team or channel** for the project. For production: permission to post to users' chats with the Flow bot | Somewhere to deliver the cards. Chats keep each person's links private to them |
-| 3 | A **shared mailbox**, e.g. `adjudication-notices@tech-observer.com` | Notices come from one project address, not a person. No licence is needed up to 50 GB |
+| 3 | A **shared mailbox**, e.g. `adjudication-notices@example.com` | Notices come from one project address, not a person. No licence is needed up to 50 GB |
 | 4 | An **app registration** in Entra ID (tenant ID, client ID, and a client secret or certificate, sent outside e-mail) that may send mail **only as that shared mailbox**: Exchange Online *RBAC for Applications* (`New-ServicePrincipal`, a management scope on the mailbox, `New-ManagementRoleAssignment -Role "Application Mail.Send"`) | Graph `sendMail` for production. Microsoft calls Application Access Policies legacy. Mail.Send must **not** also be granted tenant-wide in Entra, because the two grants combine and the mailbox limit stops working |
 | 5 | Optional: limit the flows to "Any user in my tenant" or "Specific users", with the app's service principal allowed | Without this, the flow URL is the only protection. With it, the app signs in with item 4's registration |
 | 6 | Later, for the Teams assistant: approve a **custom Teams app** and an **Azure Bot** resource | Conversations with the assistant in Teams (done for the demo, 22 Dec 2026, with a Teams-managed app). Not needed for notices |
@@ -166,7 +166,7 @@ All checked on 15 Dec 2026.
 >
 > 1. Allow the Workflows app in Teams and Power Automate for the project accounts, and check that no DLP policy blocks the Teams and Outlook connectors.
 > 2. A Teams channel for the project.
-> 3. A shared mailbox, e.g. adjudication-notices@tech-observer.com, to send from.
+> 3. A shared mailbox, e.g. adjudication-notices@example.com, to send from.
 > 4. An Entra app registration that may send mail only as that shared mailbox (Graph Mail.Send, limited with Exchange RBAC for Applications), with its tenant ID, client ID and secret shared outside e-mail.
 > 5. Later, for the assistant in Teams: approval of a custom Teams app with a bot.
 >
