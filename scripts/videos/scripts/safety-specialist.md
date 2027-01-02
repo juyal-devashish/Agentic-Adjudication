@@ -70,6 +70,5 @@ Signed in as: Safety Specialist.
 | Written | Spoken |
 |---|---|
 | .xlsx | dot X L S X |
-| AI | AI |
 | Download .xlsx | Download, dot X L S X |
 | EDC | E D C |

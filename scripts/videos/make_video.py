@@ -1,15 +1,15 @@
 """Make a role's training video from the synthetic demo (recorded AI answers, no API calls).
 
-    uv run python -m scripts.videos.make_video committee-chair   # one role
-    uv run python -m scripts.videos.make_video all               # every role
-    uv run python -m scripts.videos.make_video --scripts         # only the written scripts
-    uv run python -m scripts.videos.make_video --samples         # voices and abbreviations
+    uv run --group videos python -m scripts.videos.make_video committee-chair   # one role
+    uv run --group videos python -m scripts.videos.make_video all               # every role
+    uv run --group videos python -m scripts.videos.make_video --scripts         # scripts only
+    uv run --group videos python -m scripts.videos.make_video --samples         # voices
 
 Each run builds its own demo folder and app on a spare port (never ./data), stages the
 steps before the role's own, records the role's scenes in a fixed 1440x900 window, speaks
-the narration with macOS `say`, and joins it all with ffmpeg: the captions in a band below
-the app. The MP4 and its working files go to --out (default ~/Movies/Adjudication training
-videos, outside git); the written script and the checklist go to scripts/videos/.
+the narration with Kokoro, and joins it all with ffmpeg: the captions in a band below the
+app. The MP4 goes to --out (default docs/user-guide/videos/, committed; its working files
+there are not); the written script and the checklist go to scripts/videos/.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from scripts.videos.roles import ROLES, Role
 from scripts.videos.stage import REPO, Demo
 
 HERE = Path(__file__).resolve().parent
-OUT = Path.home() / "Movies" / "Adjudication training videos"
+OUT = REPO / "docs" / "user-guide" / "videos"
 MAX_SECONDS, MIN_SECONDS = 180, 60
 
 
@@ -61,7 +61,7 @@ def written(role: Role) -> str:
     )
     if spelled:
         out += ["## How abbreviations are spoken", "", "| Written | Spoken |", "|---|---|"]
-        out += [f"| {w} | {speech.table()[w].strip()} |" for w in spelled]
+        out += [f"| {w} | {speech.SPOKEN[w].strip()} |" for w in spelled]
         out.append("")
     return "\n".join(out)
 
@@ -136,17 +136,10 @@ def check(role: Role, takes: list[Take], offset: float, mp4: Path, work: Path) -
     ).stdout.strip()
     ok = "machine-checked, passed"
     fail = "machine-checked, **FAILED**"
-    if speech.engine == "kokoro":
-        tone = (
-            f"Voice *{speech.voice()}* (a neural voice, run locally), speed "
-            f"{speech.KOKORO_SPEED}, about 155 words a minute"
-        )
-    else:
-        tone = (
-            f"Voice *{speech.voice()}* (the most natural one installed; a Premium or Enhanced "
-            f"voice is picked up automatically once downloaded), {speech.RATE} words a minute "
-            "(slower than the default of about 180)"
-        )
+    tone = (
+        f"Voice *{speech.voice()}* (a neural voice, run locally), speed {speech.SPEED}, "
+        "about 155 words a minute"
+    )
     rows = [
         (
             "Presentation tone, not monotone",
@@ -156,29 +149,17 @@ def check(role: Role, takes: list[Take], offset: float, mp4: Path, work: Path) -
         (
             "Abbreviations read letter by letter",
             "Spoken as: "
-            + (", ".join(f'{w} as "{speech.table()[w].strip()}"' for w in spelled) or "none used")
+            + (", ".join(f'{w} as "{speech.SPOKEN[w].strip()}"' for w in spelled) or "none used")
             + ". No all-capital or letters-and-digits word is "
-            "left for the voice to guess (0 found). Listen to "
-            + (
-                "`pronunciation - Kokoro.aiff`"
-                if speech.engine == "kokoro"
-                else "`pronunciation.aiff`"
-            )
-            + " in the "
-            "output folder to confirm each.",
+            "left for the voice to guess (0 found). Listen to `pronunciation.aiff` "
+            "(`--samples`) to confirm each.",
             f"{ok}; needs ear",
         ),
         (
             "A clear pause after every sentence",
             f"{speech.PAUSE_MS} ms of silence after each of the {sentences} sentences (inside a "
-            "caption: "
-            + (
-                "silence added between sentences"
-                if speech.engine == "kokoro"
-                else f"`[[slnc {speech.PAUSE_MS}]]`"
-            )
-            + "). Shortest gap measured between captions: "
-            f"{min(gaps):.2f} s.",
+            "caption: silence added between sentences). Shortest gap measured between "
+            f"captions: {min(gaps):.2f} s.",
             ok if min(gaps) >= speech.PAUSE_MS / 1000 - 0.02 else fail,
         ),
         (
@@ -261,26 +242,18 @@ def samples(out: Path) -> None:
     """One sentence in three voices, and every abbreviation in a sentence, to listen to."""
     out.mkdir(parents=True, exist_ok=True)
     line = "Open the AE form, check each value, and click Submit the AE form."
-    if speech.engine == "kokoro":
-        for v in [speech.KOKORO_VOICE, "bf_emma", "am_michael"]:
-            speech.render(line, out / f"voice - Kokoro {v}.aiff", voice_name=v)
-    else:
-        have = speech.installed()
-        for prefix in [speech.voice(), "Daniel", "Karen"]:
-            v = next((n for n in have if n.startswith(prefix)), None)
-            if v:
-                speech.render(line, out / f"voice - {v}.aiff", voice_name=v)
+    for v in [speech.VOICE, "bf_emma", "am_michael"]:
+        speech.render(line, out / f"voice - Kokoro {v}.aiff", voice_name=v)
     missing = [w for w in speech.SPOKEN if not any(w in s for s in PRONUNCIATION)]
     if missing:
         raise SystemExit(f"add a sentence for {missing} to PRONUNCIATION")
-    name = "pronunciation - Kokoro" if speech.engine == "kokoro" else "pronunciation"
-    speech.render(" ".join(PRONUNCIATION), out / f"{name}.aiff")
-    (out / f"{name}.txt").write_text(
+    speech.render(" ".join(PRONUNCIATION), out / "pronunciation.aiff")
+    (out / "pronunciation.txt").write_text(
         "What pronunciation.aiff says, in order (written, then as given to the voice):\n\n"
         + "\n".join(f"{s}\n    {speech.spoken(s)}" for s in PRONUNCIATION)
         + "\n"
     )
-    print(f"voice samples and {name}.aiff in {out}")
+    print(f"voice samples and pronunciation.aiff in {out}")
 
 
 def main() -> None:
@@ -293,14 +266,7 @@ def main() -> None:
     p.add_argument("--scripts", action="store_true", help="only write the narration scripts")
     p.add_argument("--samples", action="store_true", help="voice and pronunciation samples")
     p.add_argument("--keep", action="store_true", help="keep the working files")
-    p.add_argument(
-        "--voice",
-        choices=speech.ENGINES,
-        default="kokoro",
-        help="kokoro (a local neural voice, the default; see README.md) or say (macOS)",
-    )
     a = p.parse_args()
-    speech.engine = a.voice
     if a.samples:
         samples(a.out)
     names = list(ROLES) if a.roles == ["all"] else a.roles

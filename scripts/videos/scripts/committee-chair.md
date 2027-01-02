@@ -62,7 +62,6 @@ Signed in as: Adjudicator A.
 | Written | Spoken |
 |---|---|
 | .xlsx | dot X L S X |
-| Adjudicator A | Adjudicator A |
 | CEC | C E C |
 | Download .xlsx | Download, dot X L S X |
 | EDC | E D C |
