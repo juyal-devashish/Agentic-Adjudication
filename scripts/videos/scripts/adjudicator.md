@@ -63,5 +63,5 @@ Signed in as: Adjudicator B.
 | Written | Spoken |
 |---|---|
 | .xlsx | dot X L S X |
-| AE | ay E |
+| AE | AE |
 | Download .xlsx | Download, dot X L S X |
