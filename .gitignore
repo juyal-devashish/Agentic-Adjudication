@@ -37,3 +37,8 @@ docs/requirements/*.xlsx
 # Local leftovers of the removed tester builds (uv binaries, zips), never committed
 packaging/local/
 packaging/docker/dist/
+
+# The training videos are committed in docs/user-guide/videos/; their working files and voice samples are not
+docs/user-guide/videos/.work/
+docs/user-guide/videos/*.aiff
+docs/user-guide/videos/pronunciation.txt
