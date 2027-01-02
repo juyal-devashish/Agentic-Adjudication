@@ -85,9 +85,10 @@ class Checklist:
         """The type named by the document's title: the first title line (mostly capitals,
         as clinical letters print them) holding a keyword, as a whole word. Body text is
         not used, so "Catheter Laboratory" in a letterhead or "the ECG showed" in a
-        summary do not decide the type. Spreadsheets have no title; all text counts."""
-        lines = [first_page] if spreadsheet else [ln for ln in first_page.splitlines()
-                                                    if _is_title(ln)]  # fmt: skip
+        summary do not decide the type. Consecutive title lines are read as one title, so a
+        title wrapped or split by OCR ("SUMMARY" / "LETTER TO GP") still names its type.
+        Spreadsheets have no title; all text counts."""
+        lines = [first_page] if spreadsheet else _titles(first_page)
         for line in lines:
             hits = [
                 (m.start(), type_)
@@ -102,6 +103,17 @@ class Checklist:
             if hits:
                 return min(hits)[1]
         return None
+
+
+def _titles(text: str) -> list[str]:
+    """Each run of consecutive title lines, joined into one line."""
+    runs: list[list[str]] = [[]]
+    for ln in text.splitlines():
+        if _is_title(ln):
+            runs[-1].append(ln.strip())
+        elif runs[-1]:
+            runs.append([])
+    return [" ".join(run) for run in runs if run]
 
 
 def _is_title(line: str) -> bool:

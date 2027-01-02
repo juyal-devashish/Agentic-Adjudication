@@ -221,7 +221,7 @@ Outside Docker, `.env` is not read by itself: to use it, run `uv run --env-file 
 
 - Sign in by choosing a person; every password is `demo`, also for signatures. What to click, role by role, is in the one-page quick starts in [docs/user-guide/](docs/user-guide/README.md).
 - After the reset, the Data Manager's Tasks page shows "1 AE file waiting to be imported". Import it from *AE import*, or wait: about 5 minutes after it starts, the runner imports it and the Cases page lists DEMO01-0001 to DEMO01-0003.
-- AI is off by default, so no case shows an AI Suggestion. To see the recorded answers without an API key, set `ADJUD_AI_MODE=replay` in `.env` and restart. Known difference in the Docker image: DEMO01-0002 still shows no AI Suggestion there, because its recorded answers were made with macOS's OCR, which reads one scanned letter differently ([QA report](docs/testing/qa-report-2027-01-01.md), D-12).
+- AI is off by default, so no case shows an AI Suggestion. To see the recorded answers without an API key, set `ADJUD_AI_MODE=replay` in `.env` and restart. DEMO01-0002 shows none even then: its recorded answer was made when code could not type its scanned letter, and no new one has been recorded yet ([QA report](docs/testing/qa-report-2027-01-01.md), D-12).
 
 ## Configuration
 
@@ -317,7 +317,7 @@ uv run --env-file .env python -m tools.ai_eval --runs 5                # live ag
 
 - **Tests are deterministic:** seeded fake data, an injected clock, and recorded AI answers.
 - **The test kit in `data/flow1-testkit/` is the acceptance test.** It is never edited to make a test pass.
-- **Conventions for contributors and coding agents** are in [AGENTS.md](AGENTS.md). `git config core.hooksPath .githooks` turns on the pre-commit hook (lint, format, tests). CI runs them too, plus the web build and the fast part of the kit, on every push. It is red on one known test until [QA decision D-12](docs/testing/qa-report-2027-01-01.md) is settled: `test_agent_types_the_kit_letters_code_could_not` fails on Linux and passes on macOS, because OCR reads one kit scan differently.
+- **Conventions for contributors and coding agents** are in [AGENTS.md](AGENTS.md). `git config core.hooksPath .githooks` turns on the pre-commit hook (lint, format, tests). CI runs them too, plus the web build and the fast part of the kit, on every push, in the Docker image's Linux base.
 
 ## Documentation
 

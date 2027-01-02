@@ -50,7 +50,7 @@ Then check, in this order:
    ```
 4. `docker compose logs web runner` shows no traceback.
 
-Known difference in the image (QA report, D-12): the short demo's DEMO01-0002 (fatal MI) shows no AI Suggestion at the Quality Check. The recorded AI answers were made on a Mac, where OCR reads one scanned letter differently. DEMO01-0001 and DEMO01-0003 show their AI Suggestions. Tell the testers, so they don't report it as a new bug.
+Known gap (QA report, D-12): in replay mode the short demo's DEMO01-0002 (fatal MI) shows no AI Suggestion at the Quality Check. Its recorded answer was made when code could not type its scanned letter, and no new one has been recorded yet. DEMO01-0001 and DEMO01-0003 show their AI Suggestions. Tell the testers, so they don't report it as a new bug.
 
 ## 5. Reset the data
 

@@ -1,9 +1,10 @@
 # Document types and what each event needs (plan step 14, QC-02; adjud/qc.py).
 #
 # Type of a document: the site's label if it gave one; otherwise a keyword in the first
-# title line of the first page that has one (title = mostly capitals, as letters print
-# them; whole words; English and German). Spreadsheets have no title: all their text
-# counts. No keyword means "unknown": the QC agent or the Safety Specialist decides.
+# title of the first page that has one (a title is one or more consecutive lines in mostly
+# capitals, as letters print them; whole words; English and German). Spreadsheets have no
+# title: all their text counts. No keyword means "unknown": the QC agent or the Safety
+# Specialist decides.
 types:
   discharge_summary:
     label: Discharge or death summary

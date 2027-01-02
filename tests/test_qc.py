@@ -113,6 +113,18 @@ def test_types_come_from_the_first_title_keyword():
     assert cl.keyword_type("S26-4412 | TROPONIN_T | 1240", spreadsheet=True) == "lab_results"
 
 
+def test_a_title_split_over_two_lines_still_names_its_type():
+    """OCR can put one word of a title on its own line (D-12: a tall box round "SUMMARY"
+    on the kit's low-quality letter); consecutive title lines are one title."""
+    cl = Checklist.for_study(CONFIG, "DEMO01")
+    letter = "Acute Medicine\nName:\nDOB:\nSUMMARY\nLETTER TO GENERAL PRACTITIONER\nwas admitted"
+    assert cl.keyword_type(letter) == "discharge_summary"
+    assert cl.keyword_type("DISCHARGE\nSUMMARY") == "discharge_summary"
+    # only title lines are joined, and the first title still wins
+    assert cl.keyword_type("SUMMARY\nLetter to your GP") is None
+    assert cl.keyword_type("ECG REPORT\nSeen by Dr X\nDISCHARGE SUMMARY") == "ecg_report"
+
+
 def test_required_documents_depend_on_the_event():
     cl = Checklist.for_study(CONFIG, "DEMO01")
     assert cl.required_for({"soc_code": "90010001", "outcome": "RECOVERED"}) == [
@@ -216,11 +228,12 @@ def _gateway(cls, store, replays):
     return cls(store, cfg, replays)
 
 
-def test_agent_types_the_kit_letters_code_could_not(tmp_path, monkeypatch):
-    """Kit AE-005 (fatal, a poor-quality GP summary letter): the recorded live agent types
-    it as a discharge summary but is unsure (0.6), so the gate sends it to the Safety
-    Specialist with no proposal. AE-006 (a clinic letter and an angiography report, no
-    discharge summary or ECG) gets a query proposed for both."""
+def test_the_kit_letters_are_typed_by_their_titles(tmp_path, monkeypatch):
+    """Kit AE-005 (fatal, a poor-quality GP summary letter): code types the letter as a
+    discharge summary from its title on every platform, though OCR may split the title
+    (D-12), so the agent is not asked and the required summary is present. AE-006 (a
+    clinic letter and an angiography report, no discharge summary or ECG) gets a query
+    proposed for both."""
     monkeypatch.setenv("ADJUD_AI_MODE", "replay")
     data = tmp_path / "data"
     data.mkdir()
@@ -246,10 +259,10 @@ def test_agent_types_the_kit_letters_code_could_not(tmp_path, monkeypatch):
         runner.run_case_steps()
     assert store.state(cases["AE-005"]).state == State.QC_REVIEW
     result = store.get_json(cases["AE-005"], "qc/checks_v1.json")
-    entry = next(a for a in result["ai"] if a["task"] == "Document type")
-    assert entry["label"] == "AI" and not entry["gate"]["passed"]
-    assert any("below 0.80" in r for r in entry["gate"]["reasons"])
-    assert result["proposal"] == "unclear"
+    letter = result["types"]["summary_letter_lowquality.jpg"]
+    assert letter == {"type": "discharge_summary", "source": "title"}
+    assert not [a for a in result["ai"] if a["task"] == "Document type"]
+    assert result["suggestion"]["documents"]["status"] == "ok"
     ae006 = store.get_json(cases["AE-006"], "qc/checks_v1.json")
     assert ae006["proposal"] == "query" and ae006["query_codes"] == ["missing_document"]
     assert any("Discharge or death summary, ECG report" in r for r in ae006["reasons"])
