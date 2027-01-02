@@ -47,6 +47,26 @@ example *Ava* or *Zoe*) is a free download: System Settings > Accessibility > Sp
 System voice > Manage Voices. Once installed, it is used automatically (the order is `VOICES`
 in [speech.py](speech.py)).
 
+**A neural voice: Kokoro.** `--voice kokoro` narrates with Kokoro, an open neural voice
+(Kokoro-82M) that runs on the Mac, with no service and no key. It needs two model files,
+about 350 MB, once, in `~/.cache/kokoro/` (outside git), and the `kokoro-onnx` package
+for that run only:
+
+```sh
+mkdir -p ~/.cache/kokoro && cd ~/.cache/kokoro
+for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+  curl -LO "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f"
+done
+cd -
+uv run --with kokoro-onnx python -m scripts.videos.make_video committee-chair --voice kokoro
+uv run --with kokoro-onnx python -m scripts.videos.make_video --samples --voice kokoro
+```
+
+Kokoro reads abbreviations differently from `say` ("AE" as letters, "ay" as "eye"), so it
+has its own spellings, `KOKORO_SPOKEN` in [speech.py](speech.py), checked against its
+phonemes. Its voice is `KOKORO_VOICE` (default `af_heart`); `--samples` also writes
+`bf_emma` (British) and `am_michael`. The default voice stays `say`.
+
 ## How it works
 
 | File | What it does |
