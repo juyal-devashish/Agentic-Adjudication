@@ -14,7 +14,7 @@
 
 ## How it works, in one page
 
-**[See the diagram: who does each step →](https://claude.ai/artifact/9ewxNaSGeizjJe7mRJWyxG)**
+**Who does each step:** the diagrams below, and every step with its trigger and actor in [docs/process.md](docs/process.md). There is also an [interactive diagram](https://claude.ai/artifact/9ewxNaSGeizjJe7mRJWyxG), which may need a claude.ai account.
 
 - **The problem:** in a clinical trial, a panel of doctors confirms serious events such as heart attacks and strokes. Getting each case ready for them takes days of manual work.
 - **What this does:** it prepares each case (collects the records, hides patient details, checks the package, drafts a summary) and then runs the doctors' review.
@@ -27,25 +27,17 @@
 
 ## Why
 
-In a clinical trial, serious adverse events (AEs) such as heart attacks, strokes and deaths are confirmed by a **Clinical Events Committee** of independent physicians. Before they can review a case, someone has to:
+In a clinical trial, serious adverse events (AEs) such as heart attacks, strokes and deaths are confirmed by a **Clinical Events Committee** (CEC) of independent physicians. Before they can review a case, someone has to decide which AEs in the trial's EDC (electronic data capture system) need adjudication, chase the hospital site for discharge summaries, ECGs and lab results, black out every patient identifier, check that the package is complete, and write a neutral case narrative. Today this is mostly done by hand, in spreadsheets and e-mail.
 
-- decide which AEs need adjudication;
-- chase the hospital site for discharge summaries, ECGs and lab results;
-- black out every patient identifier;
-- check that the package is complete and consistent;
-- write a neutral case narrative.
-
-Today this is mostly done by hand, in spreadsheets and e-mail, and it takes days of work per case.
-
-**Agentic Adjudication automates that preparation.** It is built on one rule:
+**Agentic Adjudication automates that preparation**, on one rule:
 
 > **Agents do the work between the people's steps. Deterministic code decides whether an agent's answer can be used. Anything that needs medical judgement is done and signed by a person.**
 
-An AI answer never moves a case on its own. It must match its schema, every quote it cites must be found on the page it names, its confidence must reach the study's threshold, and every rule check must pass; otherwise it is shown with the reasons it failed. A usable answer prepares the person's step: the Safety Specialist signs the quality check (or the query to the site) and the narrative on every case. The site's submission and every adjudication decision stay human electronic signatures.
+An AI answer is used only if it matches its schema, every quote it cites is found on the page it names, its confidence reaches the study's threshold and every rule check passes; otherwise it is shown with the reasons it failed. Even a usable answer only prepares a person's step: the Safety Specialist signs the quality check and the narrative on every case, and the site's submission and every adjudication decision are human electronic signatures.
 
-## Product vision
+## The four flows
 
-The full module covers four flows. `main` implements all four end to end; **Flows 3 and 4** are plan P-41 to P-53.
+A case passes through four flows, all built on `main`:
 
 ```mermaid
 flowchart LR
@@ -78,12 +70,12 @@ flowchart LR
 |---|---|---|
 | 1 | **Intake:** rule-based case creation, document collection, de-identification, site sign-off | ✅ Built, demonstrated, passes its acceptance kit |
 | 2 | **Quality check and narrative:** QC checks and agents, prepared for the Safety Specialist's signature, site queries, dossier, cited narrative | ✅ Built, evaluated live on the Claude API |
-| 3 | **Adjudication:** the adjudicators assigned by hand (the Data Manager by default, P-65) or by the study's rule (P-69), two blind reviews compared by code, Adjudicator 3 on disputed fields, committee consensus signed by the Chair, more data back through Flows 1–2 | ✅ Built; no AI (P-49) |
+| 3 | **Adjudication:** adjudicators assigned by the Data Manager or by the study's rule, two blind reviews compared by code, a third adjudicator on disputed fields, committee consensus signed by the Chair, more data requested back through Flows 1–2 | ✅ Built; no AI |
 | 4 | **Outcome:** the Chair's sign-off, each value traced to its signature, pharmacovigilance e-mail if related, CSV export acknowledged by a mock EDC, close, re-adjudication | ✅ Built |
 
 ## Who uses it
 
-One sign-in, several studies (P-67). A person works in one study at a time, in the role that study gives them. The demo people are named after their roles; every password is `demo`.
+One sign-in, several studies: a person works in one study at a time, in the role that study gives them. The demo people are named after their roles; Adjudicator A chairs the committee.
 
 | Role | Does |
 |---|---|
@@ -95,7 +87,7 @@ One sign-in, several studies (P-67). A person works in one study at a time, in t
 | **CEC Coordinator** | Records the committee meeting, follows outcomes, starts a re-adjudication |
 | **Adjudicator** | Reviews assigned cases blind and signs the adjudication form. The committee **Chair** also signs the consensus and every outcome |
 
-**Access levels** (P-75), set by the Admin across the whole tool: *study manager* (may also create studies), *study editor* (works in their role) and *viewer* (reads and downloads only). Everyone has **Reports**: Excel downloads filtered to their role, each download recorded. One open gap: the Latest Adjudication Outcome report shows signed answers before the outcome ([QA report](docs/testing/qa-report-2027-01-01.md), decision D-02).
+**Access levels**, set by the Admin across the whole tool: *study manager* (may also create studies), *study editor* (works in their role) and *viewer* (reads and downloads only). Everyone has **Reports**: Excel downloads filtered to their role, each download recorded. Known gaps in blinding are listed under [Compliance and privacy](#compliance-and-privacy).
 
 The guides for testers, one per role with a one-page quick start and PDFs, are in [docs/user-guide/](docs/user-guide/README.md).
 
@@ -142,24 +134,25 @@ The step-by-step table, with the trigger, component and actor for each step, is 
 
 **Quality check and narrative (Flow 2)**
 - Six deterministic checks: readable, no identifiers left, document types, required documents by event type, same patient, and subject ID and onset date.
-- An **AI Suggestion** on every case, ready before the Safety Specialist looks: which required documents are missing and which others would help, and a field-by-field match of the documents with the EDC (event term, onset, end, outcome, seriousness), each with its reasoning and quotes that code verifies. An agent also types letters with no title.
+- An **AI Suggestion** on every case, ready before the Safety Specialist looks: which required documents are missing and which others would help, and a field-by-field match of the documents with the EDC (event term, onset, end, outcome, seriousness), each with its reasoning and quotes that code verifies. An agent also works out the type of any document that has no recognisable title.
 - A **suggested outcome**, worked out by code, not AI: a query for a failed check, a missing required document or a verified mismatch, pre-filled for the Safety Specialist; a pass when all is clear; none when the event itself is not sure. A check that failed in code can only end in a query; an AI-found problem can be overruled with a reason. See [ADR 0001](docs/adr/0001-ai-is-decision-support-at-quality-check.md).
 - A **dossier** in PDF form: cover, EDC summary, then the documents in checklist order, with the subject ID on every page, bookmarks, a page map and a SHA-256.
 - A **narrative agent** drafts facts-only statements, each quoting a dossier page, before the review. Code checks that every quote is found and no forbidden wording (causality, relatedness, allocation) is used. The Safety Specialist edits it at the same stop and signs it with the QC pass; the Case record shows what changed from the draft.
 - A versioned, hashed **Flow 3 handoff manifest**. It never lists anything from `documents/original/`.
 
-**The Agent in Teams (P-58, P-71)**
-- Each person talks to one Claude **Agent** in Microsoft Teams, as whoever the chat names with *act as*. It acts as that person, with that role's tools only, and sees exactly what the person sees in the app. Each person's notices go to the chats bound to them (P-73).
+**The Agent in Teams (optional, off by default)**
+- Each person talks to one Claude **Agent** in Microsoft Teams, as whoever the chat names with *act as*. It acts as that person, with that role's tools only, and sees exactly what the person sees in the app. Each person's notices go to the chats bound to them.
 - It does the steps that need no signature (import, pull, drafts); every signed step gets an *Open in the app* button. A PHI gate checks every reply before it is posted, and every turn goes to a hash-chained conversation log ([ADR 0011](docs/adr/0011-the-agent-in-teams-acts-as-a-person-named-in-the-chat.md), [ADR 0012](docs/adr/0012-teams-replaces-slack.md)).
 
 **Platform**
 - An **event-sourced audit trail**: each case's only source of truth is an append-only, hash-chained `events.jsonl`. Any edited line or modified file is detected, and the state is rebuilt by replaying events.
-- **One AI gateway** with modes `off`, `replay` and `live`; nothing else in the code calls the API. Agents act only through read-only local tools. Every call is recorded with its prompt version, input hash, tokens, cost and latency, and is subject to a budget cap.
+- **One AI gateway** with modes `off`, `replay` and `live`; nothing else in the code calls the API. The Quality Check agents act only through read-only local tools; the Agent in Teams can also take its person's unsigned steps (import, pull, drafts). Every call is recorded with its prompt version, input hash, tokens, cost and latency, and is subject to a budget cap.
 - **Runs with AI off:** every step that needs judgement becomes a human task.
 - **Study configuration, not code:** rules, de-identification policy, document checklist, AI switches, thresholds and the narrative template live in `data/config/<STUDY>/`. In the app, the Database Programmer changes a study's flow steps, qualification rules, assignment and AI settings as versioned drafts that a second Database Programmer approves; a case keeps the version it started with ([docs/study-configuration.md](docs/study-configuration.md)).
 - **Form builder:** each study's AE, adjudication and safety assessment forms are built and published in the app; published versions never change ([docs/form-builder.md](docs/form-builder.md), [docs/adjudication-forms.md](docs/adjudication-forms.md)).
 - **Several studies, kept apart:** each study has its own cases, members and logs; a person sees only the studies they belong to.
-- **Reports:** 13 Excel reports (trackers, workflow, submissions, outcomes, queries, the audit log and user roles), filtered to each role ([docs/reports.md](docs/reports.md); one open blinding gap, QA decision D-02).
+- **Dashboard:** the Data Manager's overview, every number read from the case logs: how many cases there are, which stage each is at, what is stuck, and each adjudicator's open work.
+- **Reports:** 13 Excel reports (trackers, workflow, submissions, outcomes, queries, the audit log and user roles), filtered to each role ([docs/reports.md](docs/reports.md)).
 
 ## Screenshots
 
@@ -187,7 +180,7 @@ All results are on synthetic data.
 | Scans, image-only, rotated, mixed and mislabelled images | **100% on every variant** | 3 items scored "lost" by the harness's OCR (intact on visual check when first measured) |
 | Encrypted, corrupt and unsupported files (DICOM included) | Rejected, no output | — |
 
-**Agents, live on `claude-opus-5-5`** (measured 2026-11-12, not re-run since): 5 full runs over 6 kit cases and 5 QC scenarios:
+**Agents, live on `claude-opus-5-5`** (measured 2026-11-12, not re-run since): 5 full runs over 6 kit cases and 5 QC scenarios. This measured the agents of that time: document type, event match and the narrative. Event match has since been replaced by the AI Suggestion, which has not been measured this way yet.
 
 | | |
 |---|---|
@@ -195,8 +188,6 @@ All results are on synthetic data.
 | Cost | **≈ $0.30 per full demo run**, $0.02–0.06 per case (on Haiku 5.5: $0.014 per run) |
 | Median latency | document type 4 s · event match 8 s · narrative 10 s |
 | Repeatability | Document type and event verdicts identical in 5 of 5 runs; 25 / 25 narratives pass their citation check |
-| Proposals | 4 of 6 kit cases get a pass proposal and one a query for missing documents; one gets no proposal because the agent's confidence on a poor-quality scan was 0.6–0.7. (Measured before P-37, when a pass proposal moved the case on its own; the Safety Specialist now signs every case) |
-| Bug found by the evaluation | Citations from scanned pages were not being verified correctly. Fixed: 25 / 25 narratives pass |
 
 How these were measured: `tools/deid_check.py` and `tools/ai_eval.py`, with details in [docs/plan-mvp.md](docs/plan-mvp.md), step 22.
 
@@ -208,13 +199,13 @@ Tesseract (English and German) and the spaCy model are built into the image.
 
 ```bash
 cp -n .env.example .env                                                  # optional settings (keeps an existing .env)
-docker compose run --rm runner python -m tools.reset_demo --preload    # fresh demo data: 3 cases (--all: whole kit)
+docker compose run --rm runner python -m tools.reset_demo --preload    # fresh demo data: an AE file for 3 cases (--all: whole kit)
 docker compose up --build                                               # web app on http://localhost:8000
 ```
 
 ### Local
 
-You need Python 3.12, [uv](https://docs.astral.sh/uv/) and Tesseract (`brew install tesseract tesseract-lang`).
+You need Python 3.12, [uv](https://docs.astral.sh/uv/), Node 22 with npm (to build the web app) and Tesseract with English and German (`brew install tesseract tesseract-lang` on macOS; `tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu` on Debian or Ubuntu).
 
 ```bash
 uv sync
@@ -224,20 +215,26 @@ uv run python -m adjud.runner &            # the only background process
 uv run python -m adjud.api                 # web app on http://localhost:8000
 ```
 
-Sign in by choosing a person; every demo person's password is `demo`, also for signatures.
+Outside Docker, `.env` is not read by itself: to use it, run `uv run --env-file .env python -m ...`.
+
+### Then
+
+- Sign in by choosing a person; every password is `demo`, also for signatures. What to click, role by role, is in the one-page quick starts in [docs/user-guide/](docs/user-guide/README.md).
+- After the reset, the Data Manager's Tasks page shows "1 AE file waiting to be imported". Import it from *AE import*, or wait: about 5 minutes after it starts, the runner imports it and the Cases page lists DEMO01-0001 to DEMO01-0003.
+- AI is off by default, so no case shows an AI Suggestion. To see the recorded answers without an API key, set `ADJUD_AI_MODE=replay` in `.env` and restart. Known difference in the Docker image: DEMO01-0002 still shows no AI Suggestion there, because its recorded answers were made with macOS's OCR, which reads one scanned letter differently ([QA report](docs/testing/qa-report-2027-01-01.md), D-12).
 
 ## Configuration
 
 | Setting | Where | Notes |
 |---|---|---|
 | AI mode | `ai.mode` in `data/config/DEMO01/study.yaml`, or `ADJUD_AI_MODE` in `.env` | `off` (default), `replay` (recorded answers, no API calls) or `live` |
-| The Agent's AI mode | `ai.modes.teams_agent` in `study.yaml`, or `ADJUD_AGENT_MODE` in `.env` | `off` (default), `replay` or `live`. Its own mode: the Agent can run live while the Quality Check agents stay on `replay` (P-58) |
+| The Agent's AI mode | `ai.modes.teams_agent` in `study.yaml`, or `ADJUD_AGENT_MODE` in `.env` | `off` (default), `replay` or `live`, separate from the other agents: the Agent can run live while the Quality Check agents stay on `replay` |
 | API key | `ANTHROPIC_API_KEY` in the environment or `.env` | Environment only, never in config or logs. `live` without a key falls back to `off` and says so |
 | Model, effort, thresholds, budget, prices | `ai:` in `study.yaml` | Pinned `claude-opus-5-5`; minimum gate confidence 0.8 |
-| Agent switches | `ai.functions` | `document_type`, `qc_suggestion`, `narrative` (`event_match` retired by P-39); `phi_detection` (AI-1) is off by default because it sends **unredacted** synthetic page images |
-| E-mail | `NOTIFY_CHANNELS=email` and `SMTP_*` (or `EMAIL_TRANSPORT=graph` / `flow`) in `.env` | `docker compose --profile mail up` starts Mailpit on http://localhost:8025 |
-| Teams (notices and the Agent; signing stays in the app) | `NOTIFY_CHANNELS=email,teams`, `TEAMS_WEBHOOK_URL`, and the bot's `CLIENT_ID`, `CLIENT_SECRET`, `TENANT_ID` in `.env`; `docker compose --profile teams up -d teams` | See [docs/demo-runbook.md](docs/demo-runbook.md), *Teams notices* and *The Agent in Teams* |
-| Upload folders | `ADJUD_UPLOAD_DIR` | One folder per case waiting for documents |
+| Agent switches | `ai.functions` in `study.yaml` | `document_type`, `qc_suggestion`, `narrative` and `teams_agent` are on (`event_match` is retired and stays off); `phi_detection` (AI-1) is off by default because it sends **unredacted** synthetic page images |
+| E-mail | `NOTIFY_CHANNELS=email` and `SMTP_*` (or `EMAIL_TRANSPORT=graph` / `flow`) in `.env` | `docker compose --profile mail up` starts Mailpit on http://localhost:8025; then set `SMTP_HOST=mailpit` and `SMTP_PORT=1025` |
+| Teams (notices and the Agent; signing stays in the app) | `NOTIFY_CHANNELS=email,teams` in `.env`, plus the bot's `CLIENT_ID`, `CLIENT_SECRET`, `TENANT_ID` (notices to each person's chats, and the Agent) or `TEAMS_WEBHOOK_URL` (notices only, through a Workflows webhook); `docker compose --profile teams up -d teams` starts the Agent | See [docs/demo-runbook.md](docs/demo-runbook.md), *Teams notices* and *The Agent in Teams* |
+| Upload folders | `ADJUD_UPLOAD_DIR` | Where the runner keeps one folder per case waiting for documents or answering a query (default `data/uploads/`); can be a OneDrive-synced folder |
 | Study rules and policies | `data/config/<STUDY>/*.yaml` | Eligibility, de-identification policy, document checklist, forbidden narrative wording. The app's **Study configuration** versions these per study |
 | Every setting's name | `.env.example` | Names only; never commit values |
 
@@ -277,7 +274,7 @@ flowchart TB
 - **Several writers, one interface.** The web app (human actions), the runner (automatic steps) and the Agent in Teams (unsigned steps, as the person it acts for) all write through `CaseStore`, which locks the case, validates the transition and chains the hash. The store is an interface, so a database can replace it.
 - **A stable boundary between flows.** Each flow reads only the hashed manifest written by the one before it.
 
-The target for the working model is [docs/architecture.md](docs/architecture.md) (AWS, Postgres, S3, Entra ID; not built). It keeps the same workflow table, gateway and gate contracts. What stands between this demo and production: [docs/testing/production-readiness.md](docs/testing/production-readiness.md).
+The proposed production design is in [docs/architecture.md](docs/architecture.md) (AWS, Postgres, S3, Entra ID; not built). It keeps the same workflow table, gateway and gate contracts. What stands between this demo and production: [docs/testing/production-readiness.md](docs/testing/production-readiness.md).
 
 ## Repository layout
 
@@ -315,12 +312,12 @@ uv run python -m tools.verify_log                                      # check e
 uv run python -m tools.rebuild_state --check                           # case.json matches the events
 uv run python -m tools.deid_check                                      # de-identification metrics (~30 s)
 uv run python -m tools.ai_eval --mode replay                           # free dry run on recorded answers
-uv run --env-file .env python -m tools.ai_eval --runs 5                # live agent evaluation (real API calls: ask first)
+uv run --env-file .env python -m tools.ai_eval --runs 5                # live agent evaluation (real API calls; needs ANTHROPIC_API_KEY, costs money)
 ```
 
 - **Tests are deterministic:** seeded fake data, an injected clock, and recorded AI answers.
 - **The test kit in `data/flow1-testkit/` is the acceptance test.** It is never edited to make a test pass.
-- **Conventions for contributors and coding agents** are in [AGENTS.md](AGENTS.md). `git config core.hooksPath .githooks` turns on the pre-commit hook (lint, format, tests); CI runs the same checks on every push.
+- **Conventions for contributors and coding agents** are in [AGENTS.md](AGENTS.md). `git config core.hooksPath .githooks` turns on the pre-commit hook (lint, format, tests). CI runs them too, plus the web build and the fast part of the kit, on every push. It is red on one known test until [QA decision D-12](docs/testing/qa-report-2027-01-01.md) is settled: `test_agent_types_the_kit_letters_code_could_not` fails on Linux and passes on macOS, because OCR reads one kit scan differently.
 
 ## Documentation
 
@@ -343,6 +340,9 @@ This repository demonstrates mechanics, not a validated system.
 
 - **Audit trail and signatures:** the hash-chained audit trail and the signing step model what Part 11 / Annex 11 require, but are not validated against them.
 - **Roles:** every API request is checked against the person's role and study, but the sign-in is a demo (anyone can choose anyone, one shared password), so nothing stops a person from signing in as someone else.
+- **Known gaps** found by the [QA run of 2027-01-01](docs/testing/qa-report-2027-01-01.md), waiting for a decision:
+  - blinding: the Latest Adjudication Outcome report shows signed answers before the outcome (D-02); an adjudicator taken off a review can still open the case (D-04); an adjudicator's Case record shows who the other reviewer is (D-10);
+  - de-identification: identifiers typed into an uploaded file name are not checked (D-01); the German label "Versichertennummer" is not recognised (D-03); the site can keep a date of birth visible with a reason (D-05).
 - **Before real data:** the system would need IT and privacy review, a restricted production setup, provider data-processing terms, and validation.
 - **AI-1** sends unredacted page images to the AI provider. It is for synthetic data only and never replaces the rule-based detectors.
 
