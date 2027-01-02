@@ -296,8 +296,8 @@ def main() -> None:
     p.add_argument(
         "--voice",
         choices=speech.ENGINES,
-        default="say",
-        help="say (macOS, the default) or kokoro (a local neural voice; see README.md)",
+        default="kokoro",
+        help="kokoro (a local neural voice, the default; see README.md) or say (macOS)",
     )
     a = p.parse_args()
     speech.engine = a.voice

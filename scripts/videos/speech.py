@@ -1,7 +1,7 @@
 """Narration: the voice, how abbreviations are spoken, and one clip per caption.
 
-Two engines: macOS `say` (the default) and Kokoro, a neural voice run locally
-(`--voice kokoro`; see README.md). Captions show the words as written ("AE form"); the
+Two engines: Kokoro, a neural voice run locally (the default; see README.md), and
+macOS `say` (`--voice say`). Captions show the words as written ("AE form"); the
 voice gets `spoken()`, where every abbreviation is spelled so that the engine reads it
 letter by letter. For `say` that is "ay E form", since `say` can read a lone "A" as the
 article "uh"; Kokoro reads "AE" as letters but "ay" as "eye", so it has its own table.
@@ -10,7 +10,7 @@ article "uh"; Kokoro reads "AE" as letters but "ay" as "eye", so it has its own 
 from __future__ import annotations
 
 import re
-import subprocess  # noqa: S404 - runs macOS `say`, `afinfo` and `afconvert` with fixed arguments
+import subprocess  # noqa: S404 - runs macOS `say`, `afinfo` and ffmpeg with fixed arguments
 import threading
 import wave
 from functools import cache
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 ENGINES = ("say", "kokoro")
-engine = "say"  # set by make_video's --voice
+engine = "kokoro"  # set by make_video's --voice
 
 # The most natural voice first. Premium and Enhanced voices are a free download: System
 # Settings > Accessibility > Spoken Content > System voice > Manage Voices. The first one
@@ -67,6 +67,11 @@ KOKORO_SPOKEN: dict[str, str] = {
 KOKORO_LETTERS = {"AE", "AI"}  # left in capitals on purpose: Kokoro spells them
 KOKORO_VOICE = "af_heart"  # the best-rated English voice in Kokoro's list
 KOKORO_SPEED = 1.0  # about 155 words a minute, close to RATE
+# Kokoro speaks about 6 dB quieter than `say`. Each clip's speech (pauses left out) is
+# raised to this RMS level, as loud as `say` measures, and a limiter keeps its peaks at
+# -1 dBFS, so the gain never clips.
+KOKORO_SPEECH_DB = -16.0
+LIMIT = 0.891  # -1 dBFS
 KOKORO_DIR = Path.home() / ".cache" / "kokoro"
 KOKORO_FILES = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
 DIGITS = "zero one two three four five six seven eight nine".split()
@@ -174,7 +179,7 @@ def _kokoro_model() -> Any:
     except ImportError:
         raise SystemExit(
             "Kokoro is not installed in this environment: run the command as "
-            "`uv run --with kokoro-onnx python -m scripts.videos.make_video ...`"
+            "`uv run --group videos python -m scripts.videos.make_video ...`"
         ) from None
     files = [KOKORO_DIR / f for f in KOKORO_FILES]
     missing = [f.name for f in files if not f.is_file()]
@@ -186,8 +191,21 @@ def _kokoro_model() -> Any:
     return Kokoro(str(files[0]), str(files[1]))
 
 
+def speech_db(samples: Any, rate: int) -> float:
+    """RMS level in dBFS of the speech in `samples`: 20 ms frames quieter than -45 dBFS
+    (the pauses) are left out."""
+    import numpy as np
+
+    n = int(rate * 0.02)
+    frames = samples[: len(samples) // n * n].reshape(-1, n).astype(np.float64)
+    power = (frames**2).mean(axis=1)
+    active = power[power > 10 ** (-45 / 10)]
+    return float(10 * np.log10(active.mean())) if active.size else -120.0
+
+
 def _kokoro(text: str, out: Path, voice_name: str) -> float:
-    """Kokoro's clip: each sentence spoken, PAUSE_MS of silence between them, as 16-bit AIFF."""
+    """Kokoro's clip: each sentence spoken, PAUSE_MS of silence between them, brought to
+    KOKORO_SPEECH_DB and limited, as 16-bit AIFF."""
     import numpy as np
 
     model = _kokoro_model()
@@ -200,7 +218,9 @@ def _kokoro(text: str, out: Path, voice_name: str) -> float:
             if parts:
                 parts.append(np.zeros(int(rate * PAUSE_MS / 1000), dtype=np.float32))
             parts.append(samples)
-    pcm = (np.clip(np.concatenate(parts), -1.0, 1.0) * 32767).astype("<i2")
+    audio = np.concatenate(parts)
+    gain_db = KOKORO_SPEECH_DB - speech_db(audio, rate)
+    pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
     out.parent.mkdir(parents=True, exist_ok=True)
     wav = out.with_suffix(".wav")
     with wave.open(str(wav), "wb") as w:
@@ -208,6 +228,11 @@ def _kokoro(text: str, out: Path, voice_name: str) -> float:
         w.setsampwidth(2)
         w.setframerate(rate)
         w.writeframes(pcm.tobytes())
-    subprocess.run(["afconvert", "-f", "AIFF", "-d", "BEI16", str(wav), str(out)], check=True)  # noqa: S603, S607
+    gain = f"volume={gain_db:.2f}dB,alimiter=limit={LIMIT}:level=false:latency=true"
+    subprocess.run(  # noqa: S603
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(wav),  # noqa: S607
+         "-af", gain, "-c:a", "pcm_s16be", str(out)],
+        check=True,
+    )  # fmt: skip
     wav.unlink()
     return length(out)

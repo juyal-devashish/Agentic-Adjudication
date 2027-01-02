@@ -35,6 +35,9 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.4",
 ]
+# The training videos' voice (scripts/videos/README.md): `uv run --group videos ...`.
+# Pinned, so the narration sounds the same from run to run. Not in the app or the image.
+videos = ["kokoro-onnx==0.7.0"]
 
 [build-system]
 requires = ["hatchling"]
