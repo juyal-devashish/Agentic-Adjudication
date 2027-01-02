@@ -348,4 +348,4 @@ This repository demonstrates mechanics, not a validated system.
 
 ## License
 
-[MIT](LICENSE) © 2026 Devashish Juyal. Synthetic data only; see the compliance notes above before any real use.
+© 2026 Devashish Juyal. All rights reserved: the code is published for viewing only, and using, copying or changing it needs written permission ([LICENSE](LICENSE)). Synthetic data only; see the compliance notes above before any real use.
